@@ -69,6 +69,7 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
   const error = result && 'error' in result ? result : undefined
   const previousIndex = useRef(0)
   const step = trace?.steps[index - 1]
+  const location = step?.header?.range ?? step?.range
   const jumps = useMemo(() => trace?.steps.flatMap((s, i) =>
     s.reduction || s.commit || s.kind === 'conditional'
       ? [{ index: i + 1, label: s.title + ' · ' + s.after.slice(0, 45) }] : []).slice(0, 200), [trace])
@@ -117,7 +118,7 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
     previousIndex.current = index
     const { preview, reduction } = timingAt(timing, speed, animate && forward && !!step?.reduction)
     const effects = [
-      macroFrame.of(trace && index ? { steps: trace.steps, index, preview: preview > 0, duration: reduction } : null),
+      macroFrame.of(trace && index ? { steps: trace.steps, files, index, preview: preview > 0, duration: reduction } : null),
       highlightOperation.of(error?.range ? { range: error.range, animate: false, error: true } : null),
     ]
     if (range && range.start <= source.length)
@@ -126,10 +127,10 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
     if (!preview || !trace) return
     const timer = window.setTimeout(() => {
       if (editor.current === view && view.state.doc.toString() === source)
-        view.dispatch({ effects: macroFrame.of({ steps: trace.steps, index, duration: reduction }) })
+        view.dispatch({ effects: macroFrame.of({ steps: trace.steps, files, index, duration: reduction }) })
     }, preview)
     return () => window.clearTimeout(timer)
-  }, [editor, source, step, index, end, trace, error, animate, timing, speed])
+  }, [editor, source, files, step, index, end, trace, error, animate, timing, speed])
 
   useEffect(() => {
     const view = editor.current
@@ -162,7 +163,7 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
       </>}
       {step && <div key={index}>
         <div className="operation" role="status">{step.title}</div>
-        <div className="location">Line {step.range.line} · Column {step.range.column} · Depth {step.depth}</div>
+        <div className="location">{step.header && step.header.filename + ' · '}Line {location?.line} · Column {location?.column} · Depth {step.depth}</div>
         {!!step.path?.length && <div className="pp-path" aria-label="Expansion path">
           {step.path.map((name, i) => <code key={i}>{name}</code>)}
         </div>}

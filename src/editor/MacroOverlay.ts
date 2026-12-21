@@ -1,13 +1,42 @@
 import { StateEffect, StateField, type Range } from '@codemirror/state'
-import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
+import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import type { PreprocessStep } from '../language/lexer/Preprocess'
 import { ReductionWidget } from './ReductionWidget'
 
 interface Frame {
   steps: PreprocessStep[]
   index: number
+  files?: Record<string, string>
   preview?: boolean
   duration?: number
+}
+
+// An inserted file is a single CodeMirror replacement. Decorate its own
+// text instead of applying header offsets to the caller's document.
+class HeaderWidget extends WidgetType {
+  constructor(readonly text: string, readonly header: NonNullable<PreprocessStep['header']>) {
+    super()
+  }
+
+  eq(other: HeaderWidget) {
+    return this.header === other.header && this.text === other.text
+  }
+
+  toDOM() {
+    const { start, end } = this.header.range
+    const widget = document.createElement('span')
+    widget.className = 'cm-reduction'
+    const focus = document.createElement('span')
+    focus.className = 'execution-active'
+    focus.textContent = this.text.slice(start, end)
+    widget.append(this.text.slice(0, start), focus, this.text.slice(end))
+    // The editor can only scroll to the include site. The directive may
+    // be many screens further down inside this replacement.
+    requestAnimationFrame(() => {
+      if (focus.isConnected) focus.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    })
+    return widget
+  }
 }
 
 export const macroFrame = StateEffect.define<Frame | null>()
@@ -23,6 +52,7 @@ export const macroOverlay = StateField.define<DecorationSet>({
       if (!effect.value) return Decoration.none
       const { steps, index, preview, duration = 0 } = effect.value
       const doc = transaction.newDoc
+      const step = steps[index - 1]
       const marks: Range<Decoration>[] = []
       // Keep the inserted header on screen while its directives are processed.
       const included = new Set<number>()
@@ -33,7 +63,10 @@ export const macroOverlay = StateField.define<DecorationSet>({
         if (steps[i].kind === 'included') included.add(start)
         const inserting = steps[i].kind === 'insert'
         const active = i === index - 1
-        if (inserting || commit || active && reduction) {
+        if (inserting && step?.header && step.range.start === start) {
+          const text = effect.value.files?.[step.header.filename]?.trimEnd() ?? after
+          marks.push(Decoration.replace({ widget: new HeaderWidget(text, step.header) }).range(start, end))
+        } else if (inserting || commit || active && reduction) {
           const text = active && preview ? before : after
           const animate = active && !preview && duration > 0
           const widget = new ReductionWidget(i, text || '∅', active, doc.sliceString(start, end),

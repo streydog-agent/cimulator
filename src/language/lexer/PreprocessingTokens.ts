@@ -7,6 +7,7 @@ export interface PPToken {
   spelling?: string
   gap: string
   range: SourceRange
+  localRange?: SourceRange
   line: number
   hidden?: ReadonlySet<string>
   include?: boolean
@@ -111,7 +112,7 @@ export function scan(source: string, origin?: SourceRange) {
       if (tokens.length >= 100_000) throw new SyntaxDiagnostic(origin ?? range, 'Source exceeds 100,000 tokens.')
       if (text === '\\' && /[uU]/.test(input.charAt(i + 1)))
         throw new SyntaxDiagnostic(origin ?? range, 'Incomplete universal character name.')
-      tokens.push({ ...normalize(text, origin ?? range), gap, range: origin ?? range, line: range.line })
+      tokens.push({ ...normalize(text, origin ?? range), gap, range: origin ?? range, localRange: origin ? range : undefined, line: range.line })
       gap = ''
       i += text.length
     }

@@ -13,6 +13,7 @@ export interface PreprocessStep {
   reduction?: boolean
   commit?: boolean
   path?: string[]
+  header?: { filename: string; range: SourceRange }
 }
 
 interface Macro {
@@ -96,6 +97,14 @@ export class Macros {
   definitions = new Map<string, Macro>()
   steps: PreprocessStep[] = []
   file = 'main.c'
+  // Keep physical file locations separate from names remapped by #line.
+  headerFile?: string
+
+  headerLocation(first: PPToken, last: PPToken) {
+    if (this.headerFile && first.localRange && last.localRange)
+      return { filename: this.headerFile, range: { ...first.localRange, end: last.localRange.end } }
+  }
+
   offset = 0
   private path: string[] = []
   private work = 0
@@ -170,6 +179,7 @@ export class Macros {
         if (pragma.trim() === 'once') this.once.add(this.file)
         const change = site && this.view?.show(site, [], true)
         this.record({ kind: 'pragma', title: '_Pragma', detail: 'Process the destringized pragma.',
+          header: this.headerLocation(name, call.close),
           before: arg[0].text, after: pragma, range: { ...name.range, end: call.close.range.end }, depth, ...change })
         gap = leading
         continue

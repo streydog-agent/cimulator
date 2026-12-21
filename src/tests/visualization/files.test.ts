@@ -52,3 +52,28 @@ test('a broken second source prevents running without hiding the current walkthr
   const trace = prepareTrace({ source: files['main.c'], files })
   expect(trace).toMatchObject({ output: expect.stringContaining('return 5'), projectError: expect.stringContaining('f.c') })
 })
+
+test('header steps keep the include site and the exact local directive across nested includes', () => {
+  const source = '\n#include "a.h"\n'
+  const files = { 'main.c': source, 'a.h': '  #define N 1\n#include "b.h"\n  #define N 1\n',
+    'b.h': '// guard\r\n\t#if N\r\n#endif\r\n' }
+  const trace = prepareTrace({ source, files })
+  if ('error' in trace) throw Error(trace.error)
+  const directives = trace.steps.filter(step => step.header)
+  expect(directives.map(({ header }) => [header!.filename, header!.range.line, header!.range.column]))
+    .toEqual([['a.h', 1, 3], ['a.h', 2, 1], ['b.h', 2, 2], ['b.h', 3, 1], ['a.h', 3, 3]])
+  for (const { range, header, before } of directives) {
+    expect(source.slice(range.start, range.end)).toBe('#include "a.h"')
+    const local = header!.range
+    expect(files[header!.filename as keyof typeof files].slice(local.start, local.end)).toBe(before)
+  }
+})
+
+test('physical header locations survive #line and line splicing', () => {
+  const header = '#line 200 "virtual.h"\n_Pragma("once")\n#define N ' + '\\' + '\n  2\n'
+  const trace = prepareTrace({ source: '#include "a.h"', headers: { 'a.h': header } })
+  if ('error' in trace) throw Error(trace.error)
+  const locations = trace.steps.flatMap(s => s.header ? [s.header] : [])
+  expect(locations.map(h => [h.filename, h.range.line])).toEqual([['a.h', 1], ['a.h', 2], ['a.h', 3]])
+  expect(header.slice(locations[2].range.start, locations[2].range.end)).toBe(header.trimEnd().slice(header.indexOf('#define')))
+})

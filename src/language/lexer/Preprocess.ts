@@ -53,7 +53,8 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
     inputSize += input.length + 1
     if (origin && (depth > 32 || inputSize > 2_000_000))
       throw new SyntaxDiagnostic(origin, 'Included source exceeds 32 files deep or two million characters.')
-    const parent = { file: macros.file, offset: macros.offset }
+    const parent = { file: macros.file, offset: macros.offset, headerFile: macros.headerFile }
+    macros.headerFile = origin ? filename : undefined
     macros.file = filename
     macros.offset = 0
     const { tokens, gap: trailing, eof } = scan(input, origin)
@@ -91,7 +92,10 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
       const fail = (message: string): never => { throw new SyntaxDiagnostic(range, message) }
       const record = (kind: string, detail: string, after = '') => {
         if (tracing) macros.record({ kind, title: '#' + directive + (kind === 'define' || kind === 'undef' ? ' ' + name : ''),
-          detail, before: render(line), after, range, depth })
+          detail, before: render(line), after, range, depth,
+          // The outer range anchors the overlay. Physical offsets select the
+          // directive within the active file, even after #line or a splice.
+          header: macros.headerLocation(first, line.at(-1)!) })
       }
       function expandDirective(parts: PPToken[]) {
         return macros.expand(parts, depth + 1, compact && !origin ? input : undefined)
