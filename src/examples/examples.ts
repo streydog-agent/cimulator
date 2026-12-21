@@ -98,5 +98,23 @@ int main(void) {
     return total;
 }
 `,
+  'Macros': `#include <stdio.h>
+#define N 2
+#define JOIN_RAW(a, b) a ## b
+#define JOIN(a, b) JOIN_RAW(a, b)
+#define TEXT_RAW(x) #x
+#define TEXT(x) TEXT_RAW(x)
+
+int main(void) {
+    // ## uses N exactly as written.
+    int JOIN_RAW(score, N) = 40;
+
+    // JOIN expands N before pasting.
+    int JOIN(score, N) = scoreN + N;
+    printf("%s = %d\\n",
+           TEXT(JOIN(score, N)), score2);
+    return score2;
+}
+`,
 }
 export type Example = keyof typeof examples

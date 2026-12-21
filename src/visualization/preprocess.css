@@ -1,0 +1,27 @@
+.preprocess .execution-body { overflow-wrap: anywhere }
+.preprocess p { font: 14px/1.5 system-ui; color: var(--muted); margin: 10px 0 }
+.preprocess pre, .pp-change code { font: 14px/1.5 monospace; white-space: pre-wrap; tab-size: 4 }
+.pp-change svg { display: block; color: var(--muted); margin: 6px 0 }
+.pp-change .pp-after { color: var(--accent) }
+.pp-headers, .pp-actions { display: flex; gap: 6px; align-items: center; font-size: 13px; flex-wrap: wrap }
+.pp-actions { margin-top: 12px }
+.pp-headers { padding-inline: 10px; max-height: 65px; overflow: auto; overflow-wrap: anywhere }
+.pp-action { color: var(--accent); background: var(--active); font-size: 13px; font-weight: 600 }
+@media (prefers-reduced-motion: no-preference) {
+  .pp-after { animation: pp-reveal .26s ease-out }
+}
+@keyframes pp-reveal {
+  from { opacity: 0; transform: translateY(-4px) }
+}
+.pp-jump {
+  width: 100%; padding: 7px; font: 13px system-ui;
+  border-radius: 6px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--text);
+}
+@container (min-width: 335px) {
+  .app .toolbar .pp-toggle[data-example=true] span { display: inline }
+}
+
+.pp-path { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; color: var(--muted); font-size: 13px }
+.pp-path code + code::before { content: '→'; margin-right: 6px; color: var(--muted) }
+.pp-path code:last-child { color: var(--blue) }

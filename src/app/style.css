@@ -91,3 +91,18 @@ kbd { color: var(--accent) }
   .toolbar b + small { margin-left: auto }
   .execute { margin-left: auto }
 }
+main > section:first-of-type { container-type: inline-size }
+@container (max-width: 625px) {
+  .toolbar .inspect span { display: none }
+  .toolbar { gap: 2px; padding-inline: 6px }
+  .toolbar > button { padding: 7px }
+}
+@container (max-width: 380px) {
+  .toolbar > button { padding: 5px }
+  .toolbar { font-size: 13px }
+  footer { gap: 6px; padding-inline: 6px }
+}
+@media (max-width: 480px) {
+  .pp-toggle { margin-left: auto }
+  .pp-toggle + .execute { margin-left: 0 }
+}

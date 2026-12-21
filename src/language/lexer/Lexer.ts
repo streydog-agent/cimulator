@@ -13,7 +13,7 @@ const rules: [TokenKind | 'space', RegExp][] = [
   ['comment', /\/\/[^\r\n]*|\/\*[\s\S]*?\*\//y],
   ['include', /#[ \t]*include[ \t]*(?:<[^>\r\n]+>|"[^"\r\n]+")/y],
   ['define', /#[ \t]*define\b/y],
-  ['identifier', /[a-zA-Z_]\w*/y],
+  ['identifier', /[_\p{ID_Start}][_\p{ID_Continue}]*/uy],
   ['float', /(?:(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+)[fF]?/y],
   ['integer', /(?:0[xX][a-fA-F0-9]+|0[bB][01]+|0[0-7]*|[1-9]\d*)(?:[uU](?:ll|LL|[lL])?|(?:ll|LL|[lL])[uU]?)?/y],
   ['character', /'(?:[^'\\\r\n]|\\(?:x[\da-fA-F]+|[0-7]{1,3}|[^\r\n]))'/y],
@@ -33,7 +33,7 @@ export function lex(source: string): Token[] {
     })
     if (!rule || (source.startsWith('/*', start) && rule[0] !== 'comment')) {
       const message = source.startsWith('/*', start) ? 'Unterminated block comment.'
-        : source[start] === '#' ? 'Unsupported preprocessing directive. Use #include or a simple object-like #define.'
+        : source[start] === '#' ? 'Start preprocessing directives on a new line.'
         : source[start] === '"' ? 'Unterminated string literal.'
         : source[start] === "'" ? 'Expected a single character in quotes.'
         : 'Unexpected character ' + source[start] + '.'

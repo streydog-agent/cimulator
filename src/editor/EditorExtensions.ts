@@ -1,3 +1,4 @@
+import { macroOverlay } from './MacroOverlay'
 import { sourceDecorations } from './SourceDecorations'
 import { EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
@@ -16,11 +17,11 @@ const colors = HighlightStyle.define([
   { tag: tags.function(tags.variableName), color: 'var(--blue)' },
 ])
 
-export function createDocument(source: string, update: (state: EditorState) => void) {
+export function createDocument(source: string, update: (state: EditorState) => void, readOnly = false) {
   return EditorState.create({
     doc: source,
     extensions: [
-      basicSetup, sourceDecorations, cpp(), syntaxHighlighting(colors),
+      basicSetup, EditorState.readOnly.of(readOnly), macroOverlay, sourceDecorations, cpp(), syntaxHighlighting(colors),
       indentUnit.of('    '), EditorState.tabSize.of(4),
       keymap.of([indentWithTab]),
       EditorView.contentAttributes.of({ 'aria-label': 'C source code' }),

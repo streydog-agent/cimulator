@@ -66,7 +66,7 @@ test('case labels are ordered siblings so fallthrough is explicit', () => {
     'Switch', 'Identifier', 'Block', 'Case', 'Literal', 'Case', 'Literal', 'Break', 'Case', 'Continue', 'Literal'])
 })
 
-test.each(['#ifdef X', '#define F(x) x', '#define X X\nint a=X;', '#define A B\n#define B A\nint x=A;',
+test.each(['#ifdef X', '#define F(x,x) x', '#define X 1\n#define X 2',
   'int x; #define X 1', 'unsigned float a;', 'short long a;', 'int f(int) {}', 'int a[2][];',
   String.raw`char c='\x100';`, String.raw`char *s="\z";`])('rejects %s', source => {
   expect(() => parse(source)).toThrow(SyntaxDiagnostic)

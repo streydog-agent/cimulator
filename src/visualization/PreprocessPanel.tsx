@@ -1,0 +1,204 @@
+import { ArrowDown, Copy, FilePlus2, Maximize2, Minimize2, Pause, Play, RotateCcw, StepBack, StepForward, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { EditorView } from '@codemirror/view'
+import { macroFrame } from '../editor/MacroOverlay'
+import { highlightOperation } from '../editor/SourceDecorations'
+import type { TraceRequest, TraceResult } from '../worker/prepareTrace'
+import './preprocess.css'
+
+interface Props {
+  source: string
+  editor: RefObject<EditorView | null>
+  close: () => void
+  autoOpen: boolean
+  run: (output: string) => void
+}
+
+interface PanelProps extends Props {
+  headers: Record<string, string>
+  setHeaders: (headers: Record<string, string>) => void
+}
+
+export function PreprocessPanel(props: PanelProps) {
+  const { headers, setHeaders } = props
+  const [error, setError] = useState('')
+  const [expanded, expand] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  async function load(files: File[]) {
+    if (!files.length) return
+    try {
+      if (files.length > 32 || files.reduce((sum, file) => sum + file.size, 0) > 250_000)
+        throw Error('Choose up to 32 headers totalling at most 250 KB.')
+      const entries = await Promise.all(files.map(async file => [file.name, await file.text()]))
+      const next = Object.fromEntries(entries)
+      if (Object.keys(next).length !== files.length) throw Error('Header filenames must be unique.')
+      setHeaders(next)
+      setError('')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to read headers.')
+    }
+  }
+  const names = Object.keys(headers)
+  return <section className="inspector execution preprocess" data-expanded={expanded} aria-label="Preprocessor">
+    <div className="toolbar">
+      Preprocess
+      <input hidden type="file" multiple ref={input} accept=".h,.inc,.hpp" aria-label="Local header files"
+        onChange={e => { void load(Array.from(e.target.files ?? [])); e.target.value = '' }}/>
+      <button className="push" title="Load local headers" onClick={() => input.current?.click()}><FilePlus2/>Headers</button>
+      <button className="expand" title={expanded ? 'Show editor' : 'Expand preprocessor'} onClick={() => expand(!expanded)}>
+        {expanded ? <Minimize2/> : <Maximize2/>}
+      </button>
+      <button title="Close preprocessor" onClick={props.close}><X/></button>
+    </div>
+    {error && <div role="alert" className="fault">{error}</div>}
+    {names.length > 0 && <div className="pp-headers">
+      <span>{names.join(', ')}</span>
+      <button title="Clear local headers" onClick={() => setHeaders({})}><X/></button>
+    </div>}
+    <Walkthrough key={props.source} {...props}/>
+  </section>
+}
+
+function Walkthrough({ source, editor, headers, run, autoOpen }: Props & TraceRequest) {
+  const [result, setResult] = useState<TraceResult>()
+  const [index, setIndex] = useState(0)
+  const [playing, play] = useState(false)
+  const [speed, setSpeed] = useState(1)
+  const [notice, notify] = useState('')
+  const body = useRef<HTMLDivElement>(null)
+  const trace = result && !('error' in result) ? result : undefined
+  const error = result && 'error' in result ? result : undefined
+  const step = trace?.steps[index - 1]
+  const jumps = useMemo(() => trace?.steps.flatMap((s, i) =>
+    s.kind === 'paste' || s.kind === 'stringify' || s.commit || s.kind === 'conditional'
+      ? [{ index: i + 1, label: s.title + ' · ' + s.after.slice(0, 45) }] : []).slice(0, 200), [trace])
+  const end = trace ? trace.steps.length + 1 : 0
+  const finished = !!trace && index === end
+
+  useEffect(() => {
+    if (autoOpen && trace) run(trace.output)
+  }, [autoOpen, trace, run])
+
+  useEffect(() => {
+    setResult(undefined)
+    setIndex(0)
+    play(false)
+    const worker = new Worker(new URL('../worker/preprocess.worker.ts', import.meta.url), { type: 'module' })
+    function finish(data: TraceResult) {
+      window.clearTimeout(timeout)
+      worker.terminate()
+      setResult(data)
+    }
+    worker.onmessage = (event: MessageEvent<TraceResult>) => finish(event.data)
+    worker.onerror = worker.onmessageerror = () => finish({ error: 'Preprocessor worker unavailable.' })
+    const start = window.setTimeout(() => worker.postMessage({ source, headers }), 150)
+    const timeout = window.setTimeout(() => finish({ error: 'Preprocessing exceeded five seconds.' }), 5150)
+    return () => {
+      window.clearTimeout(start)
+      window.clearTimeout(timeout)
+      worker.terminate()
+    }
+  }, [source, headers])
+
+  useEffect(() => {
+    if (!playing || index >= end) return
+    const timer = window.setTimeout(() => setIndex(index + 1), 2100 / speed)
+    return () => window.clearTimeout(timer)
+  }, [index, end, playing, speed])
+
+  useEffect(() => {
+    if (body.current) body.current.scrollTop = 0
+    notify('')
+    if (index === end) play(false)
+    const view = editor.current
+    if (!view || view.state.doc.toString() !== source) return
+    const range = step?.range ?? error?.range
+    const effects = [
+      macroFrame.of(trace && index ? { steps: trace.steps, index } : null),
+      highlightOperation.of(error?.range ? { range: error.range, animate: false, error: true } : null),
+    ]
+    if (range && range.start <= source.length)
+      view.dispatch({ effects: [...effects, EditorView.scrollIntoView(range.start)] })
+    else view.dispatch({ effects })
+  }, [editor, source, step, index, end, trace, error])
+
+  useEffect(() => {
+    const view = editor.current
+    return () => {
+      if (editor.current === view && view?.state.doc.toString() === source)
+        view.dispatch({ effects: [macroFrame.of(null), highlightOperation.of(null)] })
+    }
+  }, [editor, source])
+
+  function seek(n: number) {
+    play(false)
+    setIndex(n)
+  }
+
+  return <>
+    <div className="execution-body" ref={body}>
+      {!result && <div role="status">Preparing steps…</div>}
+      {error && <div role="alert" className="fault">
+        {error.range && <>Line {error.range.line} · Column {error.range.column}<br/></>}{error.error}
+      </div>}
+      {trace && !index && <>
+        <div className="operation">{trace.steps.length ? 'Ready to preprocess' : 'No macro steps in this file'}</div>
+        <p>{trace.steps.length ? 'Step through directives and macro expansions. Each step highlights its source in the editor.' :
+          'Try the Macros example to see how ## joins tokens and # creates a string.'}</p>
+        <button className="pp-action" onClick={() => seek(end)}>View expanded code</button>
+        <p>Use Headers to load local include files for this walkthrough.</p>
+      </>}
+      {step && <div key={index}>
+        <div className="operation" role="status">{step.title}</div>
+        <div className="location">Line {step.range.line} · Column {step.range.column} · Depth {step.depth}</div>
+        {!!step.path?.length && <div className="pp-path" aria-label="Expansion path">
+          {step.path.map((name, i) => <code key={i}>{name}</code>)}
+        </div>}
+        <div className="reduction pp-change">
+          {step.before && <code>{step.before}</code>}
+          {(step.after || step.commit) && step.after !== step.before && <>
+            {step.before && <ArrowDown size={16} aria-label="becomes"/>}
+            <code className="pp-after">{step.after || '∅'}</code>
+          </>}
+        </div>
+        <p>{step.detail}</p>
+      </div>}
+      {!finished && !!jumps?.length && <select className="pp-jump" aria-label="Jump to expansion" value=""
+        onChange={e => seek(Number(e.target.value))}>
+        <option value="" disabled>Jump to expansion…</option>
+        {jumps.map(jump => <option key={jump.index} value={jump.index}>{jump.index} · {jump.label}</option>)}
+      </select>}
+      {finished && <div>
+        <div className="operation" role="status">Expanded code</div>
+        <div className="pp-actions">
+          <button className="pp-action" onClick={() => run(trace.output)}><Play/>Run expanded</button>
+          <button title="Copy expanded code" onClick={async () => {
+            try { await navigator.clipboard.writeText(trace.output); notify('Copied') }
+            catch { notify('Clipboard unavailable') }
+          }}><Copy/>{notice || 'Copy'}</button>
+        </div>
+        <pre>{trace.output.trim() || 'No code remains after preprocessing.'}</pre>
+      </div>}
+    </div>
+    <footer className="timeline">
+      <div className="track">
+        <input type="range" aria-label="Preprocessing history" min={0} max={end || 1} value={index}
+          disabled={!end} onChange={e => seek(e.target.valueAsNumber)}/>
+        <output>{index} / {end}</output>
+        <button disabled={!end || finished} onClick={() => seek(end)}>Output</button>
+      </div>
+      <div className="controls">
+        <button title="Reset preprocessing" onClick={() => seek(0)} disabled={!index}><RotateCcw/></button>
+        <button aria-label="Step backward" disabled={!index} onClick={() => seek(index - 1)}><StepBack/></button>
+        <button className="next" disabled={!end || finished} onClick={() => {
+          if (!playing) setIndex(index + 1)
+          play(!playing)
+        }}>{playing ? <Pause/> : <Play/>}{playing ? 'Pause' : 'Play'}</button>
+        <button aria-label="Step forward" disabled={!end || finished} onClick={() => seek(index + 1)}><StepForward/></button>
+        <select aria-label="Playback speed" value={speed} onChange={e => setSpeed(Number(e.target.value))}>
+          {[0.5, 1, 2, 4].map(n => <option key={n} value={n}>{n}×</option>)}
+        </select>
+      </div>
+    </footer>
+  </>
+}

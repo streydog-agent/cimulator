@@ -1,4 +1,4 @@
-import { preprocess } from '../lexer/Preprocess'
+import { preprocess, type PreprocessOptions } from '../lexer/Preprocess'
 import { SyntaxDiagnostic, type SourceRange, type Token } from '../lexer/Token'
 import type {
   Block, Declaration, Declarator, Expr, NodeInfo, Parameter, Program, Stmt, TypeName, TypeRef, InitializerList,
@@ -13,8 +13,8 @@ const precedence = [
 ]
 const prefix = ['+', '-', '!', '~', '*', '&', '++', '--']
 
-export function parse(source: string): Program {
-  return new Parser(preprocess(source)).program(source)
+export function parse(source: string, options?: PreprocessOptions): Program {
+  return new Parser(preprocess(source, options)).program(source)
 }
 
 class Parser {
