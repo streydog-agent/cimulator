@@ -1,9 +1,8 @@
-import type { ExecutionEvent } from '../execution/ExecutionEvent'
 import type { SourceRange } from '../language/lexer/Token'
-import type { Scope } from '../runtime/Environment'
-import type { ExecutionSnapshot } from '../runtime/ExecutionMachine'
+import type { ExecutionMachine } from '../runtime/ExecutionMachine'
 
 export type Request = { type: 'LOAD_PROGRAM'; source: string } | { type: 'STEP_FORWARD' }
+export type View = ReturnType<ExecutionMachine['currentView']>
 export type Response =
-  | { type: 'STATE'; expression?: ExecutionSnapshot['expression']; status: ExecutionSnapshot['status']; scopes: Scope[]; event: ExecutionEvent | null }
+  | ({ type: 'STATE' } & View)
   | { type: 'ERROR'; message: string; range?: SourceRange }

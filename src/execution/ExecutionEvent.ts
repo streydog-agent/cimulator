@@ -2,6 +2,9 @@ import type { SourceRange } from '../language/lexer/Token'
 import type { RuntimeValue } from '../runtime/Values'
 
 type Change =
+  | { type: 'FunctionEntered'; name: string; frameId: number }
+  | { type: 'ParameterBound'; name: string; value: RuntimeValue }
+  | { type: 'FunctionReturned'; name: string; frameId: number; value?: RuntimeValue; callId: number; callSite: SourceRange }
   | { type: 'ScopeEntered' | 'ScopeExited'; scopeId: number }
   | { type: 'VariableDeclared'; name: string }
   | { type: 'VariableAssigned' | 'VariableRead'; name: string; value: RuntimeValue }

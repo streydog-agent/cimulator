@@ -1,4 +1,4 @@
-import { children, type ASTNode, type Block, type Program } from '../parser/AST'
+import { children, type ASTNode, type FunctionDefinition, type Program } from '../parser/AST'
 
 export class ProgramDiagnostic extends Error {
   readonly node: ASTNode
@@ -9,17 +9,32 @@ export class ProgramDiagnostic extends Error {
 }
 
 // Check the executable subset separately from the larger editor grammar.
-export function checkProgram(program: Program): Block {
-  const definitions = program.items.filter(item => item.kind !== 'Include')
-  const main = definitions.find(item => item.kind === 'Function' && item.name === 'main')
-  if (main?.kind !== 'Function' || main.parameters.length || main.type !== 'int' || main.pointers) {
+export function checkProgram(program: Program) {
+  const functions = new Map<string, FunctionDefinition>()
+  for (const item of program.items) {
+    if (item.kind === 'Include') continue
+    if (item.kind !== 'Function') throw new ProgramDiagnostic(item, 'Expected a function definition.')
+    if (functions.has(item.name)) throw new ProgramDiagnostic(item, 'Duplicate function ' + item.name)
+    if (item.pointers || !['int', 'void'].includes(item.type)) throw new ProgramDiagnostic(item, 'Expected int or void.')
+    functions.set(item.name, item)
+  }
+  const main = functions.get('main')
+  if (!main || main.parameters.length || main.type !== 'int') {
     throw new ProgramDiagnostic(main ?? program, 'Start with int main(void) { ... }.')
   }
-  const extra = definitions.find(item => item !== main)
-  if (extra) throw new ProgramDiagnostic(extra, 'Only a single main function can execute yet.')
+  for (const fn of functions.values()) checkFunction(fn, functions)
+  return { main, functions }
+}
 
+function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDefinition>) {
+  const parameters = new Set<string>()
+  for (const p of fn.parameters) {
+    if (p.type !== 'int' || p.pointers) throw new ProgramDiagnostic(p, 'Expected an int parameter.')
+    if (parameters.has(p.name)) throw new ProgramDiagnostic(p, 'Duplicate parameter ' + p.name)
+    parameters.add(p.name)
+  }
   const scopes: Set<string>[] = []
-  const pending: { node: ASTNode; exit?: boolean; standalone?: boolean }[] = [{ node: main.body }]
+  const pending: { node: ASTNode; exit?: boolean; standalone?: boolean }[] = [{ node: fn.body }]
   while (pending.length) {
     const { node, exit, standalone } = pending.pop()!
     if (exit) {
@@ -28,7 +43,7 @@ export function checkProgram(program: Program): Block {
     }
     switch (node.kind) {
       case 'Block':
-        scopes.push(new Set())
+        scopes.push(node === fn.body ? parameters : new Set())
         pending.push({ node, exit: true })
         break
       case 'Declaration': {
@@ -63,8 +78,18 @@ export function checkProgram(program: Program): Block {
           throw new ProgramDiagnostic(node, 'Use a standalone update such as i++;')
         }
         break
+      case 'Call': {
+        if (node.callee.kind !== 'Identifier') throw new ProgramDiagnostic(node, 'Expected a named function.')
+        const name = node.callee.name
+        const target = functions.get(name)
+        if (!target || scopes.some(scope => scope.has(name))) throw new ProgramDiagnostic(node, name + ' is not a defined function.')
+        if (target.parameters.length !== node.args.length) throw new ProgramDiagnostic(node, name + ' expects ' + target.parameters.length + ' arguments.')
+        if (target.type === 'void' && !standalone) throw new ProgramDiagnostic(node, name + ' has no return value.')
+        for (const arg of [...node.args].reverse()) pending.push({ node: arg })
+        continue
+      }
       case 'Return':
-        if (!node.value) throw new ProgramDiagnostic(node, 'Return an int value from main.')
+        if (!!node.value === (fn.type === 'void')) throw new ProgramDiagnostic(node, 'Expected a ' + fn.type + ' return in ' + fn.name + '.')
         break
       case 'Binary':
       case 'Group':
@@ -77,7 +102,6 @@ export function checkProgram(program: Program): Block {
       pending.push({ node: child, standalone: node.kind === 'ExpressionStatement' })
     }
   }
-  return main.body
 }
 
 export function literalNumber(raw: string) {

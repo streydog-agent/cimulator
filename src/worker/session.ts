@@ -12,8 +12,7 @@ export function createSession() {
         machine = new ExecutionMachine(request.source)
       } else machine?.stepForward()
       if (!machine) throw new Error('Load a program first.')
-      const { status, event, scopes, expression } = machine.currentView()
-      return { type: 'STATE', status, event, scopes, expression }
+      return { type: 'STATE', ...machine.currentView() }
     } catch (error) {
       if (error instanceof SyntaxDiagnostic) return { type: 'ERROR', message: 'Syntax error · ' + error.message, range: error.range }
       if (error instanceof ProgramDiagnostic) return { type: 'ERROR', message: error.message, range: error.node.range }

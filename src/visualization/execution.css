@@ -36,3 +36,9 @@
   .reduction { padding: 8px; margin-top: 8px; font-size: 14px }
   .previous svg { margin-block: 2px }
 }
+.call-stack { margin-top: 16px; max-height: 190px; overflow: auto }
+.call-stack strong { font-size: 15px; letter-spacing: normal }
+.call-stack button { width: 100%; margin-top: 5px; background: var(--panel); font-size: 14px }
+.call-stack button[aria-pressed=true] { color: var(--accent); background: var(--active) }
+.call-stack code { overflow-wrap: anywhere; text-align: left }
+.call-stack small { flex-shrink: 0 }

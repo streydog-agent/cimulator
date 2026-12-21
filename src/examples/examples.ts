@@ -10,16 +10,13 @@ export const examples = {
     return result;
 }
 `,
-  'Functions': `#include <stdio.h>
-
-int square(int x) {
+  'Functions': `int square(int x) {
     return x * x;
 }
 
 int main(void) {
     int result = square(5);
-    printf("Square: %d\\n", result);
-    return 0;
+    return result;
 }
 `,
   'Conditionals': `#include <stdio.h>

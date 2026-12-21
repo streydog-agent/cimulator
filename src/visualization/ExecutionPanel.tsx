@@ -1,3 +1,4 @@
+import { CallStackView } from './CallStackView'
 import { ExpressionRenderer } from './ExpressionRenderer'
 import { EditorView } from '@codemirror/view'
 import { useEffect, useRef, useState, type RefObject } from 'react'
@@ -10,6 +11,9 @@ import './execution.css'
 
 function describe(event: ExecutionEvent) {
   switch (event.type) {
+    case 'FunctionEntered': return 'Called ' + event.name
+    case 'ParameterBound': return 'Bound ' + event.name + ' = ' + event.value.value
+    case 'FunctionReturned': return event.name + ' returned ' + (event.value?.value ?? '')
     case 'ScopeEntered': return 'Entered a block'
     case 'ScopeExited': return 'Left the block'
     case 'VariableDeclared': return 'Declared ' + event.name
@@ -31,6 +35,7 @@ interface Props {
 }
 
 export function ExecutionPanel({ source, editor, animate, setAnimate, close }: Props) {
+  const [selected, select] = useState<number>()
   const [response, setResponse] = useState<Response>()
   const [generation, restart] = useState(0)
   const [busy, setBusy] = useState(true)
@@ -40,8 +45,9 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
     const view = editor.current
     const client = new WorkerClient(source, data => {
       setResponse(data)
+      if (data.type === 'STATE' && ['FunctionEntered', 'FunctionReturned'].includes(data.event?.type ?? '')) select(undefined)
       setBusy(false)
-      const range = data.type === 'ERROR' ? data.range : data.event?.range
+      const range = data.type === 'ERROR' ? data.range : data.event?.type === 'FunctionReturned' ? data.event.callSite : data.event?.range
       if (range && view?.state.doc.toString() === source) {
         view.dispatch({ effects: [
           highlightOperation.of({ range, error: data.type === 'ERROR' || data.status === 'error' }),
@@ -60,8 +66,10 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
   const state = response?.type === 'STATE' ? response : undefined
   const event = state?.event
   const error = response?.type === 'ERROR' || state?.status === 'error'
-  const range = response?.type === 'ERROR' ? response.range : event?.range
-  const variables = state?.scopes.flatMap((scope, depth) =>
+  const range = response?.type === 'ERROR' ? response.range : event?.type === 'FunctionReturned' ? event.callSite : event?.range
+  const frame = state?.calls.find(c => c.id === selected) ?? state?.calls.at(-1)
+  const end = state?.calls.find(c => c.scopeBase > (frame?.scopeBase ?? 0))?.scopeBase
+  const variables = state?.scopes.slice(frame?.scopeBase, end).flatMap((scope, depth) =>
     Array.from(scope.variables, ([name, value]) => ({ name, value, depth, id: scope.id })))
 
   return <section className="inspector execution" aria-label="Execution">
@@ -79,11 +87,12 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
       </div>
       {range && <div className="location">Line {range.line} · Column {range.column}</div>}
       {state?.expression && <ExpressionRenderer source={source} expression={state.expression} animate={animate}/>}
+      {state && <CallStackView view={state} selected={frame?.id} select={select} animate={animate}/>}
       {state && <div className="variables">
         <strong>Variables</strong>
         {variables?.length ? variables.map(({ name, value, depth, id }) =>
           <div key={id + ':' + name}>
-            <code>int {name}</code><small>{depth ? 'Block ' + id : 'main'}</small>
+            <code>int {name}</code><small>{depth ? 'Block ' + id : frame?.name}</small>
             <code className="push">{value?.value ?? 'uninitialized'}</code>
           </div>) : <p>{state.status === 'completed' ? 'Local variables released.' : 'No variables in scope.'}</p>}
       </div>}
@@ -95,6 +104,7 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
       }}><StepForward/>Step forward</button>
       <button className="push" title="Reset execution" onClick={() => {
         setBusy(true)
+        select(undefined)
         setResponse(undefined)
         restart(n => n + 1)
       }}><RotateCcw/>Reset</button>
