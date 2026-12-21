@@ -1,8 +1,8 @@
 import { StateEffect, StateField, type Text } from '@codemirror/state'
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
 import type { SourceRange } from '../language/lexer/Token'
-import type { ExpressionState } from '../runtime/ExpressionState'
-import { expressionSegments } from '../visualization/ExpressionSegments'
+import type { EvaluatedNode, ExpressionState } from '../runtime/ExpressionState'
+import { expressionSegments, reducedText } from '../visualization/ExpressionSegments'
 import { ReductionWidget } from './ReductionWidget'
 import type { ExecutionEvent } from '../execution/ExecutionEvent'
 import { branchDecorations, focusExpression } from './BranchDecorations'
@@ -14,6 +14,7 @@ interface Operation {
   range: SourceRange
   error: boolean
   expression?: ExpressionState
+  retained?: EvaluatedNode[]
   preview?: boolean
   duration?: number
   animate: boolean
@@ -26,6 +27,13 @@ function decorations(doc: Text, operation: Operation) {
   const preview = operation.preview && !operation.reverse
   const expression = focusExpression(operation.expression, event, preview)
   const cues = error ? [] : branchDecorations(event, preview)
+  const source = doc.toString()
+  // Earlier statements stay inspectable without replaying highlights or motion.
+  for (const node of operation.retained ?? []) {
+    const { start, end } = node.range
+    const widget = new ReductionWidget(node.id, reducedText(source, node), false, source.slice(start, end))
+    cues.push(Decoration.replace({ widget }).range(start, end))
+  }
   const style = error ? 'execution-error' : 'execution-active'
   const highlight = start === end || (!expression && end > doc.lineAt(start).to)
     ? Decoration.line({ class: style }).range(doc.lineAt(start).from)
@@ -34,7 +42,7 @@ function decorations(doc: Text, operation: Operation) {
 
   // CodeMirror marks stop at replacement boundaries. Include child values
   // in the highlight when an operator is exposed between them.
-  const { current, before } = expressionSegments(doc.toString(), expression)
+  const { current, before } = expressionSegments(source, expression)
   const visible = operation.preview && before ? before : current
   const outgoing = operation.reverse ? current : before
   const previous = animate && before && !preview ? outgoing?.find(part => part.active)?.text : undefined

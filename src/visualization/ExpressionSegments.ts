@@ -8,6 +8,12 @@ export interface Segment {
   active: boolean
 }
 
+export function reducedText(source: string, node: EvaluatedNode) {
+  // Keep adjacent minus signs from looking like a decrement.
+  const number = node.value.value
+  return number < 0 && source[node.range.start - 1] === '-' ? '(' + number + ')' : display(node.value)
+}
+
 function segments(source: string, range: SourceRange, nodes: EvaluatedNode[], active?: number) {
   const parts: Segment[] = []
   let offset = range.start
@@ -15,10 +21,7 @@ function segments(source: string, range: SourceRange, nodes: EvaluatedNode[], ac
     if (offset < node.range.start) {
       parts.push({ text: source.slice(offset, node.range.start), active: false })
     }
-    const number = node.value.value
-    // Keep adjacent minus signs from looking like a decrement.
-    const text = number < 0 && source[node.range.start - 1] === '-' ? '(' + number + ')' : display(node.value)
-    parts.push({ text, nodeId: node.id, active: node.id === active })
+    parts.push({ text: reducedText(source, node), nodeId: node.id, active: node.id === active })
     offset = node.range.end
   }
   if (offset < range.end) parts.push({ text: source.slice(offset, range.end), active: false })

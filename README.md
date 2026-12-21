@@ -75,6 +75,7 @@ The worker keeps detached machine snapshots including pending operations, call f
 Use **Reduction timing** beside **Motion** to adjust the preview hold (480 ms by default), reduction animation (260 ms) and value transfer (720 ms). Each control ranges from 0 to 2,000 ms at 1× speed. Zero skips that part. The selected playback speed scales all three durations for playback and manual stepping. **Restore defaults** resets all three sliders. The settings apply across examples in the current session.
 
 - Step forward in **Arithmetic** to highlight the multiplication in `5 + 10 * 2` before seeing `5 + 20` and then `25`. Step backward to expand the last reduction. Dragging the timeline jumps directly to the recorded state.
+- Earlier lines keep the values they produced, even after a variable changes. A new loop pass clears the previous pass, and leaving a block or function restores its source. The final values in main stay visible until reset. Stepping backward restores earlier reductions.
 - Hover, focus or tap a reduced value to see the original source, including line breaks and comments. Press Escape to dismiss the tooltip. The editor continues to store the original program.
 - Try `return 1 || (1 / 0);` and compare it with `return 0 || (1 / 0);`. Only the second program evaluates the division. Expand **Active operator** to see how precedence differs from evaluation order. In **Conditionals**, inspect the skipped branch when the condition is decided.
 

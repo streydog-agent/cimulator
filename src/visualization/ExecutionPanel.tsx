@@ -94,6 +94,7 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
         duration: reverseDuration || timingAt(timing, rate.current, animate).reduction,
         animate: reverseDuration > 0 || (animate && rate.current > 0),
         error: data.type === 'ERROR' || data.status === 'error',
+        retained: data.type === 'STATE' ? data.retained : undefined,
         expression: data.type === 'STATE' ? data.expression : undefined,
       }),
       EditorView.scrollIntoView(range.start),

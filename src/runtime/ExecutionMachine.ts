@@ -32,6 +32,8 @@ export interface ExecutionSnapshot {
   globals: Scope
   calls: CallFrame[]
   nextCall: number
+  // Each entry shares the frontier of one statement within this snapshot.
+  reductions: { depth: number; frameId: number; frontier: ExpressionState['frontier'] }[]
   expression?: ExpressionState
   source: string
   maxSteps: number
@@ -65,7 +67,7 @@ export class ExecutionMachine {
       this.nodes.set(node.id, node)
       pending.push(...children(node))
     }
-    this.state = { source, maxSteps, stack: [frame(main.body), ...globals.reverse().map(frame)], scopes: [],
+    this.state = { source, maxSteps, reductions: [], stack: [frame(main.body), ...globals.reverse().map(frame)], scopes: [],
       memory: memory(), globals: { id: 0, variables: new Map() },
       calls: [{ id: 1, name: 'main', stackBase: 0, scopeBase: 0, args: [] }], nextCall: 2, status: 'ready', event: null }
   }
@@ -99,7 +101,13 @@ export class ExecutionMachine {
         ? [{ kind: node.kind, line: node.range.line, iteration: frame.cursor }]
         : []
     })
-    return structuredClone({ status, event, scopes, expression, calls, allocations, released, loops })
+    // Recursive calls occupy the same source ranges. Only the innermost
+    // invocation of each function can be drawn in the editor at once.
+    const visible = new Set(new Map(calls.map(call => [call.name, call.id])).values())
+    const retained = this.state.reductions.flatMap(({ frameId, frontier }) =>
+      frontier !== expression?.frontier && (!frameId || visible.has(frameId) || status === 'completed')
+        ? frontier : [])
+    return structuredClone({ status, event, scopes, expression, calls, allocations, released, loops, retained })
   }
 
   isLiteral(event: ExecutionEvent) {
@@ -138,10 +146,10 @@ export class ExecutionMachine {
         state.expression = undefined
       }
       if (state.expression && (change.type === 'ExpressionEvaluated' || change.type === 'VariableRead')) {
-        reduceNode(state.expression, node, change.value)
+        this.reduce(state.expression, node, change.value)
       }
       if (state.expression && change.type === 'FunctionReturned' && change.value) {
-        reduceNode(state.expression, this.nodes.get(change.callId)!, change.value)
+        this.reduce(state.expression, this.nodes.get(change.callId)!, change.value)
       }
       if ('message' in change) state.status = 'error'
       state.event = { ...change,
@@ -168,8 +176,20 @@ export class ExecutionMachine {
     return memory.allocations.get(address)!
   }
 
-  private leaveScope() {
+  private reduce(expression: ExpressionState, node: NodeInfo, value: RuntimeValue) {
+    if (!expression.frontier.length) {
+      const { scopes, calls, reductions } = this.state
+      reductions.push({ depth: scopes.length, frameId: scopes.length ? calls.at(-1)!.id : 0,
+        frontier: expression.frontier })
+    }
+    reduceNode(expression, node, value)
+  }
+
+  private leaveScope(keepResults = false) {
     const scope = this.state.scopes.pop()!
+    if (!keepResults) {
+      this.state.reductions = this.state.reductions.filter(entry => entry.depth <= this.state.scopes.length)
+    }
     for (const address of scope.variables.values()) release(this.state.memory, address)
   }
 
@@ -234,6 +254,16 @@ export class ExecutionMachine {
       }
       case 'For':
       case 'While': {
+        // Unbraced bodies share their parent's scope. Clear the previous
+        // pass before re-testing, preserving the for initializer until exit.
+        if ((top.phase === 'test' && top.cursor) || (top.phase === 'exit' && node.kind === 'While')) {
+          const start = node.kind === 'For' && node.init ? node.init.range.end : node.range.start
+          const frameId = this.state.calls.at(-1)!.id
+          this.state.reductions = this.state.reductions.filter(entry => {
+            const { range } = entry.frontier[0]
+            return entry.frameId !== frameId || range.start < start || range.end > node.range.end
+          })
+        }
         const focus = node.test?.range ?? { ...node.range, end: node.range.start + 3 }
         switch (top.phase) {
           case 'start':
@@ -455,7 +485,8 @@ export class ExecutionMachine {
     const state = this.state
     const call = state.calls.at(-1)!
     if (value) value = convert(declaredType(this.functions.get(call.name)!), value, observe)
-    while (state.scopes.length > call.scopeBase) this.leaveScope()
+    // Keep the final main calculation visible until the session resets.
+    while (state.scopes.length > call.scopeBase) this.leaveScope(!call.callSite)
     state.calls.pop()
     if (call.callSite) {
       state.stack.length = call.stackBase
