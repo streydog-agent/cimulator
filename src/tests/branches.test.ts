@@ -1,4 +1,6 @@
 import { expect, test } from 'vitest'
+import { examples } from '../examples/examples'
+import { ExecutionController } from '../execution/ExecutionController'
 import { createDocument } from '../editor/EditorExtensions'
 import { executionDecorations, highlightOperation } from '../editor/SourceDecorations'
 import { branchDecorations, focusExpression } from '../editor/BranchDecorations'
@@ -106,4 +108,20 @@ test('nested marks clear independently on block exit', () => {
   const write = events.find(e => e.type === 'VariableAssigned' && e.value.value === 2)!
   expect(at(write.step)).toEqual(['x=1;', 'x=3;'])
   expect(at(events.length)).toEqual(['x=3;'])
+})
+
+test('Conditionals step 10 highlights the assigned value and leaves earlier results inactive', () => {
+  const source = examples.Conditionals
+  const vm = new ExecutionController(source)
+  for (let i = 0; i < 10; i++) vm.stepForward()
+  const { event, expression, retained } = vm.currentView()
+  if (event?.type !== 'VariableAssigned') throw Error('Expected assignment at step 10')
+  expect(source.slice(event.range.start, event.range.end)).toBe('passed = 1')
+  const effects = highlightOperation.of({ event, expression, retained, range: event.range, error: false, animate: false })
+  const state = createDocument(source, () => {}).update({ effects }).state
+  const active: string[] = []
+  state.field(executionDecorations).between(0, source.length, (from, to, deco) => {
+    if (deco.spec.widget?.active) active.push(source.slice(from, to))
+  })
+  expect(active).toEqual(['1'])
 })

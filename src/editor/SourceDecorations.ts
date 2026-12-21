@@ -42,7 +42,7 @@ function decorations(doc: Text, operation: Operation) {
   if (error || !expression?.frontier.length) return Decoration.set([highlight, ...cues], true)
 
   // CodeMirror marks stop at replacement boundaries. Include child values
-  // in the highlight when an operator is exposed between them.
+  // in the highlight during both previews and completed assignments.
   const { current, before } = expressionSegments(source, expression)
   const visible = operation.preview && before ? before : current
   const outgoing = operation.reverse ? current : before
@@ -51,8 +51,8 @@ function decorations(doc: Text, operation: Operation) {
   const replacements = visible.flatMap(part => {
     if (part.nodeId === undefined) return []
     const range = ranges.get(part.nodeId)!
-    const operand = preview && !expression.transition && range.start >= start && range.end <= end
-    const widget = new ReductionWidget(part.nodeId, part.text, part.active || !!operand, doc.sliceString(range.start, range.end),
+    const operand = !expression.transition && range.start >= start && range.end <= end
+    const widget = new ReductionWidget(part.nodeId, part.text, part.active || operand, doc.sliceString(range.start, range.end),
       part.active ? previous : undefined, operation.duration)
     return [Decoration.replace({ widget }).range(range.start, range.end)]
   })
