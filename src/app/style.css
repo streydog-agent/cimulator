@@ -57,7 +57,8 @@ b { font: 800 17px system-ui; margin: 0 3px 0 6px }
 .host .cm-activeLine, .host .cm-activeLineGutter { background: #829bca10 }
 .host .cm-cursor { border-color: var(--accent) }
 .host .cm-content { caret-color: var(--accent) }
-.host .cm-editor .cm-selectionBackground, .host .cm-editor.cm-focused .cm-selectionBackground { background: #529fff55 }
+.app .host .cm-editor .cm-selectionBackground,
+.app .host .cm-editor.cm-focused .cm-scroller .cm-selectionLayer .cm-selectionBackground { background: #529fff55 }
 .host .cm-panels, .host .cm-tooltip { background: var(--panel); color: var(--text) }
 footer { padding: 4px 18px 4px 10px; border-top: 1px solid var(--line); gap: 24px; font-size: 13px; color: var(--muted) }
 dialog { width: min(360px, 94%); padding: 22px }

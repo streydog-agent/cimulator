@@ -1,0 +1,27 @@
+.inspector { flex: 0 0 clamp(310px, 29vw, 510px) }
+.inspector .toolbar { font: 600 15px system-ui }
+.inspector small { font-weight: 400; color: var(--muted); margin-left: 8px }
+.inspector footer { min-height: 45px; gap: 4px; padding-inline: 15px }
+.tree { overflow: auto; flex: 1; background: var(--surface); padding-block: 10px }
+.node { display: flex; align-items: center; width: max-content; min-width: 100% }
+.node button { font-size: 13px; padding: 7px 6px; border-radius: 4px }
+.node button:last-child { flex: 1; color: var(--text) }
+.node button:first-child, .node > span { width: 26px }
+.node code { color: var(--blue); white-space: pre }
+.node[data-active=true] { background: var(--active) }
+.node[data-active=true] button { color: var(--accent) }
+.diagnostic { padding: 20px; color: var(--pink); font-weight: 600 }
+.diagnostic svg { vertical-align: middle; margin-right: 8px }
+.diagnostic p, .tree p { color: var(--text); font-weight: normal; line-height: 1.5 }
+.diagnostic button, button.inspect[aria-pressed=true] { background: var(--active); color: var(--accent) }
+.inspect { font: 600 13px system-ui; gap: 6px }
+@media (max-width: 1120px) {
+  main:has(.inspector) aside { display: none }
+}
+@media (max-width: 760px) {
+  .inspector { flex: 0 0 43% }
+  .inspector footer { min-height: 32px }
+  .inspector .toolbar { padding-block: 2px }
+  .inspect span { display: none }
+  .diagnostic { overflow: auto }
+}

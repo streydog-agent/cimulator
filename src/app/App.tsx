@@ -1,8 +1,10 @@
+import { AstInspector } from '../visualization/AstInspector'
+import type { EditorView } from '@codemirror/view'
 import { useRef, useState } from 'react'
 import type { EditorState } from '@codemirror/state'
 import {
   ArrowUpRight, Brackets, Calculator, Check, Copy, Download, GitBranch,
-  Keyboard, Moon, PanelLeft, Repeat2, RotateCcw, SquareFunction, Sun, X,
+  Keyboard, Moon, Network, PanelLeft, Repeat2, RotateCcw, SquareFunction, Sun, X,
 } from 'lucide-react'
 import { CodeEditor } from '../editor/CodeEditor'
 import { createDocument, cursorPosition } from '../editor/EditorExtensions'
@@ -22,6 +24,8 @@ function download(source: string) {
 }
 
 export function App() {
+  const editor = useRef<EditorView | null>(null)
+  const [inspect, setInspect] = useState(false)
   const [active, select] = useState<Example>('Arithmetic')
   const [light, toggleLight] = useState(false)
   const [collapsed, collapse] = useState(false)
@@ -98,18 +102,31 @@ export function App() {
       </aside>}
       <section>
         <div className="toolbar">
-          <button title="Toggle examples" onClick={() => collapse(!collapsed)}><PanelLeft/></button>
+          <button title="Toggle examples" onClick={() => {
+            if (inspect && window.matchMedia('(max-width: 1120px)').matches) {
+              setInspect(false)
+              collapse(false)
+            } else collapse(!collapsed)
+          }}><PanelLeft/></button>
           <b>C</b>main.c
           <small className="push" role="status">{notice}</small>
+          <button className="inspect" title="Inspect AST" aria-pressed={inspect}
+            onClick={() => setInspect(!inspect)}><Network/><span>Inspect AST</span></button>
           <button title="Copy source" onClick={copy}>{notice === 'Copied' ? <Check/> : <Copy/>}</button>
           <button title="Reset example" disabled={source === examples[active]} onClick={reset}><RotateCcw/></button>
         </div>
-        <CodeEditor state={state}/>
+        <CodeEditor state={state} editor={editor}/>
         <footer>
           <button onClick={() => help.current?.showModal()} title="Keyboard shortcuts"><Keyboard/><span>Shortcuts</span></button>
           <span className="push">Ln {line}, Col {column}</span><span>Spaces: 4</span><span>UTF-8</span>
         </footer>
       </section>
+      {inspect && <AstInspector source={source} from={state.selection.main.from} to={state.selection.main.to}
+        close={() => setInspect(false)}
+        select={({ start, end }) => {
+          editor.current?.dispatch({ selection: { anchor: start, head: end }, scrollIntoView: true })
+          editor.current?.focus()
+        }}/>}
     </main>
     <dialog ref={help}>
       <button title="Close" onClick={() => help.current?.close()}><X/></button>
