@@ -104,7 +104,8 @@ export function MemoryView({ view, frameId, animate }: Props) {
       return <motion.div className="allocation" key={block.address} data-active={active || changed}
         initial={animate ? { opacity: 0, y: -4 } : false}
         animate={{ opacity: released ? 0.65 : 1, y: 0 }} transition={{ duration: animate ? 0.18 : 0 }}>
-        <button data-address={block.array || released ? undefined : block.address} ref={active ? target : null}
+        <button data-allocation={released ? undefined : block.address}
+          data-address={block.array || released ? undefined : block.address} ref={active ? target : null}
           onClick={() => active ? select(undefined) : inspect(block.address)}>
           <code>{label(block)}</code>
           <motion.code key={value} initial={animate ? { opacity: 0.25 } : false}

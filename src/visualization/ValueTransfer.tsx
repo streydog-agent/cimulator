@@ -23,7 +23,8 @@ function point(endpoint: Endpoint, editor: EditorView, panel: Element, view: Vie
     const { start, end } = endpoint.range
     if (end > editor.state.doc.length) return
     const node = view.expression?.frontier.find(n => n.range.start === start && n.range.end === end)
-    const widget = node && editor.dom.querySelector('.cm-reduction[data-node="' + node.id + '"]')
+    const declaration = view.event?.type === 'VariableDeclared' && editor.dom.querySelector('.execution-active')
+    const widget = declaration || node && editor.dom.querySelector('.cm-reduction[data-node="' + node.id + '"]')
     anchor = widget || editor.contentDOM
     rect = widget ? widget.getBoundingClientRect() : editor.coordsAtPos(start)
   } else {
@@ -44,7 +45,13 @@ function center(anchor: Element | null, rect: Pick<DOMRect, 'top' | 'bottom' | '
   const x = (rect.left + rect.right) / 2
   const y = (rect.top + rect.bottom) / 2
   if (!anchor.contains(document.elementFromPoint(x, y))) return
-  return { anchor, transform: 'translate(' + x + 'px, ' + y + 'px) translate(-50%, -50%)' }
+  return { anchor, x, y }
+}
+
+// Keep wide names readable even when the declaration starts at the left margin.
+function position(point: { x: number; y: number }, halfWidth: number) {
+  const x = Math.max(halfWidth, Math.min(point.x, window.innerWidth - halfWidth))
+  return 'translate(' + x + 'px, ' + point.y + 'px) translate(-50%, -50%)'
 }
 
 export function ValueTransfer({ editor, view, busy, preview, duration }: Props) {
@@ -67,8 +74,12 @@ export function ValueTransfer({ editor, view, busy, preview, duration }: Props) 
     badge.textContent = transfer.value
     let animation: Animation | undefined
     let observer: MutationObserver | undefined
-    // Let CodeMirror finish positioning its replacement and scroll target.
-    const frame = requestAnimationFrame(() => {
+    // CodeMirror scrolls during layout. Measure on the following frame so
+    // that its own scroll event cannot cancel a just-started transfer.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(startTransfer)
+    })
+    const startTransfer = () => {
       played.current = view
       if (!cm.state.field(executionDecorations).size) return
       const from = point(transfer.from, cm, panel, view)
@@ -88,12 +99,13 @@ export function ValueTransfer({ editor, view, busy, preview, duration }: Props) 
         if (!start.anchor.isConnected || !end.anchor.isConnected || !cm.state.field(executionDecorations).size) cancel()
       })
       for (const root of [panel, cm.contentDOM]) observer.observe(root, { childList: true, subtree: true })
+      const halfWidth = badge.offsetWidth / 2 + 4
       animation = badge.animate([
-        { transform: start.transform, opacity: 1 },
-        { transform: end.transform, opacity: 1 },
+        { transform: position(start, halfWidth), opacity: 1 },
+        { transform: position(end, halfWidth), opacity: 1 },
       ], { duration, easing: 'ease-in-out' })
       animation.onfinish = cancel
-    })
+    }
     function cancel() {
       cancelAnimationFrame(frame)
       listeners.abort()

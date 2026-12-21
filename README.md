@@ -80,6 +80,7 @@ Use **Reduction timing** beside **Motion** to adjust the preview hold (480 ms by
 
 ### Following values and conversions
 
+- A local declaration moves a badge such as `x = ?` from the declaration to its stack slot. The question mark means uninitialized. An initializer sends the actual value separately. Globals start zero-initialized.
 - Open **Variables** while stepping through **Pointers**. A read moves a value from its storage into the expression. An assignment moves the stored value to the resolved address, including writes through pointers and array subscripts. When one endpoint is hidden, the value travels to or from the visible text cue. With both endpoints hidden or Motion off, only the cue remains.
 - In **Functions**, follow the argument from the stack into the parameter, then the result back to the call site. A frame shows the original argument even if the parameter type converts it. Try passing `3.75` to `square(int x)`. The conversion shows `double 3.75 → int 3`, and the function returns 9.
 - Conversions show the operand, source line, context, types and values. A failed conversion keeps its diagnostic and shows no invented destination value. Rewind and replay restore the same conversion data.
