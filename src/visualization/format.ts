@@ -5,6 +5,6 @@ export function hex(address: number) {
 }
 
 export function display(value: RuntimeValue) {
-  if (value.type.endsWith('*')) return value.value === 0 ? 'NULL' : hex(value.value)
+  if (value.type.endsWith('*')) return value.value === 0 ? 'NULL' : hex(Number(value.value))
   return String(value.value)
 }

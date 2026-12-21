@@ -36,7 +36,7 @@ export class WorkerClient {
     // A scrub can produce many events while the worker is reconstructing a
     // step. Keep only the latest destination and never flood the worker.
     if (this.pending === 'RESET' || this.queued?.type === 'RESET') return
-    if (this.pending === 'BRANCH' && request.type === 'SEEK') return
+    if ((this.pending === 'BRANCH' || this.pending === 'INPUT') && request.type === 'SEEK') return
     if (this.pending) this.queued = request
     else this.send(request)
   }

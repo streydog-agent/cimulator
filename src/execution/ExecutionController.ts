@@ -48,6 +48,21 @@ export class ExecutionController {
     }
   }
 
+  supplyInput(text: string, eof = false) {
+    const event = this.machine.supplyInput(text, eof)
+    if (!event) {
+      // Predefined stdin belongs to the initial snapshot and survives reset.
+      this.stops.length = 1
+      this.history.reset(this.machine)
+      return
+    }
+    this.history.truncate(this.stops[this.cursor])
+    this.stops.length = this.cursor + 1
+    this.history.record(this.machine, event)
+    this.stops.push(event.step)
+    this.cursor++
+  }
+
   // Explicitly resume live execution instead of following the recorded future.
   branch() {
     this.history.truncate(this.stops[this.cursor])

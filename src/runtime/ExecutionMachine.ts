@@ -1,18 +1,25 @@
+import { appendInput, consoleState, WaitingForInput, type ConsoleState } from './Console'
+import { stdio } from './Stdio'
+import { builtin, runBuiltin } from './Builtins'
+import { initializeString, stringLiteral } from './Strings'
+import { typeName } from '../language/Types'
 import { beginStatement, reduceNode, type ExpressionState } from './ExpressionState'
 import type { Change, ConversionDetail, ExecutionEvent } from '../execution/ExecutionEvent'
 import { children, type ASTNode, type FunctionDefinition, type NodeInfo, type Declarator } from '../language/parser/AST'
 import { parse } from '../language/parser/Parser'
-import { checkProgram, literalNumber } from '../language/semantic/CheckProgram'
-import { type Allocation, allocate, memory, read, release, write, type Memory } from './Memory'
+import { checkProgram } from '../language/semantic/CheckProgram'
+import { type Allocation, allocate, initialize, memory, read, release, write, type Memory } from './Memory'
 import { resolve, type Scope } from './Environment'
-import { addressOf, locate, operate, shift } from './Pointers'
-import { character, convert, declaredType, int, numeric, ResourceLimit, unary, UndefinedBehavior, type ObserveConversion, type RuntimeValue } from './Values'
+import { addressOf, decay, locate, operate, shift } from './Pointers'
+import { cast, literal, character, convert, declaredType, int, numeric, ResourceLimit, unary, UndefinedBehavior, type ObserveConversion, type RuntimeValue } from './Values'
 
 interface EvaluationFrame {
   reference?: 'address' | 'write'
   nodeId: number
   phase: 'start' | 'children' | 'finish' | 'init' | 'test' | 'decide' | 'body' | 'update' | 'exit'
   scopeDepth?: number
+  initCursor?: number
+  enteredCase?: boolean
   cursor: number
   temporaries: RuntimeValue[]
 }
@@ -28,6 +35,7 @@ export interface CallFrame {
 }
 
 export interface ExecutionSnapshot {
+  io: ConsoleState
   memory: Memory
   globals: Scope
   calls: CallFrame[]
@@ -39,7 +47,7 @@ export interface ExecutionSnapshot {
   maxSteps: number
   stack: EvaluationFrame[]
   scopes: Scope[]
-  status: 'ready' | 'running' | 'completed' | 'error'
+  status: 'ready' | 'waiting' | 'running' | 'completed' | 'error'
   event: ExecutionEvent | null
 }
 
@@ -54,12 +62,17 @@ function elementName(block: Allocation, index: number) {
 export class ExecutionMachine {
   private readonly nodes = new Map<number, ASTNode>()
   private readonly functions: Map<string, FunctionDefinition>
+  private readonly checked: ReturnType<typeof checkProgram>
   private state: ExecutionSnapshot
 
   constructor(source: string, maxSteps = 10000) {
     if (source.length > 50000) throw new RangeError('Source exceeds 50,000 characters.')
     if (!Number.isSafeInteger(maxSteps) || maxSteps < 1) throw new RangeError('Invalid step limit.')
-    const { main, functions, globals } = checkProgram(parse(source))
+    this.checked = checkProgram(parse(source))
+    const { main, functions, globals } = this.checked
+    for (const entries of this.checked.initializers.values()) {
+      for (const expr of entries) if (expr) this.nodes.set(expr.id, expr)
+    }
     this.functions = functions
     const pending: ASTNode[] = [...functions.values(), ...globals]
     while (pending.length) {
@@ -68,7 +81,7 @@ export class ExecutionMachine {
       pending.push(...children(node))
     }
     this.state = { source, maxSteps, reductions: [], stack: [frame(main.body), ...globals.reverse().map(frame)], scopes: [],
-      memory: memory(), globals: { id: 0, variables: new Map() },
+      io: consoleState(), memory: memory(), globals: { id: 0, variables: new Map() },
       calls: [{ id: 1, name: 'main', stackBase: 0, scopeBase: 0, args: [] }], nextCall: 2, status: 'ready', event: null }
   }
 
@@ -92,12 +105,14 @@ export class ExecutionMachine {
     const calls = this.state.calls.map(({ id, name, scopeBase, callSite, args, suspended }) => {
       const site = callSite && this.nodes.get(callSite.id)
       const argNodes = site?.kind === 'Call' ? site.args.map(({ id, range }) => ({ id, range })) : []
-      return { id, name, scopeBase, callSite, args, suspended, argNodes }
+      const lib = this.functions.has(name) ? undefined : builtin(name)
+      return { id, name, scopeBase, callSite, args, suspended, argNodes,
+        library: lib && (lib.header ?? 'Educational extension') }
     })
     const { allocations, released } = this.state.memory
     const loops = this.state.stack.flatMap(frame => {
       const node = this.nodes.get(frame.nodeId)!
-      return node.kind === 'For' || node.kind === 'While'
+      return node.kind === 'For' || node.kind === 'While' || node.kind === 'DoWhile'
         ? [{ kind: node.kind, line: node.range.line, iteration: frame.cursor }]
         : []
     })
@@ -107,7 +122,7 @@ export class ExecutionMachine {
     const retained = this.state.reductions.flatMap(({ frameId, frontier }) =>
       frontier !== expression?.frontier && (!frameId || visible.has(frameId) || status === 'completed')
         ? frontier : [])
-    return structuredClone({ status, event, scopes, expression, calls, allocations, released, loops, retained })
+    return structuredClone({ status, event, scopes, expression, calls, allocations, released, loops, retained, io: this.state.io })
   }
 
   isLiteral(event: ExecutionEvent) {
@@ -118,9 +133,24 @@ export class ExecutionMachine {
     return structuredClone(this.state)
   }
 
+  supplyInput(text: string, eof = false) {
+    const state = this.state
+    if (state.status === 'ready') {
+      state.io = consoleState(text, eof)
+      return null
+    }
+    if (state.status !== 'waiting' || !state.event) throw new Error('Program is not waiting for input.')
+    appendInput(state.io, text, eof)
+    state.status = 'running'
+    const step = state.event.step + 1
+    const { nodeId, range } = state.event
+    state.event = { type: 'InputSupplied', step, eventId: step, nodeId, range, text, eof }
+    return structuredClone(state.event)
+  }
+
   stepForward(): ExecutionEvent | null {
     const state = this.state
-    if (state.status === 'completed' || state.status === 'error') return null
+    if (state.status === 'waiting' || state.status === 'completed' || state.status === 'error') return null
     state.status = 'running'
     state.memory.released = []
     if (state.expression) state.expression.transition = undefined
@@ -136,7 +166,10 @@ export class ExecutionMachine {
           ? { type: 'ResourceLimit', message: 'Execution step limit reached.' }
           : this.advance(top, node, conversions)
       } catch (error) {
-        change = {
+        if (error instanceof WaitingForInput) {
+          state.status = 'waiting'
+          change = { type: 'WaitingForInput' }
+        } else change = {
           type: error instanceof ResourceLimit ? 'ResourceLimit' : error instanceof UndefinedBehavior ? 'UndefinedBehavior' : 'RuntimeError',
           message: error instanceof Error ? error.message : 'Execution failed.',
         }
@@ -147,6 +180,9 @@ export class ExecutionMachine {
       }
       if (state.expression && (change.type === 'ExpressionEvaluated' || change.type === 'VariableRead')) {
         this.reduce(state.expression, node, change.value)
+      }
+      if (state.expression && change.type === 'VariableAssigned' && change.result) {
+        this.reduce(state.expression, node, change.result)
       }
       if (state.expression && change.type === 'FunctionReturned' && change.value) {
         this.reduce(state.expression, this.nodes.get(change.callId)!, change.value)
@@ -162,7 +198,7 @@ export class ExecutionMachine {
     }
   }
 
-  private allocate(decl: Declarator, length?: number) {
+  private allocate(decl: Declarator, length?: number | number[]) {
     const { globals, scopes, memory, calls } = this.state
     const scope = scopes.at(-1) ?? globals
     const block = allocate(memory, decl.name, declaredType(decl), scope.id, scope === globals ? 0 : calls.at(-1)!.id, length)
@@ -207,18 +243,25 @@ export class ExecutionMachine {
       stack.at(-1)!.temporaries.push(value)
       return { type: 'ExpressionEvaluated', value }
     }
-    const store = (pointer: RuntimeValue, input: RuntimeValue, observe: ObserveConversion): Change => {
+    const store = (pointer: RuntimeValue, input: RuntimeValue, observe: ObserveConversion, previous?: RuntimeValue): Change => {
       const { block, index } = locate(memory, pointer)
-      const value = write(block, input, index, observe)
+      const value = (node.kind === 'Declaration' ? initialize : write)(block, input, index, observe)
       stack.pop()
+      // Only enclosing expressions consume the result of a side effect.
+      const parent = stack.at(-1)
+      const owner = parent && this.nodes.get(parent.nodeId)
+      const discarded = owner?.kind === 'ExpressionStatement' ||
+        (owner?.kind === 'For' && owner.test !== node)
+      const result = node.kind !== 'Declaration' && owner && !discarded ? previous ?? value : undefined
+      if (result) parent!.temporaries.push(result)
       const sourceRange = node.kind === 'Assignment' ? node.right.range
         : node.kind === 'Declaration' ? node.initializer?.range : node.range
-      return { type: 'VariableAssigned', sourceRange, name: elementName(block, index), value, address: pointer.value }
+      return { type: 'VariableAssigned', sourceRange, result, name: elementName(block, index), value, address: Number(pointer.value) }
     }
     const access = (pointer: RuntimeValue, indirect: boolean): Change => {
       const { block, index } = locate(memory, pointer)
       const name = elementName(block, index)
-      const address = pointer.value
+      const address = Number(pointer.value)
       if (top.reference) {
         deliver(pointer)
         return { type: indirect ? 'PointerDereferenced' : 'AddressResolved', name, address }
@@ -227,7 +270,10 @@ export class ExecutionMachine {
         top.phase = 'finish'
         return { type: 'PointerDereferenced', name, address }
       }
-      const value = read(block, index)
+      const loaded = read(block, index)
+      const dimensions = this.checked.dimensions.get(node.id)
+      const value = dimensions?.length && dimensions[0] === 0
+        ? { ...loaded, dimensions: dimensions.slice(1) } : loaded
       deliver(value)
       return { type: 'VariableRead', name, address, value }
     }
@@ -258,12 +304,52 @@ export class ExecutionMachine {
         }
         return
       }
+      case 'Switch': {
+        if (top.phase === 'start') {
+          top.phase = 'decide'
+          this.state.expression = beginStatement(node.test)
+          return evaluate(node.test)
+        }
+        const statements = node.body.statements
+        if (top.phase === 'decide') {
+          const key = BigInt(values[0].value)
+          const match = statements.findIndex(s => s.kind === 'Case' && s.value && this.checked.cases.get(s.id) === key)
+          const target = match >= 0 ? match : statements.findIndex(s => s.kind === 'Case' && !s.value)
+          top.cursor = target < 0 ? statements.length : target
+          top.phase = 'children'
+          scopes.push({ id: node.body.id, variables: new Map() })
+          top.scopeDepth = scopes.length
+          // A jump over a declaration skips its initializer, not its storage.
+          if (target >= 0) for (const stmt of statements.slice(0, target)) {
+            if (stmt.kind === 'Declaration') this.allocate(stmt, this.checked.dimensions.get(stmt.id))
+          }
+          return { type: 'ScopeEntered', scopeId: node.body.id }
+        }
+        if (top.phase !== 'exit' && top.cursor < statements.length) {
+          const statement = statements[top.cursor++]
+          this.state.expression = beginStatement(statement)
+          return evaluate(statement)
+        }
+        stack.pop()
+        this.leaveScope()
+        this.state.expression = undefined
+        return { type: 'SwitchExited' }
+      }
+      case 'Case': {
+        stack.pop()
+        const owner = stack.at(-1)!
+        const fallthrough = !!owner.enteredCase
+        owner.enteredCase = true
+        return { type: 'CaseSelected', fallthrough, isDefault: !node.value }
+      }
       case 'For':
+      case 'DoWhile':
       case 'While': {
         // Unbraced bodies share their parent's scope. Clear the previous
         // pass before re-testing, preserving the for initializer until exit.
-        if ((top.phase === 'test' && top.cursor) || (top.phase === 'exit' && node.kind === 'While')) {
-          const start = node.kind === 'For' && node.init ? node.init.range.end : node.range.start
+        if ((top.phase === 'test' && top.cursor) || (top.phase === 'exit' && node.kind !== 'For')) {
+          const init = node.kind === 'For' ? node.init : undefined
+          const start = (Array.isArray(init) ? init.at(-1) : init)?.range.end ?? node.range.start
           const frameId = this.state.calls.at(-1)!.id
           this.state.reductions = this.state.reductions.filter(entry => {
             const { range } = entry.frontier[0]
@@ -281,11 +367,20 @@ export class ExecutionMachine {
             return
           case 'init':
             top.scopeDepth = scopes.length
-            top.phase = 'test'
-            if (node.kind === 'For' && node.init) {
-              this.state.expression = beginStatement(node.init)
-              return evaluate(node.init)
+            if (node.kind === 'DoWhile') {
+              top.phase = 'body'
+              return { type: 'LoopIteration', iteration: ++top.cursor, focus: { ...node.range, end: node.range.start + 2 } }
             }
+            if (node.kind === 'For' && node.init) {
+              const declarations = Array.isArray(node.init) ? node.init : [node.init]
+              const index = top.initCursor ?? 0
+              if (index < declarations.length) {
+                top.initCursor = index + 1
+                this.state.expression = beginStatement(declarations[index])
+                return evaluate(declarations[index])
+              }
+            }
+            top.phase = 'test'
             return
           case 'test':
             top.phase = 'decide'
@@ -323,35 +418,56 @@ export class ExecutionMachine {
       }
       case 'Break':
       case 'Continue': {
-        // Discard nested blocks up to the nearest loop, retaining the for initializer scope.
-        while (stack.length > this.state.calls.at(-1)!.stackBase && stack.at(-1)!.scopeDepth === undefined) stack.pop()
+        // Continue bypasses a switch nested inside the target loop.
+        while (stack.length > this.state.calls.at(-1)!.stackBase) {
+          const target = stack.at(-1)!
+          if (target.scopeDepth !== undefined &&
+              (node.kind === 'Break' || this.nodes.get(target.nodeId)?.kind !== 'Switch')) break
+          stack.pop()
+        }
         const loop = stack.at(-1)
         if (loop?.scopeDepth === undefined) throw new Error('No enclosing loop.')
         while (scopes.length > loop.scopeDepth) this.leaveScope()
         loop.phase = node.kind === 'Continue' ? 'update' : 'exit'
         this.state.expression = undefined
-        return { type: node.kind, iteration: loop.cursor, focus: node.range }
+        return { type: node.kind, iteration: loop.cursor, focus: node.range,
+          switchTarget: this.nodes.get(loop.nodeId)?.kind === 'Switch' }
       }
       case 'Call': {
         if (node.callee.kind !== 'Identifier') throw new Error('Expected a function name.')
-        const fn = this.functions.get(node.callee.name)!
+        const fn = this.functions.get(node.callee.name)
+        const lib = fn ? undefined : builtin(node.callee.name)
+        if (!fn && !lib) throw new Error('Unknown function ' + node.callee.name)
+        const name = node.callee.name
         if (top.phase === 'start') {
           if (values.length < node.args.length) return evaluate(node.args[values.length])
           if (this.state.calls.length >= 64) return { type: 'ResourceLimit', message: 'Call stack limit of 64 reached.' }
           const id = this.state.nextCall++
           this.state.calls.push({
-            id, name: fn.name, scopeBase: scopes.length, stackBase: stack.length - 1,
+            id, name, scopeBase: scopes.length, stackBase: stack.length - 1,
             callSite: { id: node.id, range: node.range }, suspended: this.state.expression, args: values,
           })
-          scopes.push({ id: fn.body.id, variables: new Map() })
+          scopes.push({ id: fn?.body.id ?? node.id, variables: new Map() })
           top.phase = 'children'
-          return { type: 'FunctionEntered', name: fn.name, frameId: id }
+          return { type: 'FunctionEntered', name, frameId: id }
+        }
+        if (!fn) {
+          if (top.phase === 'finish') return this.complete(values.at(-1))
+          const io = this.state.io
+          const offset = io.output.length
+          const result = lib!.io ? stdio(name, values, memory, io) : runBuiltin(memory, name, values)
+          if (io.output.length > offset) {
+            top.phase = 'finish'
+            top.temporaries = [...values, result]
+            return { type: 'OutputWritten', text: io.output.slice(offset) }
+          }
+          return this.complete(result)
         }
         if (top.cursor < fn.parameters.length) {
           const argIndex = top.cursor
           const parameter = fn.parameters[argIndex]
           const block = this.allocate(parameter)
-          const value = write(block, values[top.cursor], 0, record(node.args[top.cursor], 'Parameter'))
+          const value = initialize(block, values[top.cursor], 0, record(node.args[top.cursor], 'Parameter'))
           // Keep the caller’s evaluated arguments intact. Only parameter storage receives the converted value.
           top.cursor++
           return { type: 'ParameterBound', argIndex, name: parameter.name, value, address: block.address,
@@ -375,7 +491,7 @@ export class ExecutionMachine {
         if (stack.length === 1) return this.complete(int(0))
         const active = this.state.calls.at(-1)!
         if (this.functions.get(active.name)!.body === node) {
-          if (this.functions.get(active.name)!.type !== 'void') throw new Error(active.name + ' ended without returning a value.')
+          if (declaredType(this.functions.get(active.name)!) !== 'void') throw new Error(active.name + ' ended without returning a value.')
           return this.complete()
         }
         stack.pop()
@@ -385,20 +501,25 @@ export class ExecutionMachine {
         const init = node.initializer
         if (top.phase === 'start') {
           if (!scopes.length) this.state.expression = beginStatement(node)
-          const allocated = this.allocate(node, node.arraySize?.kind === 'Literal' ? literalNumber(node.arraySize.raw) : undefined)
+          const allocated = this.allocate(node, this.checked.dimensions.get(node.id))
           if (!init) stack.pop()
           else {
             top.phase = 'finish'
-            if (init.kind !== 'InitializerList') evaluate(init)
+            if (init.kind !== 'InitializerList' && !allocated.array) evaluate(init)
           }
           return { type: 'VariableDeclared', focus: node.declaratorRange, name: node.name, address: allocated.address }
         }
         const block = this.lookup(node.name)
+        if (block.array && init?.kind === 'Literal' && init.type === 'string') {
+          initializeString(block, init.raw)
+          stack.pop()
+          return { type: 'StringInitialized', name: block.name, address: block.address }
+        }
         if (init?.kind === 'InitializerList') {
-          const child = init.elements[top.cursor]
+          const child = this.checked.initializers.get(node.id)?.[top.cursor]
           if (child && !values.length) return evaluate(child)
           const index = top.cursor++
-          const value = write(block, values.pop() ?? int(0), index, child && record(child, 'Initialization'))
+          const value = initialize(block, values.pop() ?? int(0), index, child && record(child, 'Initialization'))
           if (top.cursor === block.count) stack.pop()
           return { type: 'VariableAssigned', sourceRange: child?.range, name: elementName(block, index), value, address: addressOf(block, index).value }
         }
@@ -416,18 +537,51 @@ export class ExecutionMachine {
         return this.complete(values[0], node.value && record(node.value, 'Return'))
       case 'Literal':
         if (node.type === 'character') return deliver(character(node.raw))
-        if (node.type === 'float') return deliver(numeric(/[fF]$/.test(node.raw) ? 'float' : 'double', parseFloat(node.raw)))
-        return deliver(int(literalNumber(node.raw)))
+        if (node.type === 'string') {
+          return deliver(stringLiteral(memory, node.raw))
+        }
+        return deliver(literal(node.raw))
       case 'Identifier': {
         const block = this.lookup(node.name)
         if (block.array) {
           if (top.reference) throw new Error('Use a specific array element as the target.')
-          return deliver(addressOf(block))
+          return deliver(decay(block))
         }
         return access(addressOf(block), false)
       }
+      case 'Cast':
+        if (top.phase === 'start') {
+          top.phase = 'finish'
+          return evaluate(node.operand)
+        }
+        return deliver(cast(typeName(node.target), values[0] ?? int(0)))
+      case 'Sizeof':
+        return deliver(numeric('size_t', this.checked.sizes.get(node.id)!))
+      case 'Conditional': {
+        if (!values.length) return evaluate(node.test)
+        const taken = values[0].value !== 0
+        if (top.phase === 'start') {
+          top.phase = 'body'
+          return { type: 'ConditionalSelected', taken, focus: node.test.range,
+            skipped: (taken ? node.alternate : node.consequent).range }
+        }
+        if (top.phase === 'body') {
+          top.phase = 'finish'
+          return evaluate(taken ? node.consequent : node.alternate)
+        }
+        const type = this.checked.types.get(node.id)!
+        return deliver(type === 'void' ? cast('void', int(0)) : convert(type, values[1]))
+      }
       case 'Group':
-        if (!values.length) return evaluate(node.expression, top.reference)
+        if (top.phase === 'start') {
+          top.phase = 'finish'
+          return evaluate(node.expression, top.reference)
+        }
+        if (!values.length) {
+          // A void call has no result to forward.
+          stack.pop()
+          return
+        }
         if (top.reference) {
           deliver(values[0])
           return
@@ -442,6 +596,10 @@ export class ExecutionMachine {
           deliver(pointer)
           return
         }
+        if (pointer.dimensions?.length) {
+          const { block, index } = locate(memory, pointer)
+          return deliver(decay(block, index, pointer.dimensions))
+        }
         return access(pointer, true)
       }
       case 'Unary': {
@@ -453,12 +611,17 @@ export class ExecutionMachine {
             deliver(values[0])
             return
           }
+          if (values[0].dimensions?.length) {
+            const { block, index } = locate(memory, values[0])
+            return deliver(decay(block, index, values[0].dimensions))
+          }
           return access(values[0], true)
         }
         if (update) {
           const { block, index } = locate(memory, values[0])
-          return store(values[0], operate(memory, node.operator[0], read(block, index), int(1),
-            record(node.operand, 'Arithmetic')), record(node, 'Assignment'))
+          const previous = read(block, index)
+          return store(values[0], operate(memory, node.operator[0], previous, int(1),
+            record(node.operand, 'Arithmetic')), record(node, 'Assignment'), node.postfix ? previous : undefined)
         }
         return deliver(unary(node.operator, values[0], record(node.operand, 'Arithmetic')))
       }
@@ -467,7 +630,7 @@ export class ExecutionMachine {
         if (values.length === 1) return evaluate(node.right)
         if (node.operator === '=') return store(values[0], values[1], record(node.right, 'Assignment'))
         const { block, index } = locate(memory, values[0])
-        return store(values[0], operate(memory, node.operator[0], read(block, index), values[1],
+        return store(values[0], operate(memory, node.operator.slice(0, -1), read(block, index), values[1],
           record(node.left, 'Arithmetic'), record(node.right, 'Arithmetic')), record(node, 'Assignment'))
       }
       case 'Binary': {
@@ -490,7 +653,8 @@ export class ExecutionMachine {
   private complete(value?: RuntimeValue, observe?: ObserveConversion): Change {
     const state = this.state
     const call = state.calls.at(-1)!
-    if (value) value = convert(declaredType(this.functions.get(call.name)!), value, observe)
+    const definition = this.functions.get(call.name)
+    if (value && definition) value = convert(declaredType(definition), value, observe)
     // Keep the final main calculation visible until the session resets.
     while (state.scopes.length > call.scopeBase) this.leaveScope(!call.callSite)
     state.calls.pop()

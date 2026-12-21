@@ -10,10 +10,12 @@ export function createSession() {
       if (request.type === 'LOAD_PROGRAM') {
         controller = undefined
         controller = new ExecutionController(request.source)
+        if (request.input !== undefined) controller.supplyInput(request.input, true)
       } else {
         switch (request.type) {
           case 'STEP_FORWARD': controller?.stepForward(); break
           case 'STEP_BACKWARD': controller?.stepBackward(); break
+          case 'INPUT': controller?.supplyInput(request.text, request.eof); break
           case 'RESET': controller?.reset(); break
           case 'SEEK': controller?.seek(request.step); break
           case 'BRANCH': controller?.branch(); break

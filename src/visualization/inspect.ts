@@ -1,4 +1,5 @@
 import { SyntaxDiagnostic, type SourceRange } from '../language/lexer/Token'
+import { typeName } from '../language/Types'
 import type { ASTNode } from '../language/parser/AST'
 import { parse } from '../language/parser/Parser'
 
@@ -13,7 +14,17 @@ export function inspect(source: string) {
 }
 
 export function label(node: ASTNode) {
-  if ('pointers' in node) return node.type + '*'.repeat(node.pointers) + ' ' + node.name
+  if ('pointers' in node) {
+    const declarator = node.kind === 'Parameter' && node.dimensions
+      ? { ...node, pointers: node.pointers - 1 } : node
+    const shape = node.dimensions?.map(size => size ? '[…]' : '[]').join('') ?? ''
+    return (typeName(declarator) + ' ' + node.name + shape).trim()
+  }
+  if (node.kind === 'Cast') return '(' + typeName(node.target) + ')'
+  if (node.kind === 'Sizeof') return node.target
+    ? 'sizeof(' + typeName(node.target) + '[…]'.repeat(node.dimensions?.length ?? 0) + ')' : 'sizeof'
+  if (node.kind === 'Case' && !node.value) return 'default'
+  if (node.kind === 'Conditional') return '? :'
   if ('operator' in node) return node.operator
   if (node.kind === 'Identifier') return node.name
   if (node.kind === 'Literal') return node.raw

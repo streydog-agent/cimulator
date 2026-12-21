@@ -5,7 +5,7 @@ import type { EditorView } from '@codemirror/view'
 import { useEffect, useRef, useState } from 'react'
 import type { EditorState } from '@codemirror/state'
 import {
-  ArrowUpRight, Brackets, Calculator, Check, Copy, Download, GitBranch,
+  Terminal, TextQuote, ListTree, ArrowUpRight, Brackets, Calculator, Check, Copy, Download, GitBranch,
   Keyboard, Moon, Network, PanelLeft, Play, Repeat2, RotateCcw, SquareFunction, Sun, X,
 } from 'lucide-react'
 import { CodeEditor } from '../editor/CodeEditor'
@@ -13,6 +13,7 @@ import { createDocument, cursorPosition } from '../editor/EditorExtensions'
 import { examples, type Example } from '../examples/examples'
 
 const icons = {
+  Strings: TextQuote, Console: Terminal, Switch: ListTree,
   Arithmetic: Calculator, Functions: SquareFunction, Conditionals: GitBranch,
   Loops: Repeat2, Arrays: Brackets, Pointers: ArrowUpRight,
 }

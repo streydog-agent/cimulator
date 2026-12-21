@@ -12,6 +12,7 @@ function weight(state: ExecutionSnapshot) {
   for (const block of [...state.memory.allocations.values(), ...state.memory.released]) {
     bytes += 768 + block.bytes.byteLength + block.initialized.byteLength
   }
+  bytes += 2 * (state.io.input.length + state.io.output.length) + 96 * state.io.echoes.length
   return bytes
 }
 
@@ -66,8 +67,10 @@ export class ExecutionHistory {
     const base = step - step % this.#stride
     machine.restore(this.#checkpoints.get(base)!)
     for (let i = base; i < step; i++) {
-      const event = machine.stepForward()
       const recorded = this.#events[i]
+      const event = recorded.type === 'InputSupplied'
+        ? machine.supplyInput(recorded.text, recorded.eof)
+        : machine.stepForward()
       if (event?.type !== recorded.type || event.nodeId !== recorded.nodeId || event.step !== recorded.step) {
         throw new Error('Replay diverged at step ' + recorded.step)
       }

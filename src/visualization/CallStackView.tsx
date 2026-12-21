@@ -39,6 +39,7 @@ export function CallStackView({ view, preview, animate, selected, select }: Prop
                 {display(arg)}
               </span>
             </span>)})</code>
+          {call.library && <small>{call.library}</small>}
           <small className="push">{call === active ? 'Executing' : 'Paused'} · #{call.id}</small>
         </motion.button>)}
     </AnimatePresence>

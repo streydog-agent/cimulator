@@ -1,4 +1,5 @@
 import { hasTransition, timingAt, RevealTimer, type Timing } from './Timing'
+import { Console } from './Console'
 import { TimingSettings } from './TimingSettings'
 import { ExecutionTimeline } from './ExecutionTimeline'
 import { hex, display } from './format'
@@ -24,12 +25,20 @@ function focusRange(event: ExecutionEvent | null | undefined, preview: boolean) 
   return event?.type === 'FunctionReturned' ? event.callSite : event?.range
 }
 
-function describe(event: ExecutionEvent) {
+function describe(event: ExecutionEvent, source: string) {
   switch (event.type) {
+    case 'InputSupplied': return event.eof ? 'End of input' : 'Input received'
+    case 'WaitingForInput': return 'Waiting for input'
+    case 'OutputWritten': return 'Wrote ' + event.text.length + ' characters to the console'
+    case 'StringInitialized': return 'Initialized ' + event.name + ' from a string'
+    case 'ConditionalSelected': return event.taken ? 'True · evaluate the first expression' : 'False · evaluate the second expression'
+    case 'CaseSelected': return (event.fallthrough ? 'Fall through to ' : 'Selected ') +
+      source.slice(event.range.start, event.range.end).trim().replace(/:$/, '')
+    case 'SwitchExited': return 'Left the switch'
     case 'BranchSelected': return event.taken ? 'True · enter the if branch' : event.hasElse ? 'False · enter the else branch' : 'False · skip the if branch'
     case 'LoopIteration': return 'Begin iteration ' + event.iteration
     case 'LoopExited': return 'Loop finished · ' + event.iteration + ' iterations'
-    case 'Break': return 'Break · leave the loop'
+    case 'Break': return event.switchTarget ? 'Break · leave the switch' : 'Break · leave the loop'
     case 'Continue': return 'Continue · skip the rest of this iteration'
     case 'PointerDereferenced': return 'Dereferenced ' + hex(event.address) + ' → ' + event.name
     case 'AddressResolved': return event.name + ' is at ' + hex(event.address)
@@ -175,10 +184,11 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
     <div className="execution-body">
       <div role="status" className={error ? 'fault' : 'operation'}>
         {response?.type === 'ERROR' ? response.message : preview && event?.type === 'BranchSelected' ? 'True · skip the else branch' :
-          preview ? (event?.skipped ? 'Short circuit · right operand skipped' : 'Evaluating highlighted expression…') : event ? describe(event) :
+          preview ? (event?.skipped ? 'Short circuit · right operand skipped' : 'Evaluating highlighted expression…') : event ? describe(event, source) :
           state ? 'Ready to step through main' : 'Preparing program…'}
       </div>
       {range && <div className="location">Line {range.line} · Column {range.column}</div>}
+      {state && <Console key={'console-' + resetCount} view={state} send={send} disabled={busy}/>}
       {state && <ValueTransfer editor={editor} view={state} busy={busy} preview={preview || !!reverse}
         duration={animate ? transferDuration : 0}/>}
       {event && !preview && !reverse && <ConversionView event={event} source={source}/>}

@@ -32,7 +32,7 @@ function expressionRoot(statement?: ASTNode) {
     case 'Declaration': return statement.initializer
     case 'Return': return statement.value
     case 'ExpressionStatement': return statement.expression
-    case 'Block': case 'If': case 'While': case 'For': return undefined
+    case 'Block': case 'If': case 'DoWhile': case 'Switch': case 'Case': case 'While': case 'For': return undefined
     default: return statement
   }
 }

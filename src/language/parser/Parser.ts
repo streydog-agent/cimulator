@@ -1,20 +1,20 @@
-import { lex } from '../lexer/Lexer'
+import { preprocess } from '../lexer/Preprocess'
 import { SyntaxDiagnostic, type SourceRange, type Token } from '../lexer/Token'
 import type {
-  Block, Declaration, Declarator, Expr, NodeInfo, Parameter, Program, Stmt, TypeName,
+  Block, Declaration, Declarator, Expr, NodeInfo, Parameter, Program, Stmt, TypeName, TypeRef, InitializerList,
 } from './AST'
 
-const primitive = new Set(['int', 'short', 'long', 'char', 'float', 'double', 'void'])
-const assignments = ['=', '+=', '-=', '*=', '/=', '%=']
+const specifiers = new Set(['int', 'short', 'long', 'char', 'float', 'double', 'void',
+  'const', 'unsigned', 'signed', 'size_t', 'bool', '_Bool'])
+const assignments = ['=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>=']
 const precedence = [
-  assignments, ['||'], ['&&'], ['==', '!='], ['<', '<=', '>', '>='],
-  ['+', '-'], ['*', '/', '%'],
+  assignments, ['?'], ['||'], ['&&'], ['|'], ['^'], ['&'], ['==', '!='],
+  ['<', '<=', '>', '>='], ['<<', '>>'], ['+', '-'], ['*', '/', '%'],
 ]
-const prefix = ['+', '-', '!', '*', '&', '++', '--']
+const prefix = ['+', '-', '!', '~', '*', '&', '++', '--']
 
 export function parse(source: string): Program {
-  const tokens = lex(source).filter(token => token.kind !== 'comment')
-  return new Parser(tokens).program(source)
+  return new Parser(preprocess(source)).program(source)
 }
 
 class Parser {
@@ -61,12 +61,14 @@ class Parser {
       const start = this.current.range
       if (this.current.kind === 'include') {
         const text = this.take().text
-        items.push({ kind: 'Include', text, ...this.info(start) })
+        const header = text.slice(text.search(/[<"]/) + 1, -1)
+        items.push({ kind: 'Include', text, header, ...this.info(start) })
         continue
       }
-      const decl = this.declarator()
+      const base = this.baseType()
+      const decl = this.declarator(base)
       if (!this.match('(')) {
-        items.push(this.declaration(start, decl))
+        items.push(...this.declarations(start, base, decl))
         continue
       }
       const parameters: Parameter[] = []
@@ -75,17 +77,21 @@ class Parser {
       } else if (this.current.text !== ')') {
         do {
           const position = this.current.range
-          const parameter = this.declarator()
-          // A one-dimensional array parameter is adjusted to pointer type in C.
-          if (this.match('[')) {
-            if (this.current.kind === 'integer') this.take()
-            this.expect(']')
+          const parameter = this.declarator(this.baseType(), true)
+          const dimensions = this.dimensions()
+          if (dimensions) {
+            parameter.dimensions = dimensions
             parameter.pointers++
           }
           parameters.push({ kind: 'Parameter', ...parameter, ...this.info(position) })
         } while (this.match(','))
       }
       this.expect(')')
+      if (this.match(';')) {
+        items.push({ kind: 'Prototype', ...decl, parameters, ...this.info(start) })
+        continue
+      }
+      if (parameters.some(p => !p.name)) this.fail('A function definition requires parameter names.')
       const body = this.block()
       items.push({ kind: 'Function', ...decl, parameters, body, ...this.info(start) })
     }
@@ -96,43 +102,93 @@ class Parser {
   }
 
   private startsType() {
-    return primitive.has(this.current.text) || this.current.text === 'unsigned'
+    return specifiers.has(this.current.text)
   }
 
-  private declarator(): Declarator {
-    if (!this.startsType()) this.fail('Expected a type such as int or double.')
-    let type: TypeName
-    if (this.match('unsigned')) {
-      this.match('int')
-      type = 'unsigned int'
-    } else {
-      type = this.take().text as TypeName
-      if (type === 'short' || type === 'long') this.match('int')
+  private baseType(): TypeRef {
+    const start = this.current.range
+    const words: string[] = []
+    let immutable = false
+    while (this.startsType()) {
+      if (this.match('const')) immutable = true
+      else words.push(this.take().text)
     }
-    let pointers = 0
-    while (this.match('*')) pointers++
-    if (this.current.kind !== 'identifier') this.fail('Expected a name after the type.')
-    return { type, pointers, name: this.take().text }
+    if (!words.length) this.fail('Expected a type such as int or double.')
+    const invalid = (): never => { throw new SyntaxDiagnostic(start, 'Invalid combination of type specifiers.') }
+    const unsigned = words.includes('unsigned')
+    const signed = words.includes('signed')
+    const long = words.filter(w => w === 'long').length
+    if ((signed && unsigned) || long > 2 || words.length !== new Set(words).size + Number(long === 2)) invalid()
+    const base = words.filter(w => !['signed', 'unsigned', 'long'].includes(w))
+    let type: TypeName
+    if (base.includes('char') && base.length === 1 && !long) {
+      type = unsigned ? 'unsigned char' : signed ? 'signed char' : 'char'
+    } else if (base.every(w => w === 'int' || w === 'short')) {
+      if (long && base.includes('short')) invalid()
+      const width = long === 2 ? 'long long' : long ? 'long' : base.includes('short') ? 'short' : 'int'
+      type = (unsigned ? 'unsigned ' + width : width) as TypeName
+    } else {
+      if (words.length !== 1) invalid()
+      type = words[0] === '_Bool' ? 'bool' : words[0] as TypeName
+    }
+    return immutable ? { type, pointers: 0, constLevels: [0] } : { type, pointers: 0 }
   }
 
-  private declaration(start: SourceRange, decl: Declarator): Declaration {
-    const arraySize = this.match('[') ? this.expression() : undefined
-    if (arraySize) this.expect(']')
-    const declaratorRange = { ...start, end: this.tokens[this.cursor - 1].range.end }
-    let initializer: Declaration['initializer']
-    if (this.match('=')) {
-      const position = this.current.range
-      if (this.match('{')) {
-        const elements = [this.expression()]
-        while (this.match(',') && this.current.text !== '}') elements.push(this.expression())
-        this.expect('}')
-        initializer = { kind: 'InitializerList', elements, ...this.info(position) }
-      } else {
-        initializer = this.expression()
+  private pointerType(base: TypeRef): TypeRef {
+    let pointers = 0
+    const constLevels = [...(base.constLevels ?? [])]
+    while (this.match('*')) {
+      pointers++
+      while (this.match('const')) if (constLevels.at(-1) !== pointers) constLevels.push(pointers)
+    }
+    return constLevels.length ? { type: base.type, pointers, constLevels } : { type: base.type, pointers }
+  }
+
+  private declarator(base: TypeRef, optionalName = false): Declarator {
+    const type = this.pointerType(base)
+    const name = this.current.kind === 'identifier' ? this.take().text : ''
+    if (!name && !optionalName) this.fail('Expected a name after the type.')
+    return { ...type, name }
+  }
+
+  private dimensions() {
+    const dimensions: (Expr | null)[] = []
+    while (this.match('[')) {
+      if (dimensions.length === 0 && this.match(']')) dimensions.push(null)
+      else {
+        dimensions.push(this.expression())
+        this.expect(']')
       }
     }
-    this.expect(';')
-    return { kind: 'Declaration', ...decl, declaratorRange, arraySize, initializer, ...this.info(start) }
+    return dimensions.length ? dimensions : undefined
+  }
+
+  private initializer(): Expr | InitializerList {
+    const start = this.current.range
+    if (!this.match('{')) return this.expression()
+    this.descend()
+    const elements = [this.initializer()]
+    while (this.match(',') && this.current.text !== '}') elements.push(this.initializer())
+    this.expect('}')
+    this.depth--
+    return { kind: 'InitializerList', elements, ...this.info(start) }
+  }
+
+  private declarations(start = this.current.range, base = this.baseType(), decl = this.declarator(base)) {
+    const declarations: Declaration[] = []
+    while (true) {
+      const dimensions = this.dimensions()
+      const arraySize = dimensions?.[0] ?? undefined
+      const declaratorRange = { ...start, end: this.tokens[this.cursor - 1].range.end }
+      const initializer = this.match('=') ? this.initializer() : undefined
+      const last = this.current.text !== ','
+      if (last) this.expect(';')
+      declarations.push({ kind: 'Declaration', ...decl, declaratorRange, dimensions, arraySize, initializer, ...this.info(start) })
+      if (last) return declarations
+      this.take()
+      start = this.current.range
+      decl = this.declarator(base)
+    }
   }
 
   private block(): Block {
@@ -141,9 +197,8 @@ class Parser {
     const statements: Stmt[] = []
     while (!this.match('}')) {
       if (this.current.kind === 'eof') this.fail("Expected '}' to close the block.")
-      statements.push(this.startsType()
-        ? this.declaration(this.current.range, this.declarator())
-        : this.statement())
+      if (this.startsType()) statements.push(...this.declarations())
+      else statements.push(this.statement())
     }
     return { kind: 'Block', statements, ...this.info(start) }
   }
@@ -158,6 +213,27 @@ class Parser {
   private parseStatement(): Stmt {
     const { range: start, text } = this.current
     if (text === '{') return this.block()
+    if (this.match('do')) {
+      const body = this.statement()
+      this.expect('while')
+      this.expect('(')
+      const test = this.expression()
+      this.expect(')')
+      this.expect(';')
+      return { kind: 'DoWhile', body, test, ...this.info(start) }
+    }
+    if (this.match('switch')) {
+      this.expect('(')
+      const test = this.expression()
+      this.expect(')')
+      const body = this.block()
+      return { kind: 'Switch', test, body, ...this.info(start) }
+    }
+    if (this.match('case') || this.match('default')) {
+      const value = text === 'case' ? this.expression() : undefined
+      this.expect(':')
+      return { kind: 'Case', value, ...this.info(start) }
+    }
     if (this.match('if') || this.match('while')) {
       this.expect('(')
       const test = this.expression()
@@ -170,8 +246,9 @@ class Parser {
     }
     if (this.match('for')) {
       this.expect('(')
-      const init = this.startsType()
-        ? this.declaration(this.current.range, this.declarator())
+      const declarations = this.startsType() ? this.declarations() : undefined
+      const init = declarations
+        ? declarations.length === 1 ? declarations[0] : declarations
         : this.optionalExpression(';')
       const test = this.optionalExpression(';')
       const update = this.optionalExpression(')')
@@ -220,7 +297,13 @@ class Parser {
         const power = precedence.findIndex(group => group.includes(operator))
         if (power < min) break
         this.take()
-        // Only assignment permits an equal-precedence operator on its right.
+        if (operator === '?') {
+          const consequent = this.expression()
+          this.expect(':')
+          const alternate = this.expression(power)
+          left = { kind: 'Conditional', test: left, consequent, alternate, ...this.info(start) }
+          continue
+        }
         const assignment = power === 0
         const right = this.expression(assignment ? power : power + 1)
         left = {
@@ -235,7 +318,28 @@ class Parser {
 
   private atom(): Expr {
     const { range: start, text, kind } = this.current
+    if (this.match('sizeof')) {
+      if (this.current.text === '(' && specifiers.has(this.tokens[this.cursor + 1].text)) {
+        this.take()
+        const target = this.pointerType(this.baseType())
+        const dimensions: Expr[] = []
+        while (this.match('[')) {
+          dimensions.push(this.expression())
+          this.expect(']')
+        }
+        this.expect(')')
+        return { kind: 'Sizeof', target, dimensions, ...this.info(start) }
+      }
+      const operand = this.expression(precedence.length)
+      return { kind: 'Sizeof', operand, ...this.info(start) }
+    }
     if (this.match('(')) {
+      if (this.startsType()) {
+        const target = this.pointerType(this.baseType())
+        this.expect(')')
+        const operand = this.expression(precedence.length)
+        return { kind: 'Cast', target, operand, ...this.info(start) }
+      }
       const expression = this.expression()
       this.expect(')')
       return { kind: 'Group', expression, ...this.info(start) }
@@ -245,13 +349,20 @@ class Parser {
       const operand = this.expression(precedence.length)
       return { kind: 'Unary', operator: text, operatorRange: start, operand, postfix: false, ...this.info(start) }
     }
+    if (['true', 'false', 'NULL', 'EOF'].includes(text)) {
+      this.take()
+      const raw = text === 'true' ? '1' : text === 'EOF' ? '-1' : '0'
+      return { kind: 'Literal', type: 'integer', raw, ...this.info(start) }
+    }
     if (kind === 'identifier') {
       this.take()
       return { kind: 'Identifier', name: text, ...this.info(start) }
     }
     if (kind === 'integer' || kind === 'float' || kind === 'character' || kind === 'string') {
       this.take()
-      return { kind: 'Literal', type: kind, raw: text, ...this.info(start) }
+      let raw = text
+      if (kind === 'string') while (this.current.kind === 'string') raw += this.take().text
+      return { kind: 'Literal', type: kind, raw, ...this.info(start) }
     }
     this.fail('Expected an expression such as a variable, literal or function call.')
   }

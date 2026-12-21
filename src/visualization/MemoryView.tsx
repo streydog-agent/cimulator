@@ -1,3 +1,4 @@
+import { unqualified } from '../language/Types'
 import { PointerView } from './PointerView'
 import { display, hex } from './format'
 import { useState, useEffect, useRef } from 'react'
@@ -7,13 +8,21 @@ import type { View } from '../worker/WorkerMessages'
 import './memory.css'
 
 function label(block: Allocation) {
-  return block.type + ' ' + block.name + (block.array ? '[' + block.count + ']' : '')
+  return block.type + ' ' + block.name + block.dimensions.map(n => '[' + n + ']').join('')
+}
+
+function stringSummary(block: Allocation) {
+  if (!block.array || unqualified(block.type) !== 'char') return
+  const end = block.bytes.findIndex((byte, i) => !block.initialized[i] || byte === 0)
+  const text = String.fromCharCode(...block.bytes.slice(0, end < 0 ? block.count : end))
+  const suffix = end < 0 ? 'no terminator' : block.initialized[end] ? 'NUL at +' + end : 'uninitialized at +' + end
+  return JSON.stringify(text) + ' · ' + suffix
 }
 
 function show(block: Allocation, index = 0) {
   if (!block.initialized[index]) return 'uninitialized'
   const value = read(block, index)
-  if (value.type === 'char' && value.value >= 32 && value.value < 127) return "'" + String.fromCharCode(value.value) + "'"
+  if (value.type === 'char' && value.value >= 32 && value.value < 127) return "'" + String.fromCharCode(Number(value.value)) + "'"
   return display(value)
 }
 
@@ -52,7 +61,7 @@ function Cells({ block, bytes, animate, focus, inspect }: CellProps) {
               initial={animate ? { backgroundColor: '#46cbaa88' } : false}
               animate={{ backgroundColor: '#46cbaa00' }} transition={{ duration: animate ? 0.7 : 0 }}>
               <small>+{start + offset}</small>{text}
-              <small>{initialized && byte >= 32 && byte <= 126 ? String.fromCharCode(byte) : '·'}</small>
+              <small>{initialized && byte >= 32 && byte <= 126 ? String.fromCharCode(byte) : initialized && byte === 0 && width === 1 ? 'NUL' : '·'}</small>
             </motion.code>
           })}
         </div> : <code>{show(block, index)}</code>}
@@ -101,6 +110,7 @@ export function MemoryView({ view, frameId, animate }: Props) {
         selected >= block.address && selected < block.address + block.bytes.length
       const changed = touched !== undefined && touched >= block.address && touched < block.address + block.bytes.length
       const value = block.array ? hex(block.address) : show(block)
+      const summary = stringSummary(block)
       return <motion.div className="allocation" key={block.address} data-active={active || changed}
         initial={animate ? { opacity: 0, y: -4 } : false}
         animate={{ opacity: released ? 0.65 : 1, y: 0 }} transition={{ duration: animate ? 0.18 : 0 }}>
@@ -112,8 +122,10 @@ export function MemoryView({ view, frameId, animate }: Props) {
             animate={{ opacity: 1 }} transition={{ duration: animate ? 0.25 : 0 }}>{value}</motion.code>
           <small>{hex(block.address)} · {block.bytes.length} B · {block.region}
             {block.frameId ? ' #' + block.frameId + ' · scope ' + block.scopeId : ''}
+            {block.readOnly && ' · read-only'}
             {released ? ' · released' : active ? ' · valid' : ''}
           </small>
+          {summary && <small className="string-summary">{summary}</small>}
         </button>
         {(tab === 'Memory' || block.array) &&
           <Cells block={block} inspect={inspect} focus={active ? selected : touched} bytes={tab === 'Memory' && bytes} animate={animate}/>}

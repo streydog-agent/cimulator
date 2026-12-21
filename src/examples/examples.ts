@@ -52,5 +52,51 @@ int main(void) {
     return x;
 }
 `,
+  'Strings': `#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    char word[] = "Hello";
+    char message[16] = "Say ";
+    strcat(message, word);
+    puts(message);
+    return strlen(word);
+}
+`,
+  'Console': `#include <stdio.h>
+
+int main(void) {
+    int n;
+    printf("Enter a number: ");
+    if (scanf("%d", &n) != 1) {
+        puts("Expected a number.");
+        return 1;
+    }
+    printf("Double is %d\\n", n * 2);
+    return 0;
+}
+`,
+  'Switch': `#include <stdio.h>
+#define COUNT 3
+
+int main(void) {
+    int scores[] = {0, 1, 2};
+    int i = 0, total = 0;
+    do {
+        switch (scores[i++]) {
+            case 2:
+                total += 10;
+                // Fall through for another point.
+            case 1:
+                total++;
+                break;
+            default:
+                break;
+        }
+    } while (i < COUNT);
+    printf("Total: %d\\n", total);
+    return total;
+}
+`,
 }
 export type Example = keyof typeof examples

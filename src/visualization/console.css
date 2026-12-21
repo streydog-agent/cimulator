@@ -1,0 +1,25 @@
+.console {
+  margin-top: 12px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel); font-size: 13px; overflow: hidden;
+}
+.console-title, .console form { display: flex; gap: 4px; align-items: center; padding: 3px }
+.console button { padding: 7px; gap: 5px; color: var(--text) }
+.console button svg { width: 16px; height: 16px }
+.console-title span { color: var(--muted); font-size: 12px; overflow-wrap: anywhere }
+.console [role=log] {
+  background: var(--bg); max-height: 11em; overflow: auto; white-space: pre-wrap;
+  overflow-wrap: anywhere; font: 14px/1.5 monospace; padding: 0 10px;
+}
+.console [role=log]:not(:empty) { padding-block: 8px }
+.console-echo { color: var(--blue) }
+.console-exit, .console-error { display: block; margin-top: 4px; color: var(--accent); font: 13px system-ui }
+.console-error, .console [role=alert] { color: var(--pink) }
+.console form { flex-wrap: wrap; padding: 6px; border-top: 1px solid var(--line) }
+.console textarea, .console input {
+  min-width: 0; flex: 1; padding: 7px; color: var(--text); background: var(--bg);
+  font: 14px monospace; border: 1px solid var(--line); border-radius: 5px;
+}
+.console textarea { resize: vertical }
+.console textarea, .console small { flex-basis: 100% }
+.console small { color: var(--muted); font-size: 12px }
+.console form button:first-of-type { color: var(--accent); background: var(--active) }
