@@ -70,13 +70,23 @@ Open **Pointers** and press **Play**. After main returns, drag the timeline back
 
 The worker keeps detached machine snapshots including pending operations, call frames, scopes, memory, expression state and the current event. The default checkpoint budget is an estimated 32 MiB. When the estimate exceeds the budget, the worker keeps more widely spaced snapshots and reconstructs intermediate steps from the preceding checkpoint. Step zero and the event log remain available throughout the session, subject to the execution step limit.
 
-## Milestone 10.1 · Expression visualization, waves 1 and 2
+## Milestone 10.1 · Expression visualization
 
 Use **Reduction timing** beside **Motion** to adjust the preview hold (480 ms by default) and reduction animation (260 ms by default). Each control ranges from 0 to 2,000 ms at 1× speed. Zero skips that part. The selected playback speed scales both durations for playback and manual stepping. **Restore defaults** resets both sliders. The settings apply across examples in the current session.
 
 - Step forward in **Arithmetic** to highlight the multiplication in `5 + 10 * 2` before seeing `5 + 20` and then `25`. Step backward to expand the last reduction. Dragging the timeline jumps directly to the recorded state.
 - Hover, focus or tap a reduced value to see the original source, including line breaks and comments. Press Escape to dismiss the tooltip. The editor continues to store the original program.
 - Try `return 1 || (1 / 0);` and compare it with `return 0 || (1 / 0);`. Only the second program evaluates the division. Expand **Active operator** to see how precedence differs from evaluation order. In **Conditionals**, inspect the skipped branch when the condition is decided.
+
+### Following values and conversions
+
+- Open **Variables** while stepping through **Pointers**. A read moves a value from its storage into the expression. An assignment moves the stored value to the resolved address, including writes through pointers and array subscripts. The text cue remains available when either endpoint is hidden or Motion is off.
+- In **Functions**, follow the argument from the stack into the parameter, then the result back to the call site. A frame shows the original argument even if the parameter type converts it. Try passing `3.75` to `square(int x)`. The conversion shows `double 3.75 → int 3`, and the function returns 9.
+- Conversions show the operand, source line, context, types and values. A failed conversion keeps its diagnostic and shows no invented destination value. Rewind and replay restore the same conversion data.
+
+### Expression tree
+
+Expand **Expression tree** in the execution panel to follow the active expression. Select a node by click, tap or keyboard for its original source. Reduced operands collapse to values, skipped operands are struck through and stepping back expands the previous operation. Select a paused frame to inspect its suspended expression. The diagram shows up to 63 nodes and ten levels at once and can focus on a smaller subtree for large expressions. **Inspect AST** remains available for the full syntax tree.
 
 ### Teaching conventions and limits
 

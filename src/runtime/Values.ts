@@ -37,7 +37,26 @@ export function numeric(type: CType, value: number): RuntimeValue {
   return { type, value }
 }
 
-export function convert(type: CType, source: RuntimeValue): RuntimeValue {
+export interface Conversion {
+  before: RuntimeValue
+  target: CType
+  after?: RuntimeValue // Absent if the conversion itself raised a diagnostic.
+}
+
+export type ObserveConversion = (conversion: Conversion) => void
+
+export function convert(type: CType, source: RuntimeValue, observe?: ObserveConversion): RuntimeValue {
+  if (!observe || type === source.type) return converted(type, source)
+  let after: RuntimeValue | undefined
+  try {
+    after = converted(type, source)
+    return after
+  } finally {
+    observe({ before: source, target: type, after })
+  }
+}
+
+function converted(type: CType, source: RuntimeValue): RuntimeValue {
   if (type.endsWith('*') || source.type.endsWith('*')) {
     if (type === source.type || (type.endsWith('*') && source.type === 'int' && source.value === 0)) {
       return { type, value: source.value }
@@ -63,21 +82,29 @@ function promote(type: CType): CType {
   return type === 'char' || type === 'short' ? 'int' : type
 }
 
-export function unary(operator: string, operand: RuntimeValue): RuntimeValue {
+export function unary(operator: string, operand: RuntimeValue, observe?: ObserveConversion): RuntimeValue {
   if (operator !== '!' && operand.type.endsWith('*')) throw new Error('Invalid unary pointer operation.')
   const type = promote(operand.type)
   switch (operator) {
-    case '+': return convert(type, operand)
-    case '-': return numeric(type, -operand.value)
+    case '+': return convert(type, operand, observe)
+    case '-': return numeric(type, -convert(type, operand, observe).value)
     case '!': return int(operand.value === 0 ? 1 : 0)
     default: throw new Error('Unsupported unary operator.')
   }
 }
 
-export function binary(operator: string, left: RuntimeValue, right: RuntimeValue): RuntimeValue {
+export function binary(operator: string, left: RuntimeValue, right: RuntimeValue,
+  observeLeft?: ObserveConversion, observeRight?: ObserveConversion): RuntimeValue {
+  // Logical operators test each operand for zero independently.
+  if (operator === '&&') return int(Number(left.value !== 0 && right.value !== 0))
+  if (operator === '||') return int(Number(left.value !== 0 || right.value !== 0))
   const types = [promote(left.type), promote(right.type)]
   const type = (['double', 'float', 'long', 'unsigned int', 'int'] as const).find(t => types.includes(t))!
-  const a = convert(type, left).value, b = convert(type, right).value
+  if (type !== 'float' && type !== 'double') {
+    if (left.type !== types[0]) left = convert(types[0], left, observeLeft)
+    if (right.type !== types[1]) right = convert(types[1], right, observeRight)
+  }
+  const a = convert(type, left, observeLeft).value, b = convert(type, right, observeRight).value
   switch (operator) {
     case '+': return numeric(type, a + b)
     case '-': return numeric(type, a - b)
@@ -98,8 +125,6 @@ export function binary(operator: string, left: RuntimeValue, right: RuntimeValue
     case '>=': return int(a >= b ? 1 : 0)
     case '==': return int(a === b ? 1 : 0)
     case '!=': return int(a !== b ? 1 : 0)
-    case '&&': return int(a !== 0 && b !== 0 ? 1 : 0)
-    case '||': return int(a !== 0 || b !== 0 ? 1 : 0)
     default: throw new Error('Unsupported binary operator.')
   }
 }

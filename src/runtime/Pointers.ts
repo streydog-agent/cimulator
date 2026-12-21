@@ -1,5 +1,5 @@
 import { sizeOf, type Allocation, type Memory } from './Memory'
-import { binary, int, type CType, type RuntimeValue, UndefinedBehavior } from './Values'
+import { binary, convert, int, type ObserveConversion, type CType, type RuntimeValue, UndefinedBehavior } from './Values'
 
 export const NULL = 0
 
@@ -30,12 +30,15 @@ export function shift(memory: Memory, pointer: RuntimeValue, delta: number, allo
   return addressOf(block, next)
 }
 
-export function operate(memory: Memory, op: string, a: RuntimeValue, b: RuntimeValue): RuntimeValue {
+export function operate(memory: Memory, op: string, a: RuntimeValue, b: RuntimeValue,
+  observeLeft?: ObserveConversion, observeRight?: ObserveConversion): RuntimeValue {
   const left = a.type.endsWith('*'), right = b.type.endsWith('*')
-  if (!left && !right) return binary(op, a, b)
+  if (!left && !right) return binary(op, a, b, observeLeft, observeRight)
   if (op === '&&' || op === '||') return binary(op, int(Number(a.value !== 0)), int(Number(b.value !== 0)))
   if (op === '==' || op === '!=') {
     if (a.type !== b.type && !(!left && a.value === 0) && !(!right && b.value === 0)) throw new Error('Incompatible pointer comparison.')
+    if (!left) a = convert(b.type, a, observeLeft)
+    if (!right) b = convert(a.type, b, observeRight)
     return binary(op, int(a.value), int(b.value))
   }
   if (left && right && a.type === b.type) {

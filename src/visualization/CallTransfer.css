@@ -1,0 +1,8 @@
+.call-stack [data-binding=true],
+.call-stack [data-return-frame] {
+  background: var(--active);
+  color: var(--accent);
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px var(--active);
+  overflow-wrap: anywhere;
+}

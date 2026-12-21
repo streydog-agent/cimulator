@@ -1,0 +1,101 @@
+import type { EditorView } from '@codemirror/view'
+import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import type { View } from '../worker/WorkerMessages'
+import { executionDecorations } from '../editor/SourceDecorations'
+import { functionTransfer } from './FunctionTransfer'
+import { variableTransfer, type Endpoint } from './Transfer'
+import './transfer.css'
+
+interface Props {
+  editor: RefObject<EditorView | null>
+  view: View
+  busy: boolean
+  preview: boolean
+  duration: number
+}
+
+// Hit testing also catches clipping within a nested scroller or a hidden
+// editor behind the expanded inspector.
+function point(endpoint: Endpoint, editor: EditorView, panel: Element, view: View) {
+  let anchor: Element | null
+  let rect
+  if ('range' in endpoint) {
+    const { start, end } = endpoint.range
+    if (end > editor.state.doc.length) return
+    const node = view.expression?.frontier.find(n => n.range.start === start && n.range.end === end)
+    const widget = node && editor.dom.querySelector('.cm-reduction[data-node="' + node.id + '"]')
+    anchor = widget || editor.contentDOM
+    rect = widget ? widget.getBoundingClientRect() : editor.coordsAtPos(start)
+  } else {
+    const selector = 'address' in endpoint ? '[data-address="' + endpoint.address + '"]' : endpoint.selector
+    const scope = selector.startsWith('.cm-') ? editor.dom : panel
+    anchor = scope.querySelector(selector)
+    if ('address' in endpoint && anchor) {
+      // Aim for the displayed value rather than the label or address.
+      anchor = anchor.querySelector(':scope > code:last-of-type') ?? anchor
+    }
+    rect = anchor?.getBoundingClientRect()
+  }
+  if (!anchor || !rect || rect.top >= rect.bottom) return
+  const x = (rect.left + rect.right) / 2
+  const y = (rect.top + rect.bottom) / 2
+  if (!anchor.contains(document.elementFromPoint(x, y))) return
+  return { anchor, transform: 'translate(' + x + 'px, ' + y + 'px) translate(-50%, -50%)' }
+}
+
+export function ValueTransfer({ editor, view, busy, preview, duration }: Props) {
+  const cue = useRef<HTMLDivElement>(null)
+  const played = useRef<View | null>(null)
+  const transfer = useMemo(() => variableTransfer(view) ?? functionTransfer(view), [view])
+  useLayoutEffect(() => {
+    const panel = cue.current?.closest('.execution')
+    const cm = editor.current
+    if (busy || preview || !cm || !panel || !transfer || played.current === view) return
+    if (duration <= 0) {
+      played.current = view
+      return
+    }
+
+    const listeners = new AbortController()
+    const badge = document.createElement('code')
+    badge.className = 'transfer-token'
+    badge.setAttribute('aria-hidden', 'true')
+    badge.textContent = transfer.value
+    let animation: Animation | undefined
+    let observer: MutationObserver | undefined
+    // Let CodeMirror finish positioning its replacement and scroll target.
+    const frame = requestAnimationFrame(() => {
+      played.current = view
+      if (!cm.state.field(executionDecorations).size) return
+      const from = point(transfer.from, cm, panel, view)
+      const to = point(transfer.to, cm, panel, view)
+      if (!from || !to) return
+      const options = { signal: listeners.signal, capture: true }
+      window.addEventListener('scroll', cancel, options)
+      window.addEventListener('resize', cancel, options)
+      window.addEventListener('beforeinput', cancel, options)
+      window.addEventListener('pointerdown', cancel, options)
+      panel.append(badge)
+      observer = new MutationObserver(() => {
+        if (!from.anchor.isConnected || !to.anchor.isConnected || !cm.state.field(executionDecorations).size) cancel()
+      })
+      for (const root of [panel, cm.contentDOM]) observer.observe(root, { childList: true, subtree: true })
+      animation = badge.animate([
+        { transform: from.transform, opacity: 1 },
+        { transform: to.transform, opacity: 1 },
+      ], { duration, easing: 'ease-in-out' })
+      animation.onfinish = cancel
+    })
+    function cancel() {
+      cancelAnimationFrame(frame)
+      listeners.abort()
+      observer?.disconnect()
+      animation?.cancel()
+      badge.remove()
+    }
+    return cancel
+  }, [editor, view, busy, preview, duration, transfer])
+
+  if (!transfer || busy || preview) return null
+  return <div className="transfer-cue" ref={cue}>{transfer.label}</div>
+}

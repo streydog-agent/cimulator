@@ -40,7 +40,7 @@ function Cells({ block, bytes, animate, focus, inspect }: CellProps) {
       const initialized = block.initialized[index]
       const address = block.address + start
       const current = focus === address
-      return <div key={index} data-focused={current} ref={current ? active : null}>
+      return <div key={index} data-address={block.array ? address : undefined} data-focused={current} ref={current ? active : null}>
         <button onClick={() => inspect(address)} title={block.name + ' = ' + show(block, index)}>
           {hex(address)} {block.array && '[' + index + ']'}
         </button>
@@ -104,7 +104,7 @@ export function MemoryView({ view, frameId, animate }: Props) {
       return <motion.div className="allocation" key={block.address} data-active={active || changed}
         initial={animate ? { opacity: 0, y: -4 } : false}
         animate={{ opacity: released ? 0.65 : 1, y: 0 }} transition={{ duration: animate ? 0.18 : 0 }}>
-        <button ref={active ? target : null}
+        <button data-address={block.array || released ? undefined : block.address} ref={active ? target : null}
           onClick={() => active ? select(undefined) : inspect(block.address)}>
           <code>{label(block)}</code>
           <motion.code key={value} initial={animate ? { opacity: 0.25 } : false}

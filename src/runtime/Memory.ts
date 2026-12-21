@@ -1,4 +1,4 @@
-import { convert, ResourceLimit, type CType, type RuntimeValue } from './Values'
+import { convert, ResourceLimit, type CType, type ObserveConversion, type RuntimeValue } from './Values'
 
 export interface Allocation {
   name: string
@@ -82,10 +82,10 @@ export function read(block: Allocation, index = 0): RuntimeValue {
   return { type, value }
 }
 
-export function write(block: Allocation, input: RuntimeValue, index = 0) {
+export function write(block: Allocation, input: RuntimeValue, index = 0, observe?: ObserveConversion) {
   const offset = offsetOf(block, index)
   const view = new DataView(block.bytes.buffer)
-  const { value } = convert(block.type, input)
+  const { value } = convert(block.type, input, observe)
   switch (block.type) {
     case 'char': view.setInt8(offset, value); break
     case 'short': view.setInt16(offset, value, true); break

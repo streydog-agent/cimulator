@@ -1,21 +1,27 @@
 import type { SourceRange } from '../language/lexer/Token'
-import type { RuntimeValue } from '../runtime/Values'
+import type { NodeInfo } from '../language/parser/AST'
+import type { Conversion, RuntimeValue } from '../runtime/Values'
 
 type Change = (
   | { type: 'BranchSelected'; taken: boolean; hasElse: boolean; focus: SourceRange }
   | { type: 'LoopIteration' | 'LoopExited' | 'Break' | 'Continue'; iteration: number; focus: SourceRange }
   | { type: 'AddressResolved' | 'PointerDereferenced'; address: number; name: string }
   | { type: 'FunctionEntered'; name: string; frameId: number }
-  | { type: 'ParameterBound'; parameterId: number; address: number; focus: SourceRange; name: string; value: RuntimeValue }
+  | { type: 'ParameterBound'; argIndex: number; parameterId: number; address: number; focus: SourceRange; name: string; value: RuntimeValue }
   | { type: 'FunctionReturned'; name: string; frameId: number; value?: RuntimeValue; callId: number; callSite: SourceRange }
   | { type: 'ScopeEntered' | 'ScopeExited'; scopeId: number }
   | { type: 'VariableDeclared'; focus: SourceRange; address: number; name: string }
-  | { type: 'VariableAssigned' | 'VariableRead'; address: number; name: string; value: RuntimeValue }
+  | { type: 'VariableAssigned' | 'VariableRead'; sourceRange?: SourceRange; address: number; name: string; value: RuntimeValue }
   | { type: 'ExpressionEvaluated' | 'ProgramReturned'; value: RuntimeValue }
   | { type: 'RuntimeError' | 'UndefinedBehavior' | 'ResourceLimit'; message: string }
 ) & { skipped?: SourceRange }
 
+export type ConversionDetail = Conversion & NodeInfo & {
+  context: 'Arithmetic' | 'Initialization' | 'Assignment' | 'Parameter' | 'Return' | 'Comparison'
+}
+
 export type ExecutionEvent = Change & {
+  conversions?: ConversionDetail[]
   step: number
   eventId: number
   operatorRange?: SourceRange

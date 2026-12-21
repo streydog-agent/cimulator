@@ -1,12 +1,12 @@
 import { beginStatement, reduceNode, type ExpressionState } from './ExpressionState'
-import type { Change, ExecutionEvent } from '../execution/ExecutionEvent'
+import type { Change, ConversionDetail, ExecutionEvent } from '../execution/ExecutionEvent'
 import { children, type ASTNode, type FunctionDefinition, type NodeInfo, type Declarator } from '../language/parser/AST'
 import { parse } from '../language/parser/Parser'
 import { checkProgram, literalNumber } from '../language/semantic/CheckProgram'
 import { type Allocation, allocate, memory, read, release, write, type Memory } from './Memory'
 import { resolve, type Scope } from './Environment'
 import { addressOf, locate, operate, shift } from './Pointers'
-import { character, convert, declaredType, int, numeric, ResourceLimit, unary, UndefinedBehavior, type RuntimeValue } from './Values'
+import { character, convert, declaredType, int, numeric, ResourceLimit, unary, UndefinedBehavior, type ObserveConversion, type RuntimeValue } from './Values'
 
 interface EvaluationFrame {
   reference?: 'address' | 'write'
@@ -87,7 +87,11 @@ export class ExecutionMachine {
 
   currentView() {
     const { status, event, scopes, expression } = this.state
-    const calls = this.state.calls.map(({ id, name, scopeBase, callSite, args }) => ({ id, name, scopeBase, callSite, args }))
+    const calls = this.state.calls.map(({ id, name, scopeBase, callSite, args, suspended }) => {
+      const site = callSite && this.nodes.get(callSite.id)
+      const argNodes = site?.kind === 'Call' ? site.args.map(({ id, range }) => ({ id, range })) : []
+      return { id, name, scopeBase, callSite, args, suspended, argNodes }
+    })
     const { allocations, released } = this.state.memory
     const loops = this.state.stack.flatMap(frame => {
       const node = this.nodes.get(frame.nodeId)!
@@ -113,6 +117,7 @@ export class ExecutionMachine {
     state.memory.released = []
     if (state.expression) state.expression.transition = undefined
     const step = (state.event?.step ?? 0) + 1
+    const conversions: ConversionDetail[] = []
     // Frame transitions without an observable effect are internal bookkeeping.
     while (true) {
       const top = state.stack.at(-1)!
@@ -121,7 +126,7 @@ export class ExecutionMachine {
       try {
         change = step > state.maxSteps
           ? { type: 'ResourceLimit', message: 'Execution step limit reached.' }
-          : this.advance(top, node)
+          : this.advance(top, node, conversions)
       } catch (error) {
         change = {
           type: error instanceof ResourceLimit ? 'ResourceLimit' : error instanceof UndefinedBehavior ? 'UndefinedBehavior' : 'RuntimeError',
@@ -140,6 +145,7 @@ export class ExecutionMachine {
       }
       if ('message' in change) state.status = 'error'
       state.event = { ...change,
+        ...(conversions.length && { conversions }),
         ...('operatorRange' in node && { operatorRange: node.operatorRange }),
         ...(node.kind === 'Group' && { grouped: true }),
         step, eventId: step, nodeId: change.type === 'ParameterBound' ? change.parameterId : node.id,
@@ -167,7 +173,9 @@ export class ExecutionMachine {
     for (const address of scope.variables.values()) release(this.state.memory, address)
   }
 
-  private advance(top: EvaluationFrame, node: ASTNode): Change | undefined {
+  private advance(top: EvaluationFrame, node: ASTNode, conversions: ConversionDetail[]): Change | undefined {
+    const record = ({ id, range }: NodeInfo, context: ConversionDetail['context']): ObserveConversion =>
+      conversion => conversions.push({ id, range, context, ...conversion })
     const { stack, scopes, memory } = this.state
     const values = top.temporaries
     const evaluate = (child: ASTNode, reference?: EvaluationFrame['reference']) => {
@@ -179,11 +187,13 @@ export class ExecutionMachine {
       stack.at(-1)!.temporaries.push(value)
       return { type: 'ExpressionEvaluated', value }
     }
-    const store = (pointer: RuntimeValue, input: RuntimeValue): Change => {
+    const store = (pointer: RuntimeValue, input: RuntimeValue, observe: ObserveConversion): Change => {
       const { block, index } = locate(memory, pointer)
-      const value = write(block, input, index)
+      const value = write(block, input, index, observe)
       stack.pop()
-      return { type: 'VariableAssigned', name: elementName(block, index), value, address: pointer.value }
+      const sourceRange = node.kind === 'Assignment' ? node.right.range
+        : node.kind === 'Declaration' ? node.initializer?.range : node.range
+      return { type: 'VariableAssigned', sourceRange, name: elementName(block, index), value, address: pointer.value }
     }
     const access = (pointer: RuntimeValue, indirect: boolean): Change => {
       const { block, index } = locate(memory, pointer)
@@ -302,11 +312,13 @@ export class ExecutionMachine {
           return { type: 'FunctionEntered', name: fn.name, frameId: id }
         }
         if (top.cursor < fn.parameters.length) {
-          const parameter = fn.parameters[top.cursor]
+          const argIndex = top.cursor
+          const parameter = fn.parameters[argIndex]
           const block = this.allocate(parameter)
-          const value = write(block, values[top.cursor])
-          values[top.cursor++] = value
-          return { type: 'ParameterBound', name: parameter.name, value, address: block.address,
+          const value = write(block, values[top.cursor], 0, record(node.args[top.cursor], 'Parameter'))
+          // Keep the caller’s evaluated arguments intact. Only parameter storage receives the converted value.
+          top.cursor++
+          return { type: 'ParameterBound', argIndex, name: parameter.name, value, address: block.address,
             parameterId: parameter.id, focus: parameter.range }
         }
         this.state.expression = undefined
@@ -350,11 +362,11 @@ export class ExecutionMachine {
           const child = init.elements[top.cursor]
           if (child && !values.length) return evaluate(child)
           const index = top.cursor++
-          const value = write(block, values.pop() ?? int(0), index)
+          const value = write(block, values.pop() ?? int(0), index, child && record(child, 'Initialization'))
           if (top.cursor === block.count) stack.pop()
-          return { type: 'VariableAssigned', name: elementName(block, index), value, address: addressOf(block, index).value }
+          return { type: 'VariableAssigned', sourceRange: child?.range, name: elementName(block, index), value, address: addressOf(block, index).value }
         }
-        return store(addressOf(block), values[0])
+        return store(addressOf(block), values[0], record(init!, 'Initialization'))
       }
       case 'ExpressionStatement':
         if (node.expression && top.phase === 'start') {
@@ -365,7 +377,7 @@ export class ExecutionMachine {
         return
       case 'Return':
         if (node.value && !values.length) return evaluate(node.value)
-        return this.complete(values[0])
+        return this.complete(values[0], node.value && record(node.value, 'Return'))
       case 'Literal':
         if (node.type === 'character') return deliver(character(node.raw))
         if (node.type === 'float') return deliver(numeric(/[fF]$/.test(node.raw) ? 'float' : 'double', parseFloat(node.raw)))
@@ -409,18 +421,20 @@ export class ExecutionMachine {
         }
         if (update) {
           const { block, index } = locate(memory, values[0])
-          return store(values[0], operate(memory, node.operator[0], read(block, index), int(1)))
+          return store(values[0], operate(memory, node.operator[0], read(block, index), int(1),
+            record(node.operand, 'Arithmetic')), record(node, 'Assignment'))
         }
-        return deliver(unary(node.operator, values[0]))
+        return deliver(unary(node.operator, values[0], record(node.operand, 'Arithmetic')))
       }
       case 'Assignment': {
         if (!values.length) return evaluate(node.left, 'write')
         if (values.length === 1) return evaluate(node.right)
-        if (node.operator === '=') return store(values[0], values[1])
+        if (node.operator === '=') return store(values[0], values[1], record(node.right, 'Assignment'))
         const { block, index } = locate(memory, values[0])
-        return store(values[0], operate(memory, node.operator[0], read(block, index), values[1]))
+        return store(values[0], operate(memory, node.operator[0], read(block, index), values[1],
+          record(node.left, 'Arithmetic'), record(node.right, 'Arithmetic')), record(node, 'Assignment'))
       }
-      case 'Binary':
+      case 'Binary': {
         if (!values.length) return evaluate(node.left)
         if (values.length === 1) {
           const truth = values[0].value !== 0
@@ -429,16 +443,18 @@ export class ExecutionMachine {
           }
           return evaluate(node.right)
         }
-        return deliver(operate(memory, node.operator, values[0], values[1]))
+        const context = ['<', '>', '<=', '>=', '==', '!='].includes(node.operator) ? 'Comparison' : 'Arithmetic'
+        return deliver(operate(memory, node.operator, values[0], values[1], record(node.left, context), record(node.right, context)))
+      }
       default:
         throw new Error('Unsupported node ' + node.kind)
     }
   }
 
-  private complete(value?: RuntimeValue): Change {
+  private complete(value?: RuntimeValue, observe?: ObserveConversion): Change {
     const state = this.state
     const call = state.calls.at(-1)!
-    if (value) value = convert(declaredType(this.functions.get(call.name)!), value)
+    if (value) value = convert(declaredType(this.functions.get(call.name)!), value, observe)
     while (state.scopes.length > call.scopeBase) this.leaveScope()
     state.calls.pop()
     if (call.callSite) {

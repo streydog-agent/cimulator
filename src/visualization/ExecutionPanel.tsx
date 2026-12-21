@@ -4,6 +4,9 @@ import { ExecutionTimeline } from './ExecutionTimeline'
 import { hex, display } from './format'
 import { MemoryView } from './MemoryView'
 import { CallStackView } from './CallStackView'
+import { ConversionView } from './ConversionView'
+import { ValueTransfer } from './ValueTransfer'
+import { ExpressionTree } from './ExpressionTree'
 import { ExpressionRenderer } from './ExpressionRenderer'
 import { EditorView } from '@codemirror/view'
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties, type RefObject } from 'react'
@@ -61,9 +64,10 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
 
   const [preview, setPreview] = useState(false)
   const [clock] = useState(() => new RevealTimer())
-  const [reverse, setReverse] = useState<NonNullable<ReturnType<typeof reverseReduction>> & { duration: number }>()
+  const [reverse, setReverse] = useState<NonNullable<ReturnType<typeof reverseReduction>> & { duration: number; from: Extract<Response, { type: 'STATE' }> }>()
   const backSpeed = useRef(0)
   const rate = useRef(0)
+  const [transferDuration, setTransferDuration] = useState(0)
   const send = useCallback((request: PlaybackRequest, speed = 1) => {
     clock.cancel()
     if (reverse) editor.current?.dispatch({ effects: highlightOperation.of(null) })
@@ -97,12 +101,13 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
   })
 
   const beginPreview = useEffectEvent((data: Response) => {
+    setTransferDuration(timingAt(timing, rate.current, animate).reduction)
     const duration = timingAt(timing, backSpeed.current, animate).reduction
     if (duration && response?.type === 'STATE' && data.type === 'STATE') {
       const undo = reverseReduction(source, response, data)
       if (undo) {
         setPreview(false)
-        setReverse({ ...undo, duration })
+        setReverse({ ...undo, duration, from: response })
         if (editor.current) showOperation(editor.current, response, true, duration)
         return
       }
@@ -166,6 +171,9 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
           state ? 'Ready to step through main' : 'Preparing program…'}
       </div>
       {range && <div className="location">Line {range.line} · Column {range.column}</div>}
+      {state && <ValueTransfer editor={editor} view={state} busy={busy} preview={preview || !!reverse}
+        duration={animate ? transferDuration : 0}/>}
+      {event && !preview && !reverse && <ConversionView event={event} source={source}/>}
       {!error && !reverse && (operator || event?.grouped) && <details className="operator-cue">
         <summary><strong>{operator ?? '( )'}</strong> {event?.grouped ? 'Parenthesized expression' : 'Active operator'}</summary>
         <p>Precedence and parentheses determine how operands are grouped.
@@ -180,7 +188,9 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
           ? <mark key={part.nodeId} data-result={reverse.result}><span>{part.text}</span></mark>
           : part.text)}</code>
       </div> : state?.expression && <ExpressionRenderer preview={preview} source={source} expression={state.expression}/>}
-      {state && <CallStackView view={state} selected={frame?.id} select={select} animate={animate}/>}
+      {state && <ExpressionTree source={source} view={reverse?.from ?? state} frameId={reverse ? undefined : frame?.id}
+        preview={preview || !!reverse} animate={animate}/>}
+      {state && <CallStackView preview={preview} view={state} selected={frame?.id} select={select} animate={animate}/>}
       {state && <MemoryView key={resetCount} view={state} frameId={frame?.id} animate={animate}/>}
     </div>
     <ExecutionTimeline timing={timing} animate={animate} state={state} busy={busy} send={send} reset={() => {

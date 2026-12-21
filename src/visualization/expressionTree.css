@@ -1,0 +1,23 @@
+.expression-tree { margin-top: 10px; font-size: 13px }
+.expression-tree > button { gap: 6px; padding: 7px 3px; font-weight: 600 }
+.expression-tree > button[aria-expanded=true] { color: var(--accent) }
+.expression-tree p { color: var(--muted); margin: 6px 0 }
+.expression-tree .tree-source code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 90px; overflow: auto; color: var(--text); margin-top: 4px }
+.diagram { overflow: auto; max-height: 245px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px }
+.diagram ul { display: flex; justify-content: center; margin: 0; padding: 0; list-style: none }
+.diagram > ul { width: max-content; min-width: 100%; padding: 12px 6px }
+.diagram li { position: relative; text-align: center }
+.diagram button { font: 600 14px monospace; padding: 5px 8px; min-width: 32px; min-height: 30px; justify-content: center; background: var(--surface); border: 1px solid var(--line); color: var(--text); margin: 0 auto; max-width: 145px; overflow-wrap: anywhere }
+.diagram button[data-reduced=true] { color: var(--accent); background: var(--active) }
+.diagram button[data-active=true] { color: var(--bg); background: var(--accent); border-color: var(--accent) }
+.diagram button[data-skipped=true] { text-decoration: line-through; color: var(--muted) }
+.diagram button[aria-pressed=true], .diagram button:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px }
+.diagram li > ul { padding-top: 10px; position: relative }
+.diagram li li { padding: 10px 5px 0 }
+.diagram li > ul::before, .diagram li li::before, .diagram li li::after { content: ''; position: absolute; top: 0; height: 10px; left: 50%; border-left: 1px solid var(--muted) }
+.diagram li li::after { left: 0; right: 0; border-left: 0; border-top: 1px solid var(--muted) }
+.diagram li li:first-child::after { left: 50% }
+.diagram li li:last-child::after { right: 50% }
+@media (prefers-reduced-motion: no-preference) {
+  .diagram[data-motion=true] button { transition: color 140ms, background-color 140ms }
+}
