@@ -1,7 +1,7 @@
 import { lex } from './Lexer'
 import { SyntaxDiagnostic, type SourceRange, type Token } from './Token'
 import { evaluateIf } from './IfExpression'
-import { define, equivalent, Macros } from './Macros'
+import { define, equivalent, Macros, type MacroDefinition } from './Macros'
 import { identifier, render, scan, type PPToken } from './PreprocessingTokens'
 
 export type { PreprocessStep } from './Macros'
@@ -90,9 +90,9 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
       const args = line.slice(2)
       const name = args[0]?.text
       const fail = (message: string): never => { throw new SyntaxDiagnostic(range, message) }
-      const record = (kind: string, detail: string, after = '') => {
+      const record = (kind: string, detail: string, after = '', definitions?: MacroDefinition[]) => {
         if (tracing) macros.record({ kind, title: '#' + directive + (kind === 'define' || kind === 'undef' ? ' ' + name : ''),
-          detail, before: render(line), after, range, depth,
+          detail, before: render(line), after, range, depth, definitions, undef: kind === 'undef' ? name : undefined,
           // The outer range anchors the overlay. Physical offsets select the
           // directive within the active file, even after #line or a splice.
           header: macros.headerLocation(first, line.at(-1)!) })
@@ -144,7 +144,12 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
         if (macros.builtin(args[0]) !== undefined || previous && !equivalent(previous, macro))
           fail('Conflicting #define for ' + name + '.')
         macros.definitions.set(name, macro)
-        record('define', 'Store the replacement tokens without expanding them.', render(macro.body))
+        if (tracing) {
+          const params = macro.params && [...macro.params, ...(macro.variadic ? ['...'] : [])]
+          const signature = params ? name + '(' + params.join(', ') + ')' : name
+          const value = render(macro.body)
+          record('define', 'Store the replacement tokens without expanding them.', value, [{ name, signature, value }])
+        }
       } else if (directive === 'undef') {
         if (args.length !== 1 || !identifier.test(name)) fail('Expected a macro name after #undef.')
         if (macros.builtin(args[0]) !== undefined) fail('Cannot undefine ' + name + '.')
@@ -175,13 +180,16 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
         } else {
           if (spelling.startsWith('"') && !Object.hasOwn(constants, header))
             fail('Missing header "' + header + '". Load it with Headers before preprocessing.')
+          const definitions: MacroDefinition[] = []
           if (Object.hasOwn(constants, header)) {
-            for (const [key, value] of Object.entries(constants[header]))
+            for (const [key, value] of Object.entries(constants[header])) {
               macros.definitions.set(key, { body: scan(value, range).tokens, variadic: false })
+              if (tracing) definitions.push({ name: key, signature: key, value, library: header })
+            }
           }
           const text = '#include ' + spelling
           emit([{ ...first, gap: '', text, spelling: undefined, range, include: true }])
-          record('include', 'Keep the header for simulator library resolution.', text)
+          record('include', 'Keep the header for simulator library resolution.', text, definitions)
         }
       } else if (directive === 'line') {
         const parts = expandDirective(args)

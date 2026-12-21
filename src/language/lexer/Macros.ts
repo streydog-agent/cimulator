@@ -2,7 +2,16 @@ import { ExpansionView, SubstitutionView } from './ExpansionView'
 import { identifier, normalize, render, singleToken, spelling, type PPToken } from './PreprocessingTokens'
 import { SyntaxDiagnostic, type SourceRange } from './Token'
 
+export interface MacroDefinition {
+  name: string
+  signature: string
+  value: string
+  library?: string
+}
+
 export interface PreprocessStep {
+  definitions?: MacroDefinition[]
+  undef?: string
   kind: string
   title: string
   detail: string
@@ -122,6 +131,7 @@ export class Macros {
       for (const name of step.path) this.traceSize += name.length
     }
     this.traceSize += step.before.length + step.after.length + step.detail.length + step.title.length
+    for (const def of step.definitions ?? []) this.traceSize += def.signature.length + def.value.length
     if (this.steps.length >= 20_000 || this.traceSize > 4_000_000)
       throw new SyntaxDiagnostic(step.range, 'Preprocessing trace exceeds the display limit.')
     this.steps.push(step)

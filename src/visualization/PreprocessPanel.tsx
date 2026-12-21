@@ -1,3 +1,4 @@
+import { DefineInspector } from './DefineInspector'
 import { ArrowDown, Copy, FilePlus2, Maximize2, Minimize2, Pause, Play, RotateCcw, StepBack, StepForward, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { EditorView } from '@codemirror/view'
@@ -194,6 +195,7 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
         <pre>{trace.output.trim() || 'No code remains after preprocessing.'}</pre>
       </div>}
     </div>
+    {trace && <DefineInspector steps={trace.steps} index={index} seek={seek}/>}
     <footer className="timeline">
       <div className="track">
         <input type="range" aria-label="Preprocessing history" min={0} max={end || 1} value={index}

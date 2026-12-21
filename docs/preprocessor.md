@@ -2,6 +2,12 @@
 
 Open **Macros** from the examples and choose **Preprocess**. Follow a call through argument expansion, substitution and rescanning. The editor previews each change and reduces the whole call in place. For example, `JOIN(score, N)` becomes `JOIN(score, 2)`, then `JOIN_RAW(score, 2)`, then `score ## 2`, then `score2`. Ordinary arguments expand before substitution. A direct call to `JOIN_RAW(score, N)` goes straight to `score ## N` and then `scoreN`. Completed replacements are overlays, so moving backwards restores the previous view without changing the document.
 
+## Inspect active definitions
+
+**Defines** lists the macro names, parameters and replacement tokens in effect at the current step. Select a name to return to the step that defined it. The list includes definitions introduced by headers, labels empty replacements as **Empty**, and removes names at `#undef`. Rewinding restores the previous list. Predefined compiler macros such as `__LINE__` are separate from these definitions.
+
+For `#define ALIAS N`, the replacement stays `N` in the list. Its expansion depends on what `N` means when `ALIAS` is used.
+
 ## Why two macros can be necessary
 
 ```c
