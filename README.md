@@ -25,7 +25,7 @@ All six examples can be stepped through.
 
 ## Milestone 4 · Expression reduction
 
-In **Arithmetic → Simulate**, step to the multiplication. The editor highlights `b * 2`. The execution panel shows `int result = 5 + 10 * 2;` reducing to `int result = 5 + 20;`. The next step produces `int result = 25;`. Toggle **Motion** to disable animation. The default follows the browser’s reduced-motion setting.
+In **Arithmetic → Simulate**, step to the multiplication. The editor animates the reduction from `int result = 5 + 10 * 2;` to `int result = 5 + 20;` and then `int result = 25;`. The execution panel keeps a static before-and-after comparison. Click into the editor to see the original source. Stepping resumes inline reductions. Copy, download and undo operate on the original draft. Toggle **Motion** to disable animation. The default follows the browser’s reduced-motion setting.
 
 The worker tracks the current statement, evaluated node IDs, source ranges and typed results in each snapshot. The renderer interleaves untouched source slices with those values. Only the evaluated span changes, including when identical expressions occur more than once. Animation never controls execution.
 

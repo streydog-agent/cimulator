@@ -3,7 +3,7 @@ import { MemoryView } from './MemoryView'
 import { CallStackView } from './CallStackView'
 import { ExpressionRenderer } from './ExpressionRenderer'
 import { EditorView } from '@codemirror/view'
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
 import { Maximize2, Minimize2, RotateCcw, StepForward, X } from 'lucide-react'
 import { highlightOperation } from '../editor/SourceDecorations'
 import type { ExecutionEvent } from '../execution/ExecutionEvent'
@@ -51,19 +51,30 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
   const [busy, setBusy] = useState(true)
   const worker = useRef<WorkerClient | null>(null)
 
+  const showOperation = useEffectEvent((view: EditorView, data: Response) => {
+    const event = data.type === 'STATE' ? data.event : undefined
+    const range = data.type === 'ERROR' ? data.range : event?.type === 'FunctionReturned' ? event.callSite : event?.range
+    if (view.state.doc.toString() !== source) return
+    if (!range) {
+      view.dispatch({ effects: highlightOperation.of(null) })
+      return
+    }
+    view.dispatch({ effects: [
+      highlightOperation.of({
+        range, animate, error: data.type === 'ERROR' || data.status === 'error',
+        expression: data.type === 'STATE' ? data.expression : undefined,
+      }),
+      EditorView.scrollIntoView(range.start),
+    ] })
+  })
+
   useEffect(() => {
     const view = editor.current
     const client = new WorkerClient(source, data => {
       setResponse(data)
       if (data.type === 'STATE' && ['FunctionEntered', 'FunctionReturned'].includes(data.event?.type ?? '')) select(undefined)
       setBusy(false)
-      const range = data.type === 'ERROR' ? data.range : data.event?.type === 'FunctionReturned' ? data.event.callSite : data.event?.range
-      if (range && view?.state.doc.toString() === source) {
-        view.dispatch({ effects: [
-          highlightOperation.of({ range, error: data.type === 'ERROR' || data.status === 'error' }),
-          EditorView.scrollIntoView(range.start),
-        ] })
-      }
+      if (view) showOperation(view, data)
     })
     worker.current = client
     return () => {
@@ -98,7 +109,7 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
       {!!state?.loops.length && <div className="loop-trail" aria-label="Loop iterations">
         {state.loops.map((loop, i) => <span key={i}>{loop.kind} · L{loop.line} · {loop.iteration ? 'Iteration ' + loop.iteration : 'Setup'}</span>)}
       </div>}
-      {state?.expression && <ExpressionRenderer source={source} expression={state.expression} animate={animate}/>}
+      {state?.expression && <ExpressionRenderer source={source} expression={state.expression}/>}
       {state && <CallStackView view={state} selected={frame?.id} select={select} animate={animate}/>}
       {state && <MemoryView view={state} frameId={frame?.id} animate={animate}/>}
     </div>

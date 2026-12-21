@@ -50,3 +50,38 @@
   .execution .toolbar small { margin-left: 2px }
   .execution .toolbar { font-size: 14px }
 }
+
+/* Keep the text baseline and CodeMirror's line height stable as values move. */
+.cm-reduction {
+  display: inline-block;
+  position: relative;
+  vertical-align: middle;
+  line-height: 1.35;
+  color: var(--accent);
+  border-radius: 3px;
+}
+.cm-reduction > span { display: inline-block }
+.cm-reduction[data-active=true] {
+  background: var(--active);
+  box-shadow: 0 0 0 2px var(--active), 0 2px 0 2px var(--accent);
+  font-weight: 600;
+}
+.cm-reduction[data-previous] {
+  overflow: hidden;
+  animation: reduce-width 260ms ease-in-out;
+}
+.cm-reduction[data-previous]::before {
+  content: attr(data-previous);
+  color: var(--orange);
+  position: absolute;
+  inset: 0 auto auto 0;
+  white-space: pre;
+  animation: reduce-operand 150ms ease-in forwards;
+}
+@keyframes reduce-width {
+  from { width: var(--old-width) }
+  to { width: var(--new-width) }
+}
+@keyframes reduce-operand {
+  to { opacity: 0; transform: translateY(-65%) }
+}
