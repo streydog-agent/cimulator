@@ -10,7 +10,7 @@ interface Operation {
   error: boolean
   expression?: ExpressionState
   preview?: boolean
-  speed?: number
+  duration?: number
   animate: boolean
 }
 
@@ -33,7 +33,7 @@ function decorations(doc: Text, operation: Operation) {
   const replacements = visible.flatMap(part => {
     if (part.nodeId === undefined) return []
     const range = ranges.get(part.nodeId)!
-    const widget = new ReductionWidget(part.nodeId, part.text, part.active, part.active ? previous : undefined, operation.speed)
+    const widget = new ReductionWidget(part.nodeId, part.text, part.active, part.active ? previous : undefined, operation.duration)
     return [Decoration.replace({ widget }).range(range.start, range.end)]
   })
   // A widget supplies its own highlight when it replaces the entire operation.

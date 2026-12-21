@@ -68,7 +68,7 @@
 }
 .cm-reduction[data-previous] {
   overflow: hidden;
-  animation: reduce-width calc(260ms / var(--speed)) ease-in-out;
+  animation: reduce-width var(--duration) ease-in-out;
 }
 .cm-reduction[data-previous]::before {
   content: attr(data-previous);
@@ -76,7 +76,7 @@
   position: absolute;
   inset: 0 auto auto 0;
   white-space: pre;
-  animation: reduce-operand calc(150ms / var(--speed)) ease-in forwards;
+  animation: reduce-operand calc(var(--duration) * .58) ease-in forwards;
 }
 @keyframes reduce-width {
   from { width: var(--old-width) }
@@ -84,4 +84,16 @@
 }
 @keyframes reduce-operand {
   to { opacity: 0; transform: translateY(-65%) }
+}
+
+.execution .toolbar { padding-inline: 8px; gap: 3px }
+.execution .toolbar > button { padding: 5px }
+.timing { color: var(--text); font: 14px system-ui }
+.timing p { color: var(--muted) }
+.timing label { display: grid; grid-template-columns: 1fr auto; margin-block: 20px; gap: 8px }
+.timing input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent) }
+.timing output { color: var(--accent); font-variant-numeric: tabular-nums }
+.timing > div { display: flex; justify-content: space-between }
+@media (max-width: 360px) {
+  .execution .toolbar { gap: 1px; padding-inline: 4px; font-size: 12px }
 }

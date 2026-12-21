@@ -8,20 +8,20 @@ export class ReductionWidget extends WidgetType {
   readonly text: string
   readonly active: boolean
   readonly previous?: string
-  readonly speed: number
+  readonly duration: number
 
-  constructor(id: number, text: string, active: boolean, previous?: string, speed = 1) {
+  constructor(id: number, text: string, active: boolean, previous?: string, duration = 260) {
     super()
     this.id = id
     this.text = text
     this.active = active
     this.previous = previous
-    this.speed = previous ? speed : 1
+    this.duration = previous ? duration : 0
   }
 
   eq(other: ReductionWidget) {
     return other.id === this.id && other.text === this.text &&
-      other.active === this.active && other.previous === this.previous && other.speed === this.speed
+      other.active === this.active && other.previous === this.previous && other.duration === this.duration
   }
 
   toDOM() {
@@ -31,15 +31,15 @@ export class ReductionWidget extends WidgetType {
     widget.dataset.node = String(this.id)
     const result = widget.appendChild(document.createElement('span'))
     result.textContent = this.text
-    if (this.previous) {
+    if (this.previous && this.duration > 0) {
       // Keep multiline contractions compact and avoid introducing extra lines.
       const old = this.previous.split('\n', 1)[0]
       widget.dataset.previous = old
-      widget.style.setProperty('--speed', String(this.speed))
+      widget.style.setProperty('--duration', this.duration + 'ms')
       widget.style.setProperty('--old-width', Math.min(old.length, 60) + 'ch')
       widget.style.setProperty('--new-width', this.text.length + 'ch')
       animate(result, { opacity: [0, 1], transform: ['translateY(60%)', 'translateY(0)'] },
-        { duration: 0.19 / this.speed, delay: 0.07 / this.speed, ease: 'easeOut' })
+        { duration: this.duration * 0.00073, delay: this.duration * 0.00027, ease: 'easeOut' })
     }
     return widget
   }

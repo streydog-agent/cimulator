@@ -1,3 +1,5 @@
+import { timingAt, RevealTimer, type Timing } from './Timing'
+import { TimingSettings } from './TimingSettings'
 import { ExecutionTimeline } from './ExecutionTimeline'
 import { hex, display } from './format'
 import { MemoryView } from './MemoryView'
@@ -39,12 +41,14 @@ function describe(event: ExecutionEvent) {
 interface Props {
   source: string
   editor: RefObject<EditorView | null>
+  timing: Timing
+  setTiming: (value: Timing) => void
   animate: boolean
   setAnimate: (enabled: boolean) => void
   close: () => void
 }
 
-export function ExecutionPanel({ source, editor, animate, setAnimate, close }: Props) {
+export function ExecutionPanel({ source, editor, animate, setAnimate, timing, setTiming, close }: Props) {
   const [expanded, expand] = useState(false)
   const [selected, select] = useState<number>()
   const [response, setResponse] = useState<Response>()
@@ -54,14 +58,16 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
   const worker = useRef<WorkerClient | null>(null)
 
   const [preview, setPreview] = useState(false)
+  const [clock] = useState(() => new RevealTimer())
   const rate = useRef(0)
   const send = useCallback((request: PlaybackRequest, speed = 1) => {
+    clock.cancel()
     rate.current = request.type === 'STEP_FORWARD' || request.type === 'BRANCH' ? speed : 0
     if (!worker.current) return
     if (request.type !== 'STEP_FORWARD') select(undefined)
     setBusy(true)
     worker.current.navigate(request)
-  }, [])
+  }, [clock])
 
   const showOperation = useEffectEvent((view: EditorView, data: Response, preview: boolean) => {
     const event = data.type === 'STATE' ? data.event : undefined
@@ -73,7 +79,7 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
     }
     view.dispatch({ effects: [
       highlightOperation.of({
-        range, preview, speed: rate.current, animate: animate && rate.current > 0, error: data.type === 'ERROR' || data.status === 'error',
+        range, preview, duration: timingAt(timing, rate.current, animate).reduction, animate: animate && rate.current > 0, error: data.type === 'ERROR' || data.status === 'error',
         expression: data.type === 'STATE' ? data.expression : undefined,
       }),
       EditorView.scrollIntoView(range.start),
@@ -81,7 +87,7 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
   })
 
   const beginPreview = useEffectEvent((data: Response) => {
-    const pending = animate && rate.current > 0 && data.type === 'STATE' && !!data.expression?.transition
+    const pending = timingAt(timing, rate.current, animate).preview > 0 && data.type === 'STATE' && !!data.expression?.transition
     setPreview(pending)
     if (editor.current) showOperation(editor.current, data, pending)
   })
@@ -89,13 +95,13 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
   useEffect(() => {
     if (!preview || !response || busy) return
     const view = editor.current
-    const timer = window.setTimeout(() => {
+    clock.schedule(timingAt(timing, rate.current, animate).preview, () => {
       setPreview(false)
       // A selection or edit dismisses the overlay, including a pending reveal.
       if (view?.state.field(executionDecorations).size) showOperation(view, response, false)
-    }, animate ? 480 / rate.current : 0)
-    return () => window.clearTimeout(timer)
-  }, [preview, response, busy, animate, editor])
+    })
+    return () => clock.cancel()
+  }, [preview, response, busy, animate, editor, timing, clock])
 
   useEffect(() => {
     const view = editor.current
@@ -124,6 +130,7 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
       <label className="push motion-toggle">
         <input type="checkbox" checked={animate} onChange={event => setAnimate(event.target.checked)}/>Motion
       </label>
+      <TimingSettings timing={timing} change={setTiming}/>
       <button className="expand" title={expanded ? 'Show editor' : 'Expand execution'} onClick={() => expand(!expanded)}>
         {expanded ? <Minimize2/> : <Maximize2/>}
       </button>
@@ -142,7 +149,7 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
       {state && <CallStackView view={state} selected={frame?.id} select={select} animate={animate}/>}
       {state && <MemoryView key={resetCount} view={state} frameId={frame?.id} animate={animate}/>}
     </div>
-    <ExecutionTimeline animate={animate} state={state} busy={busy} send={send} reset={() => {
+    <ExecutionTimeline timing={timing} animate={animate} state={state} busy={busy} send={send} reset={() => {
       setResetCount(n => n + 1)
       if (state) send({ type: 'RESET' })
       else {

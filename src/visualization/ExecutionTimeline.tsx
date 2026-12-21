@@ -1,21 +1,23 @@
 import { GitBranch, Pause, Play, RotateCcw, StepBack, StepForward } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { timingAt, type Timing } from './Timing'
 import type { PlaybackRequest, View } from '../worker/WorkerMessages'
 import './timeline.css'
 
 interface Props {
   state?: View
+  timing: Timing
   animate: boolean
   busy: boolean
   send: (request: PlaybackRequest, speed?: number) => void
   reset: () => void
 }
 
-export function ExecutionTimeline({ state, busy, send, reset, animate }: Props) {
+export function ExecutionTimeline({ state, busy, send, reset, animate, timing }: Props) {
   const [playing, play] = useState(false)
   const [speed, setSpeed] = useState(1)
   const { step, lastStep } = state?.history ?? { step: 0, lastStep: 0 }
-  const interval = animate && state?.expression?.transition ? 1100 : 800
+  const interval = animate && state?.expression?.transition ? timingAt(timing, speed, true).interval : 800 / speed
   const rewound = step < lastStep
   const stopped = !state || state.status === 'error' || state.status === 'completed'
 
@@ -24,13 +26,13 @@ export function ExecutionTimeline({ state, busy, send, reset, animate }: Props) 
   useEffect(() => {
     if (stopped) play(false)
     if (!playing || busy || stopped) return
-    const timer = window.setTimeout(() => send({ type: 'STEP_FORWARD' }, speed), interval / speed)
+    const timer = window.setTimeout(() => send({ type: 'STEP_FORWARD' }, speed), interval)
     return () => window.clearTimeout(timer)
   }, [busy, playing, speed, stopped, send, step, interval])
 
   function move(request: PlaybackRequest) {
     play(false)
-    send(request)
+    send(request, speed)
   }
 
   return <footer className="timeline">

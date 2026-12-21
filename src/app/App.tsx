@@ -1,3 +1,4 @@
+import { defaults } from '../visualization/Timing'
 import { ExecutionPanel } from '../visualization/ExecutionPanel'
 import { AstInspector } from '../visualization/AstInspector'
 import type { EditorView } from '@codemirror/view'
@@ -29,6 +30,7 @@ export function App() {
   const [panel, setPanel] = useState<'ast' | 'execution' | null>(null)
   const inspect = panel === 'ast'
   const [active, select] = useState<Example>('Arithmetic')
+  const [timing, setTiming] = useState(defaults)
   const [animate, setAnimate] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [light, toggleLight] = useState(false)
   const [collapsed, collapse] = useState(false)
@@ -127,7 +129,7 @@ export function App() {
         </footer>
       </section>
       {panel === 'execution' && <ExecutionPanel key={active + ':' + source} source={source}
-        editor={editor} animate={animate} setAnimate={setAnimate} close={() => setPanel(null)}/>}
+        editor={editor} timing={timing} setTiming={setTiming} animate={animate} setAnimate={setAnimate} close={() => setPanel(null)}/>}
       {inspect && <AstInspector source={source} from={state.selection.main.from} to={state.selection.main.to}
         close={() => setPanel(null)}
         select={({ start, end }) => {
