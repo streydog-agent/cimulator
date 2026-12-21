@@ -19,7 +19,7 @@ export function label(node: ASTNode) {
     const declarator = node.kind === 'Parameter' && node.dimensions
       ? { ...node, pointers: node.pointers - 1 } : node
     const shape = node.dimensions?.map(size => size ? '[…]' : '[]').join('') ?? ''
-    return ((node.extern ? 'extern ' : '') + typeName(declarator) + ' ' + node.name + shape).trim()
+    return ((node.extern ? 'extern ' : node.static ? 'static ' : '') + typeName(declarator) + ' ' + node.name + shape).trim()
   }
   if (node.kind === 'Cast') return '(' + typeName(node.target) + ')'
   if (node.kind === 'Sizeof') return node.target

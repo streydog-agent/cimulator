@@ -1,4 +1,5 @@
 export interface SourceRange {
+  file?: string
   start: number
   end: number
   line: number

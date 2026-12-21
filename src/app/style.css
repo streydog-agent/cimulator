@@ -134,3 +134,12 @@ main > section:first-of-type { container-type: inline-size }
 @container (max-width: 340px) {
   .source-mode:has(small) span { display: none }
 }
+.host .cm-line.file-divider {
+  border-block: 1px solid var(--line);
+  background: var(--panel);
+  padding-block: 4px;
+}
+.file-title {
+  color: var(--accent);
+  font: 600 14px/1.5 monospace;
+}

@@ -189,7 +189,7 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
           preview ? (event?.skipped ? 'Short circuit · right operand skipped' : 'Evaluating highlighted expression…') : event ? describe(event, source) :
           state ? 'Ready to step through main' : 'Preparing program…'}
       </div>
-      {range && <div className="location">Line {range.line} · Column {range.column}</div>}
+      {range && <div className="location">{range.file && range.file + ' · '}Line {range.line} · Column {range.column}</div>}
       {state && <Console key={'console-' + resetCount} view={state} send={send} disabled={busy}/>}
       {state && <ValueTransfer editor={editor} view={state} busy={busy} preview={preview || !!reverse}
         duration={animate ? transferDuration : 0}/>}

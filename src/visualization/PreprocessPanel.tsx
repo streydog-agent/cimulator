@@ -15,7 +15,7 @@ interface Props {
   animate: boolean
   timing: Timing
   autoOpen: boolean
-  run: (output: string) => void
+  run: (output: string, units?: Record<string, string>) => void
 }
 
 interface PanelProps extends Props {
@@ -78,7 +78,7 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
   const finished = !!trace && index === end
 
   useEffect(() => {
-    if (autoOpen && trace && !trace.projectError) run(trace.program)
+    if (autoOpen && trace && !trace.projectError) run(trace.program, trace.units)
   }, [autoOpen, trace, run])
 
   useEffect(() => {
@@ -185,7 +185,7 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
       {finished && <div>
         <div className="operation" role="status">Expanded code</div>
         <div className="pp-actions">
-          <button className="pp-action" disabled={!!trace.projectError} onClick={() => run(trace.program)}><Play/>{trace.program === trace.output ? 'Run expanded' : 'Run project'}</button>
+          <button className="pp-action" disabled={!!trace.projectError} onClick={() => run(trace.program, trace.units)}><Play/>{trace.program === trace.output ? 'Run expanded' : 'Run project'}</button>
           <button title="Copy expanded code" onClick={async () => {
             try { await navigator.clipboard.writeText(trace.output); notify('Copied') }
             catch { notify('Clipboard unavailable') }

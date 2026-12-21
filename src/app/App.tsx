@@ -6,7 +6,7 @@ import type { EditorView } from '@codemirror/view'
 import { useEffect, useRef, useState } from 'react'
 import type { EditorState } from '@codemirror/state'
 import {
-  Files, FilePlus2, Hash, Terminal, TextQuote, ListTree, ArrowUpRight, Brackets, Calculator, Check, Copy, Download, GitBranch,
+  Layers, Files, FilePlus2, Hash, Terminal, TextQuote, ListTree, ArrowUpRight, Brackets, Calculator, Check, Copy, Download, GitBranch,
   Keyboard, Moon, Network, PanelLeft, Play, Repeat2, RotateCcw, SquareFunction, Sun, X,
 } from 'lucide-react'
 import { CodeEditor } from '../editor/CodeEditor'
@@ -16,7 +16,7 @@ import { originalSource } from '../language/parser/Project'
 import { projectNames, useFiles } from './useFiles'
 
 const icons = {
-  Headers: Files, Macros: Hash, Strings: TextQuote, Console: Terminal, Switch: ListTree,
+  Statics: Layers, Headers: Files, Macros: Hash, Strings: TextQuote, Console: Terminal, Switch: ListTree,
   Arithmetic: Calculator, Functions: SquareFunction, Conditionals: GitBranch,
   Loops: Repeat2, Arrays: Brackets, Pointers: ArrowUpRight,
 }
@@ -54,7 +54,8 @@ export function App() {
   const [preferences, setPreferences] = useState<Partial<Record<Project, boolean>>>({})
   const hasDirectives = docs.size > 1 || /^\s*#(?!\s*include\s*<)/m.test(files['main.c'])
   const expanded = preferences[active] ?? hasDirectives
-  const rawProject = generated && !expanded ? files : undefined
+  const [expandedFiles, setExpandedFiles] = useState<Record<string, string>>()
+  const simulationFiles = generated ? (expanded ? expandedFiles : files) : undefined
   const state = generated ?? docs.get(current)!
   const filename = generated ? expanded ? 'expanded.c' : 'project.c' : current
 
@@ -68,7 +69,7 @@ export function App() {
         changePanel('preprocess')
         return
       }
-      if (docs.size > 1) setGenerated(createDocument(originalSource(files), setGenerated, true))
+      if (docs.size > 1) setGenerated(createDocument(originalSource(files), setGenerated, true, files))
     }
     changePanel(next)
   }
@@ -189,15 +190,16 @@ export function App() {
       </section>
       {panel === 'preprocess' && <PreprocessPanel key={active + current} source={source} editor={editor}
         animate={animate} timing={timing} autoOpen={!!target} filename={current} files={files} addFiles={addFiles} close={() => setPanel(null)}
-        run={output => {
+        run={(output, units) => {
+          setExpandedFiles(units)
           setPreferences(old => ({ ...old, [active]: true }))
-          setGenerated(createDocument(output, setGenerated, true))
+          setGenerated(createDocument(output, setGenerated, true, units))
           changePanel(target ?? 'execution')
           setTarget(undefined)
         }}/>}
-      {panel === 'execution' && <ExecutionPanel files={rawProject} key={active + ':' + expanded + ':' + source} source={source}
+      {panel === 'execution' && <ExecutionPanel files={simulationFiles} key={active + ':' + expanded + ':' + source} source={source}
         editor={editor} timing={timing} setTiming={setTiming} animate={animate} setAnimate={setAnimate} close={() => setPanel(null)}/>}
-      {inspect && <AstInspector files={rawProject} source={source} from={state.selection.main.from} to={state.selection.main.to}
+      {inspect && <AstInspector files={simulationFiles} source={source} from={state.selection.main.from} to={state.selection.main.to}
         close={() => setPanel(null)}
         select={({ start, end }) => {
           editor.current?.dispatch({ selection: { anchor: start, head: end }, scrollIntoView: true })

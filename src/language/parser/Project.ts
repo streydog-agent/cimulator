@@ -5,8 +5,8 @@ export type ProjectFiles = Readonly<Record<string, string>>
 
 // The displayed file dividers are outside each translation unit. In particular,
 // they must never change __LINE__ or leak macro definitions across files.
-function layout(files: ProjectFiles) {
-  const names = Object.keys(files).filter(name => name.endsWith('.c'))
+export function layout(files: ProjectFiles) {
+  const names = Object.keys(files)
   let source = ''
   let lines = 0
   const units = names.map(name => {
@@ -32,8 +32,10 @@ export function projectTokens(source: string, files: ProjectFiles) {
   if (source !== project.source || !project.units.length) throw Error('Project source does not match the source files.')
   const tokens: Token[] = []
   for (const { name, offset, lines } of project.units) {
+    // Headers are displayed in the original view but only compiled at include sites.
+    if (!name.endsWith('.c')) continue
     const shift = (range: SourceRange) => ({
-      start: offset + range.start, end: offset + range.end, line: lines + range.line, column: range.column,
+      file: name, start: offset + range.start, end: offset + range.end, line: lines + range.line, column: range.column,
     })
     try {
       for (const token of preprocess(files[name], { filename: name, headers: files })) {

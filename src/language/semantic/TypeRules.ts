@@ -24,11 +24,12 @@ function unwrap(expr: Expr) {
 // Visit in postorder without recursing through deep arithmetic trees.
 export function checkTypes(
   { order, symbols, unevaluatedIds }: Bindings,
-  functions: Map<string, FunctionDefinition>,
+  targets: Map<number, FunctionDefinition>,
   fn: FunctionDefinition,
   { types, sizes, dimensions, initializers, cases }: Analysis,
   fail: (node: ASTNode, message: string) => never,
   source: string,
+  globalUses: Map<number, string>,
 ) {
   const constants = new Map<number, RuntimeValue>()
   const checkSequence = sequencing(source, fail, constants)
@@ -142,7 +143,7 @@ export function checkTypes(
       case 'Call': {
         if (node.callee.kind !== 'Identifier') continue
         const name = node.callee.name
-        const target = functions.get(name)
+        const target = targets.get(node.id)
         const library = target ? undefined : builtin(name)
         const params = target ? target.parameters.map(typeName) : library!.params.map(p => p.type)
         if (node.args.length < params.length || (!library?.variadic && node.args.length > params.length)) {
@@ -164,6 +165,22 @@ export function checkTypes(
               fail(node, 'Conflicting array dimensions for ' + node.name + '.')
           })
           continue
+        }
+        if (node.kind === 'Declaration' && node.static && node.initializer) {
+          const pending = [node.initializer]
+          while (pending.length) {
+            const entry = pending.pop()!
+            if (entry.kind === 'InitializerList') {
+              for (const element of entry.elements) pending.push(element)
+              continue
+            }
+            const expr = unwrap(entry)
+            if (constants.has(expr.id) || expr.kind === 'Literal') continue
+            const ref = expr.kind === 'Unary' && expr.operator === '&' ? unwrap(expr.operand) : expr
+            const binding = ref.kind === 'Identifier' && symbols.get(ref.id)
+            if (binding && binding.kind === 'Declaration' && globalUses.has(ref.id) && (ref !== expr || binding.dimensions)) continue
+            fail(entry, 'A static initializer must be constant or a static address.')
+          }
         }
         const layout = arrayLayout(node, expr => Number(constant(expr).value), fail)
         if (layout.dimensions.length) {

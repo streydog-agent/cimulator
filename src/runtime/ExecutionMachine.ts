@@ -5,10 +5,10 @@ import { initializeString, stringLiteral } from './Strings'
 import { typeName } from '../language/Types'
 import { beginStatement, reduceNode, type ExpressionState } from './ExpressionState'
 import type { Change, ConversionDetail, ExecutionEvent } from '../execution/ExecutionEvent'
-import { children, type ASTNode, type FunctionDefinition, type NodeInfo, type Declarator } from '../language/parser/AST'
+import { children, type ASTNode, type FunctionDefinition, type NodeInfo, type Declaration, type Parameter } from '../language/parser/AST'
 import type { ProjectFiles } from '../language/parser/Project'
 import { parseProgram } from '../language/parser/Parser'
-import { checkProgram } from '../language/semantic/CheckProgram'
+import { checkProgram, storageKey } from '../language/semantic/CheckProgram'
 import { type Allocation, allocate, initialize, memory, read, release, write, type Memory } from './Memory'
 import { resolve, type Scope } from './Environment'
 import { addressOf, decay, locate, operate, shift } from './Pointers'
@@ -63,7 +63,6 @@ function elementName(block: Allocation, index: number) {
 
 export class ExecutionMachine {
   private readonly nodes = new Map<number, ASTNode>()
-  private readonly functions: Map<string, FunctionDefinition>
   private readonly checked: ReturnType<typeof checkProgram>
   private state: ExecutionSnapshot
 
@@ -75,14 +74,14 @@ export class ExecutionMachine {
     for (const entries of this.checked.initializers.values()) {
       for (const expr of entries) if (expr) this.nodes.set(expr.id, expr)
     }
-    this.functions = functions
+    const startup = [...globals, ...Array.from(this.checked.staticLocals.values(), entry => entry.declaration)]
     const pending: ASTNode[] = [...functions.values(), ...globals]
     while (pending.length) {
       const node = pending.pop()!
       this.nodes.set(node.id, node)
       pending.push(...children(node))
     }
-    this.state = { source, files: files && { ...files }, maxSteps, reductions: [], stack: [frame(main.body), ...globals.reverse().map(frame)], scopes: [],
+    this.state = { source, files: files && { ...files }, maxSteps, reductions: [], stack: [frame(main.body), ...startup.reverse().map(frame)], scopes: [],
       io: consoleState(), memory: memory(), globals: { id: 0, variables: new Map() },
       calls: [{ id: 1, name: 'main', stackBase: 0, scopeBase: 0, args: [] }], nextCall: 2, status: 'ready', event: null }
   }
@@ -103,13 +102,18 @@ export class ExecutionMachine {
     this.state = structuredClone(snapshot)
   }
 
+  private definition(site?: NodeInfo): FunctionDefinition | undefined {
+    return site ? this.checked.targets.get(site.id) : this.checked.main
+  }
+
   currentView() {
     const { status, event, scopes, expression } = this.state
     const calls = this.state.calls.map(({ id, name, scopeBase, callSite, args, suspended }) => {
       const site = callSite && this.nodes.get(callSite.id)
       const argNodes = site?.kind === 'Call' ? site.args.map(({ id, range }) => ({ id, range })) : []
-      const lib = this.functions.has(name) ? undefined : builtin(name)
-      return { id, name, scopeBase, callSite, args, suspended, argNodes,
+      const fn = this.definition(callSite)
+      const lib = fn ? undefined : builtin(name)
+      return { id, name, scopeBase, callSite, args, suspended, argNodes, file: fn?.range.file, static: fn?.static,
         library: lib && (lib.header ?? 'Educational extension') }
     })
     const { allocations, released } = this.state.memory
@@ -121,7 +125,7 @@ export class ExecutionMachine {
     })
     // Recursive calls occupy the same source ranges. Only the innermost
     // invocation of each function can be drawn in the editor at once.
-    const visible = new Set(new Map(calls.map(call => [call.name, call.id])).values())
+    const visible = new Set(new Map(calls.map(call => [this.definition(call.callSite)?.id ?? call.name, call.id])).values())
     const retained = this.state.reductions.flatMap(({ frameId, frontier }) =>
       frontier !== expression?.frontier && (!frameId || visible.has(frameId) || status === 'completed')
         ? frontier : [])
@@ -201,11 +205,16 @@ export class ExecutionMachine {
     }
   }
 
-  private allocate(decl: Declarator, length?: number | number[]) {
+  private allocate(decl: Declaration | Parameter, length?: number | number[]) {
     const { globals, scopes, memory, calls } = this.state
     const scope = scopes.at(-1) ?? globals
     const block = allocate(memory, decl.name, declaredType(decl), scope.id, scope === globals ? 0 : calls.at(-1)!.id, length)
-    scope.variables.set(decl.name, block.address)
+    if (scope === globals) {
+      block.file = decl.range.file
+      block.static = decl.static
+      block.owner = this.checked.staticLocals.get(decl.id)?.owner
+    }
+    scope.variables.set(storageKey(decl), block.address)
     return block
   }
 
@@ -324,7 +333,7 @@ export class ExecutionMachine {
           top.scopeDepth = scopes.length
           // A jump over a declaration skips its initializer, not its storage.
           if (target >= 0) for (const stmt of statements.slice(0, target)) {
-            if (stmt.kind === 'Declaration' && !stmt.extern) this.allocate(stmt, this.checked.dimensions.get(stmt.id))
+            if (stmt.kind === 'Declaration' && !stmt.extern && !stmt.static) this.allocate(stmt, this.checked.dimensions.get(stmt.id))
           }
           return { type: 'ScopeEntered', scopeId: node.body.id }
         }
@@ -438,7 +447,7 @@ export class ExecutionMachine {
       }
       case 'Call': {
         if (node.callee.kind !== 'Identifier') throw new Error('Expected a function name.')
-        const fn = this.functions.get(node.callee.name)
+        const fn = this.checked.targets.get(node.id)
         const lib = fn ? undefined : builtin(node.callee.name)
         if (!fn && !lib) throw new Error('Unknown function ' + node.callee.name)
         const name = node.callee.name
@@ -493,15 +502,15 @@ export class ExecutionMachine {
         }
         if (stack.length === 1) return this.complete(int(0))
         const active = this.state.calls.at(-1)!
-        if (this.functions.get(active.name)!.body === node) {
-          if (declaredType(this.functions.get(active.name)!) !== 'void') throw new Error(active.name + ' ended without returning a value.')
+        if (this.definition(active.callSite)!.body === node) {
+          if (declaredType(this.definition(active.callSite)!) !== 'void') throw new Error(active.name + ' ended without returning a value.')
           return this.complete()
         }
         stack.pop()
         this.leaveScope()
         return { type: 'ScopeExited', scopeId: node.id }
       case 'Declaration': {
-        if (node.extern && scopes.length) {
+        if ((node.extern || node.static) && scopes.length) {
           stack.pop()
           return
         }
@@ -516,7 +525,7 @@ export class ExecutionMachine {
           }
           return { type: 'VariableDeclared', focus: node.declaratorRange, name: node.name, address: allocated.address }
         }
-        const block = this.lookup(node.name)
+        const block = this.lookup(storageKey(node))
         if (block.array && init?.kind === 'Literal' && init.type === 'string') {
           initializeString(block, init.raw)
           stack.pop()
@@ -549,8 +558,9 @@ export class ExecutionMachine {
         }
         return deliver(literal(node.raw))
       case 'Identifier': {
-        const block = this.checked.globalUses.has(node.id)
-          ? memory.allocations.get(this.state.globals.variables.get(node.name)!)!
+        const key = this.checked.globalUses.get(node.id)
+        const block = key
+          ? memory.allocations.get(this.state.globals.variables.get(key)!)!
           : this.lookup(node.name)
         if (block.array) {
           if (top.reference) throw new Error('Use a specific array element as the target.')
@@ -662,7 +672,7 @@ export class ExecutionMachine {
   private complete(value?: RuntimeValue, observe?: ObserveConversion): Change {
     const state = this.state
     const call = state.calls.at(-1)!
-    const definition = this.functions.get(call.name)
+    const definition = this.definition(call.callSite)
     if (value && definition) value = convert(declaredType(definition), value, observe)
     // Keep the final main calculation visible until the session resets.
     while (state.scopes.length > call.scopeBase) this.leaveScope(!call.callSite)

@@ -1,3 +1,4 @@
+import { originalSource } from '../language/parser/Project'
 import { tracePreprocess } from '../language/lexer/Preprocess'
 import { SyntaxDiagnostic, type SourceRange } from '../language/lexer/Token'
 
@@ -9,7 +10,7 @@ export interface TraceRequest {
 }
 
 type Trace = ReturnType<typeof tracePreprocess>
-export type TraceResult = (Trace & { program: string; projectError?: string }) | { error: string; range?: SourceRange }
+export type TraceResult = (Trace & { program: string; units?: Record<string, string>; projectError?: string }) | { error: string; range?: SourceRange }
 
 export function prepareTrace({ source, headers, files, filename = 'main.c' }: TraceRequest): TraceResult {
   const inputs = { ...files, [filename]: source }
@@ -26,13 +27,14 @@ export function prepareTrace({ source, headers, files, filename = 'main.c' }: Tr
     // Macros and include guards belong to one translation unit. Only combine
     // the emitted code, giving the debugger a single immutable source map.
     const units = Object.keys(inputs).filter(name => name.endsWith('.c'))
-    let program = ''
+    const expanded: Record<string, string> = {}
+    let length = 0
     for (const name of units) {
-      if (units.length > 1) program += (program ? '\n\n' : '') + '// ' + name + '\n'
-      program += name === filename ? trace.output : expand(name).output
-      if (program.length > 1_000_000) throw Error('Expanded project exceeds one million characters.')
+      expanded[name] = name === filename ? trace.output : expand(name).output
+      length += expanded[name].length
+      if (length > 1_000_000) throw Error('Expanded project exceeds one million characters.')
     }
-    return { ...trace, program }
+    return { ...trace, program: originalSource(expanded), units: expanded }
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to preprocess this source.'
     if (trace) return { ...trace, program: '', projectError: current + ' — ' + message }

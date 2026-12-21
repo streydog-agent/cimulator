@@ -29,6 +29,7 @@ export interface TypeRef {
 }
 export interface Declarator extends TypeRef {
   extern?: boolean
+  static?: boolean
   name: string
   /** Outermost dimension first. Only the first extent may be omitted. */
   dimensions?: (Expr | null)[]

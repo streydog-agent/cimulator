@@ -70,13 +70,13 @@ class Parser {
         items.push({ kind: 'Include', text, header, ...this.info(start) })
         continue
       }
-      const external = this.match('extern')
+      const storage = this.storage()
       const base = this.baseType()
       const decl = this.declarator(base)
-      if (external) decl.extern = true
+      if (storage) decl[storage] = true
       if (!this.match('(')) {
         const declarations = this.declarations(start, base, decl)
-        if (external) for (const item of declarations) item.extern = true
+        if (storage) for (const item of declarations) item[storage] = true
         items.push(...declarations)
         continue
       }
@@ -108,6 +108,11 @@ class Parser {
       kind: 'Program', id: this.nextId, items, source,
       range: { start: 0, end: source.length, line: 1, column: 1 },
     }
+  }
+
+  private storage() {
+    if (this.match('static')) return 'static'
+    if (this.match('extern')) return 'extern'
   }
 
   private startsType() {
@@ -207,9 +212,10 @@ class Parser {
     while (!this.match('}')) {
       if (this.current.kind === 'eof') this.fail("Expected '}' to close the block.")
       const position = this.current.range
-      if (this.match('extern')) {
+      const storage = this.storage()
+      if (storage) {
         const declarations = this.declarations(position)
-        for (const item of declarations) item.extern = true
+        for (const item of declarations) item[storage] = true
         statements.push(...declarations)
       } else if (this.startsType()) statements.push(...this.declarations())
       else statements.push(this.statement())

@@ -23,6 +23,15 @@ function compatibleObject(prior: Declaration, item: Declaration) {
 }
 
 export function checkProgram(program: Program) {
+  // External names share a namespace. Internal linkage belongs to the
+  // translation unit, including declarations brought in by its headers.
+  const linkage = new Map<string, boolean>()
+  const localName = (node: ASTNode, name: string) => (node.range.file ?? 'main.c') + ':' + name
+  function key(node: ASTNode, name: string) {
+    const local = localName(node, name)
+    return linkage.get(local) ? local : name
+  }
+  const declared = (node: ASTNode, name: string) => linkage.has(localName(node, name))
   const globals: Declaration[] = []
   const objects = new Map<string, Declaration>()
   const references: Declaration[] = []
@@ -33,9 +42,16 @@ export function checkProgram(program: Program) {
       if (!headers.has(item.header)) fail(item, 'Unsupported header <' + item.header + '>.')
       continue
     }
+    const local = localName(item, item.name)
+    const priorLinkage = linkage.get(local)
+    if ((item.static && priorLinkage === false) ||
+        (priorLinkage && item.kind === 'Declaration' && !item.extern && !item.static))
+      fail(item, 'Conflicting linkage for ' + item.name + '.')
+    linkage.set(local, priorLinkage ?? !!item.static)
+    const symbol = key(item, item.name)
     if (item.kind === 'Declaration') {
-      if (signatures.has(item.name)) fail(item, 'Duplicate global ' + item.name)
-      const prior = objects.get(item.name)
+      if (signatures.has(symbol)) fail(item, 'Duplicate global ' + item.name)
+      const prior = objects.get(symbol)
       if (prior) compatibleObject(prior, item)
       if (item.type === 'void' && !item.pointers) fail(item, 'Expected a non-void type.')
       const definition = !item.extern || !!item.initializer
@@ -43,14 +59,14 @@ export function checkProgram(program: Program) {
         if (prior && (!prior.extern || prior.initializer)) fail(item, 'Duplicate global ' + item.name)
         globals.push(item)
       } else references.push(item)
-      if (!prior || definition) objects.set(item.name, item)
+      if (!prior || definition) objects.set(symbol, item)
       continue
     }
-    if (objects.has(item.name)) fail(item, 'Duplicate global ' + item.name)
-    const previous = signatures.get(item.name) ?? []
+    if (objects.has(symbol)) fail(item, 'Duplicate global ' + item.name)
+    const previous = signatures.get(symbol) ?? []
     if (previous.length && signature(previous[0]) !== signature(item)) fail(item, 'Conflicting declaration of ' + item.name + '.')
     previous.push(item)
-    signatures.set(item.name, previous)
+    signatures.set(symbol, previous)
     const parameters = new Set<string>()
     for (const p of item.parameters) {
       if (p.type === 'void' && !p.pointers) fail(p, 'Expected a non-void parameter.')
@@ -58,8 +74,8 @@ export function checkProgram(program: Program) {
       parameters.add(p.name)
     }
     if (item.kind === 'Prototype') continue
-    if (functions.has(item.name)) fail(item, 'Duplicate definition of ' + item.name + '.')
-    functions.set(item.name, item)
+    if (functions.has(symbol)) fail(item, 'Duplicate definition of ' + item.name + '.')
+    functions.set(symbol, item)
   }
   const main = functions.get('main')
   if (!main || main.parameters.length || main.pointers || main.type !== 'int') {
@@ -72,20 +88,27 @@ export function checkProgram(program: Program) {
     initializers: new Map<number, (Expr | undefined)[]>(),
     cases: new Map<number, bigint>(),
   }
-  const globalUses = new Set<number>()
+  const globalUses = new Map<number, string>()
+  const staticLocals = new Map<number, { declaration: Declaration; owner: string }>()
+  const targets = new Map<number, FunctionDefinition>()
   const params = [...signatures.values()].flat(1).flatMap(fn => fn.parameters)
   // Check global initializers once, in declaration order, before typing function bodies.
   for (const fn of new Set([main, ...functions.values()])) {
-    const bindings = resolve(fn, functions, globals, params, objects, references)
+    const bindings = resolve(fn, functions, globals, params, objects, references, key, declared, targets)
+    for (const node of bindings.order) {
+      if (node.kind === 'Declaration' && node.static && node !== objects.get(key(node, node.name)))
+        staticLocals.set(node.id, { declaration: node, owner: fn.name })
+    }
     for (const [id, binding] of bindings.symbols)
-      if (binding === objects.get(binding.name)) globalUses.add(id)
-    checkTypes(bindings, functions, fn, analysis, fail, program.source)
+      if (binding === objects.get(key(binding, binding.name)) || binding.static)
+        globalUses.set(id, storageKey(binding))
+    checkTypes(bindings, targets, fn, analysis, fail, program.source, globalUses)
   }
   for (const declarations of signatures.values()) {
     const shapes = declarations.map(fn => fn.parameters.map(p => analysis.dimensions.get(p.id)?.slice(1).join(',') ?? '').join(';'))
     if (new Set(shapes).size > 1) fail(declarations.at(-1)!, 'Conflicting array dimensions for ' + declarations[0].name + '.')
   }
-  return { main, functions, globals, globalUses, ...analysis }
+  return { main, functions, globals, globalUses, staticLocals, targets, ...analysis }
 }
 
 type Visit = {
@@ -103,7 +126,13 @@ export interface Bindings {
   unevaluatedIds: Set<number>
 }
 
-function resolve(fn: FunctionDefinition, functions: Map<string, FunctionDefinition>, globals: Declaration[], params: Parameter[], objects: Map<string, Declaration>, references: Declaration[]): Bindings {
+export function storageKey(node: Declaration | Parameter) {
+  return node.static ? '@' + node.id : node.name
+}
+
+function resolve(fn: FunctionDefinition, functions: Map<string, FunctionDefinition>, globals: Declaration[], params: Parameter[], objects: Map<string, Declaration>, references: Declaration[],
+  key: (node: ASTNode, name: string) => string, declared: (node: ASTNode, name: string) => boolean,
+  targets: Map<number, FunctionDefinition>): Bindings {
   const unevaluatedIds = new Set<number>()
   const symbols = new Map<number, Declaration | Parameter>()
   const order: ASTNode[] = []
@@ -115,7 +144,7 @@ function resolve(fn: FunctionDefinition, functions: Map<string, FunctionDefiniti
     for (const node of [...params].reverse()) pending.push({ node })
     for (const node of [...references].reverse()) pending.push({ node })
     for (const node of [...globals].reverse()) pending.push({ node })
-  } else for (const global of globals) scopes[0].set(global.name, global)
+  } else for (const global of globals) scopes[0].set(key(global, global.name), global)
   while (pending.length) {
     const { node, exit, loops = 0, switchBody, parent, unevaluated } = pending.pop()!
     if (exit) {
@@ -137,7 +166,7 @@ function resolve(fn: FunctionDefinition, functions: Map<string, FunctionDefiniti
         const local = scopes.at(-1)!
         if (node.extern && (scopes.length > 1 || !node.initializer)) {
           if (node.initializer) fail(node, 'A block extern declaration cannot have an initializer.')
-          const definition = objects.get(node.name)
+          const definition = objects.get(key(node, node.name))
           if (definition) {
             compatibleObject(definition, node)
             symbols.set(node.id, definition)
@@ -149,13 +178,15 @@ function resolve(fn: FunctionDefinition, functions: Map<string, FunctionDefiniti
           }
           break
         }
-        if (local.has(node.name)) fail(node, node.name + ' is already declared in this block.')
-        local.set(node.name, node)
+        const name = scopes.length === 1 ? key(node, node.name) : node.name
+        if (local.has(name)) fail(node, node.name + ' is already declared in this block.')
+        local.set(name, node)
         break
       }
       case 'Identifier': {
-        const symbol = scopes.slice().reverse().find(scope => scope.has(node.name))?.get(node.name)
-        if ((!symbol && objects.get(node.name)?.extern) ||
+        const symbol = scopes.slice(1).reverse().find(scope => scope.has(node.name))?.get(node.name)
+          ?? (declared(node, node.name) ? scopes[0].get(key(node, node.name)) : undefined)
+        if ((!symbol && objects.get(key(node, node.name))?.extern) ||
             (symbol?.kind === 'Declaration' && symbol.extern && !symbol.initializer))
           fail(node, 'Missing definition for extern ' + node.name + '. Define it in a .c file.')
         if (!symbol) fail(node, node.name + ' has not been declared.')
@@ -166,7 +197,12 @@ function resolve(fn: FunctionDefinition, functions: Map<string, FunctionDefiniti
         if (scopes.length === 1 && !unevaluated) fail(node, 'Global initializers cannot call functions.')
         if (node.callee.kind !== 'Identifier') fail(node, 'Expected a named function.')
         const name = node.callee.name
-        if ((!functions.has(name) && !builtin(name)) || scopes.some(scope => scope.has(name))) {
+        const symbol = key(node, name)
+        const target = functions.get(symbol)
+        if (target && !declared(node, name))
+          fail(node, name + ' is not declared in this file. Add a function prototype or include its header.')
+        if (target) targets.set(node.id, target)
+        if ((!target && (symbol !== name || !builtin(name))) || scopes[0].has(symbol) || scopes.slice(1).some(scope => scope.has(name))) {
           fail(node, name + ' is not a defined function.')
         }
         for (const arg of [...node.args].reverse()) pending.push({ node: arg, unevaluated, parent: node })

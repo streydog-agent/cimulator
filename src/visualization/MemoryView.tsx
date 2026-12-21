@@ -8,7 +8,7 @@ import type { View } from '../worker/WorkerMessages'
 import './memory.css'
 
 function label(block: Allocation) {
-  return block.type + ' ' + block.name + block.dimensions.map(n => '[' + n + ']').join('')
+  return (block.static ? 'static ' : '') + block.type + ' ' + block.name + block.dimensions.map(n => '[' + n + ']').join('')
 }
 
 function stringSummary(block: Allocation) {
@@ -120,7 +120,9 @@ export function MemoryView({ view, frameId, animate }: Props) {
           <code>{label(block)}</code>
           <motion.code key={value} initial={animate ? { opacity: 0.25 } : false}
             animate={{ opacity: 1 }} transition={{ duration: animate ? 0.25 : 0 }}>{value}</motion.code>
-          <small>{hex(block.address)} · {block.bytes.length} B · {block.region}
+          <small>{hex(block.address)} · {block.bytes.length} B · {block.static ? (block.owner ? 'local static' : 'file static') : block.region}
+            {block.file && ' · ' + block.file}
+            {block.owner && ' · ' + block.owner + '()'}
             {block.frameId ? ' #' + block.frameId + ' · scope ' + block.scopeId : ''}
             {block.readOnly && ' · read-only'}
             {released ? ' · released' : active ? ' · valid' : ''}

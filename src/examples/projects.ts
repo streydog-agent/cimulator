@@ -1,7 +1,7 @@
 import { examples } from './examples'
 
 export type Files = Record<string, string>
-export type Project = keyof typeof examples | 'Headers'
+export type Project = keyof typeof examples | 'Headers' | 'Statics'
 
 const headers: Files = {
   'main.c': `#include "score.h"
@@ -34,7 +34,50 @@ void add_points(int points) {
 `,
 }
 
+const statics: Files = {
+  'main.c': `#include "counter.h"
+#include <stdio.h>
+
+int total = 0;
+static int count = 10;
+
+static int next(void) {
+    total++;
+    return ++count;
+}
+
+int main(void) {
+    int a = next();
+    int b = tick();
+    int c = tick();
+    printf("%d %d %d (total %d)\\n", a, b, c, total);
+    return total;
+}
+`,
+  'counter.h': `extern int total;
+int tick(void);
+`,
+  'counter.c': `#include "counter.h"
+#include <stdio.h>
+
+static int count = 20;
+
+static int next(void) {
+    total++;
+    return ++count;
+}
+
+int tick(void) {
+    static int calls;
+    calls++;
+    printf("Call %d\\n", calls);
+    return next();
+}
+`,
+}
+
 export const projects = {
   ...Object.fromEntries(Object.entries(examples).map(([name, source]) => [name, { 'main.c': source }])),
   Headers: headers,
+  Statics: statics,
 } as Record<Project, Files>

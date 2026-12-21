@@ -1,6 +1,6 @@
 # Cimulator
 
-A browser-based C teaching environment. The workspace provides an editable CodeMirror 6 workspace, eleven examples, light and dark themes, and source downloads. Drafts and undo histories are separate for each example and last until the page reloads. Download each edited file to keep your work.
+A browser-based C teaching environment. The workspace provides an editable CodeMirror 6 workspace, twelve examples, light and dark themes, and source downloads. Drafts and undo histories are separate for each example and last until the page reloads. Download each edited file to keep your work.
 
 ## Milestone 2 · Inspecting syntax
 
@@ -95,6 +95,8 @@ Expand **Expression tree** in the execution panel to follow the active expressio
 Open **Strings**. Step to initialization of `word` and select **Memory**. Compare the five letters with the zero terminator at offset 5. Follow `strcat` into its call frame and inspect the updated `message` before `puts` prints it. See [Strings and library calls](docs/library.md) for supported headers, signatures, teaching extensions and limitations.
 
 ## Milestone 10.3 · Reversible console
+
+Open **Statics** and choose **Simulate**. Follow the calls to `next()` in `main.c` and `counter.c`. Each file has a private `count`, and both update the same `total`. The local static `calls` in `tick()` advances from 1 to 2 across calls. Look for the filename and function in Variables. Switch to Unexpanded to see the declaration of `total` in `counter.h`.
 
 Open **Headers** and choose **Preprocess** on `main.c`. Step through insertion of `score.h`, its include guard and the declarations left behind. Select `score.c` to see the definition of `score` and the implementation of `add_points`. Try editing `BONUS` in the header, then select **Simulate** to run the whole project. Use **Add file** to create a header or C source in any example. **Reset example** restores all its original files.
 
