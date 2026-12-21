@@ -1,0 +1,67 @@
+.hex-grid {
+  --gutter: 74px;
+  --cell: calc((100% - var(--gutter)) / var(--columns));
+  --tracks: var(--gutter) repeat(var(--columns), minmax(0, 1fr));
+  --lightness: 74%;
+  font: 13px/1.4 ui-monospace, monospace;
+  margin: 4px 0 12px;
+}
+.light .hex-grid { --lightness: 32% }
+.hex-cell, .hex-flag, .hex-stem, .hex-details { --ink: hsl(var(--hue) 76% var(--lightness)) }
+.hex-key, .hex-heading, .hex-tag { display: flex; align-items: center; gap: 6px }
+.hex-key { gap: 14px; flex-wrap: wrap; padding: 4px; font-family: system-ui, sans-serif }
+.hex-key button, .hex-jump { padding: 4px; color: var(--accent); font-size: 12px }
+.hex-region {
+  display: flex; align-items: center; gap: 9px; text-transform: uppercase;
+  letter-spacing: .12em; font: 600 11px system-ui, sans-serif; color: var(--muted); margin: 12px 0 6px;
+}
+.hex-region::after { content: ""; height: 1px; background: var(--line); flex: 1 }
+.hex-flags, .hex-line { display: grid; grid-template-columns: var(--tracks) }
+.hex-flags { margin-top: 6px; grid-auto-rows: auto 10px }
+.hex-flag {
+  grid-column: 1 / -1; min-width: 0;
+  --stop-x: calc(var(--gutter) + var(--stop) * var(--cell));
+  --pin-x: calc(var(--gutter) + var(--pin) * var(--cell));
+  padding-right: max(0px, 100% - var(--stop-x) + 4px);
+  padding-left: max(0px, min(var(--pin-x) - 24px, var(--stop-x) - 155px));
+}
+.hex-tag { color: var(--ink); gap: 1px; min-height: 30px }
+.hex-tag .storage-address {
+  text-align: left; display: flex; align-items: baseline; gap: 2px 6px; flex-wrap: wrap;
+  min-width: 0; overflow-wrap: anywhere; color: inherit; font-size: 12px; padding: 4px 3px;
+}
+.hex-tag code { font-weight: 600 }
+.hex-tag span { color: var(--text) }
+.hex-tag .hex-jump { min-width: 0; overflow-wrap: anywhere }
+.hex-clock, .hex-heading button { padding: 6px; flex-shrink: 0 }
+.hex-clock svg, .hex-heading button svg { width: 15px; height: 15px }
+.hex-clock[aria-pressed=true] { color: var(--accent); background: var(--active) }
+.hex-stem {
+  justify-self: center; width: 2px; background: var(--ink); margin-top: 0;
+  pointer-events: none; position: relative;
+}
+.hex-stem::before {
+  content: ""; height: 5px; width: 5px; position: absolute; left: 50%; top: 0;
+  transform: translate(-50%, -50%); background: var(--ink); border-radius: 50%;
+}
+.hex-line { margin-bottom: 3px; text-align: center; color: var(--muted); align-items: stretch }
+.hex-line > code, .hex-line > span { align-self: center }
+.hex-line > code { font-size: 12px; text-align: left }
+.hex-line > span { opacity: .7 }
+.hex-line .hex-cell {
+  color: var(--text); background: color-mix(in srgb, var(--ink) 17%, var(--panel));
+  padding: 0; min-height: 34px; border-radius: 0; font-weight: 600; justify-content: center;
+}
+.hex-cell[data-start=true] { box-shadow: inset 3px 0 var(--ink); border-radius: 4px 0 0 4px }
+.hex-cell[data-end=true] { box-shadow: inset -3px 0 var(--ink); border-radius: 0 4px 4px 0 }
+.hex-cell[data-start=true][data-end=true] { box-shadow: inset 3px 0 var(--ink), inset -3px 0 var(--ink); border-radius: 4px }
+.hex-cell[data-divider=true] { border-left: 1px dashed var(--ink) }
+.hex-cell[data-unset=true] { color: var(--ink) }
+.hex-line .hex-cell:hover, .hex-line .hex-cell[aria-pressed=true] { color: var(--bg); background: var(--ink) }
+.hex-line .hex-cell:focus-visible { z-index: 1; outline: 2px solid var(--text); outline-offset: 1px }
+.hex-cell[data-released=true], .hex-flag[data-released=true] .storage-address { text-decoration: line-through; opacity: .7 }
+.hex-gap, .hex-fold { color: var(--muted); text-align: center; margin: 5px auto; letter-spacing: .1em }
+.hex-fold { color: var(--blue); font-size: 12px; letter-spacing: normal }
+.hex-details { margin: 6px 0 12px; padding: 6px; border-left: 3px solid var(--ink); overflow-wrap: anywhere; font: 13px system-ui,sans-serif; background: var(--surface) }
+.hex-heading > code { margin-right: auto; color: var(--ink) }
+.hex-details .string-summary { display: block; margin-top: 4px }

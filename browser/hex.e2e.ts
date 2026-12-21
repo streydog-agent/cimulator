@@ -1,0 +1,52 @@
+import { expect, test, type Page } from '@playwright/test'
+
+async function inspect(page: Page, program: string) {
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await page.goto('./')
+  await page.locator('.cm-content').first().click()
+  await page.keyboard.press('Control+a')
+  await page.keyboard.insertText(program)
+  await page.getByTitle('Simulate', { exact:true }).click()
+  await page.getByLabel('Playback speed').selectOption('16')
+  await button('Play').click()
+  await expect(page.locator('.operation')).toHaveText('main returned 0')
+  await button('Step backward').click()
+  await button('Memory').click()
+  return button
+}
+
+test('annotated hex preserves guard bytes, history and selection through Values and resize', async ({page}) => {
+  await page.setViewportSize({width:1350,height:850})
+  const button = await inspect(page, 'int main(){char a=65; char b; int result=10; short count=2; return 0;}')
+  const line = page.locator('.hex-line').first()
+  await expect(line.locator('button, span')).toHaveText(['41','--','??','--','0A','00','00','00'])
+  await expect(page.locator('.hex-stem')).toHaveCount(4)
+  await line.getByRole('button', {name:/a byte 0/}).click()
+  await expect(page.locator('.storage-detail')).toContainText("ASCII 'A'")
+  await button('History of a byte +0').click()
+  await expect(page.locator('.access-rows')).toContainText('65')
+  await button('Close variable history').click()
+  await button('Annotated hex · Show values').click()
+  await expect(page.locator('.cells')).toHaveCount(4)
+  await button('Values · Show bytes').click()
+  await page.setViewportSize({width:375,height:800})
+  await expect(line.locator('button, span')).toHaveCount(4)
+  await expect(page.locator('.hex-cell[aria-pressed=true]')).toHaveText('41')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+})
+
+test('follow a pointer into a folded array and inspect a byte in its element', async ({page}) => {
+  const button = await inspect(page, 'int g; int main(){int list[100]; list[52]=42; int *p=&list[52]; return 0;}')
+  await expect(page.locator('.hex-gap').first()).toBeVisible()
+  await expect(page.locator('.hex-fold')).toHaveCount(1)
+  await page.locator('.hex-tag .hex-jump').click()
+  await expect(page.locator('.hex-cell[aria-pressed=true]')).toHaveText('2A')
+  await expect(page.locator('.storage-detail')).toContainText('list[52]')
+  await expect(page.locator('.hex-fold')).toHaveCount(2)
+  await page.locator('.hex-fold').first().click()
+  await button('Collapse rows').click()
+  await page.getByRole('button',{name:/list\[52\] byte 1/}).click()
+  await button('Inspect list[52] = 42 · 4 B').click()
+  await button('History of list[52]').click()
+  await expect(page.locator('.access-rows')).toContainText('42')
+})
