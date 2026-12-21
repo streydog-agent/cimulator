@@ -1,7 +1,8 @@
+import { editorTools, sections } from './EditorTools'
 import { layout, type ProjectFiles } from '../language/parser/Project'
 import { macroOverlay } from './MacroOverlay'
 import { sourceDecorations } from './SourceDecorations'
-import { EditorState, Facet } from '@codemirror/state'
+import { EditorState } from '@codemirror/state'
 import { Decoration, EditorView, keymap, lineNumbers, WidgetType } from '@codemirror/view'
 import { indentWithTab } from '@codemirror/commands'
 import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language'
@@ -27,8 +28,6 @@ class FileTitle extends WidgetType {
     return title
   }
 }
-
-const sections = Facet.define<ReturnType<typeof layout>['units']>()
 
 function displayLine(number: number, state: EditorState) {
   const units = state.facet(sections)[0]
@@ -59,7 +58,7 @@ export function createDocument(source: string, update: (state: EditorState) => v
   return EditorState.create({
     doc: source,
     extensions: [
-      basicSetup, EditorState.readOnly.of(readOnly), fileDividers(files), macroOverlay, sourceDecorations, cpp(), syntaxHighlighting(colors),
+      basicSetup, editorTools, EditorState.readOnly.of(readOnly), fileDividers(files), macroOverlay, sourceDecorations, cpp(), syntaxHighlighting(colors),
       indentUnit.of('    '), EditorState.tabSize.of(4),
       keymap.of([indentWithTab]),
       EditorView.contentAttributes.of({ 'aria-label': 'C source code' }),

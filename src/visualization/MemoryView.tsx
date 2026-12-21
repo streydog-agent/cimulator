@@ -1,3 +1,5 @@
+import { Eye, ChevronDown, ChevronRight } from 'lucide-react'
+import { indexLabel, offsetLabel, representations } from './StorageDetails'
 import { unqualified } from '../language/Types'
 import { PointerView } from './PointerView'
 import { display, hex } from './format'
@@ -26,49 +28,84 @@ function show(block: Allocation, index = 0) {
   return display(value)
 }
 
+function Details({ block, index, byte }: { block: Allocation; index: number; byte?: number }) {
+  const data = representations(block, index, byte)
+  const name = indexLabel(block, index)
+  return <div className="storage-detail">
+    <b>{name}{byte !== undefined && ' · byte +' + byte} · {hex(block.address + index * sizeOf(block.type) + (byte ?? 0))}</b>
+    {data ? <>
+      <div>Decimal <code>{data.decimal}</code> · Hex <code>{data.hex}</code>
+        {data.character && <> · ASCII <code>{data.character}</code></>}</div>
+      <div>Binary <code>{data.binary}</code></div>
+      {data.ieee && <div>IEEE 754 · Sign | Exponent | Fraction<br/><code>{data.ieee}</code></div>}
+    </> : 'Uninitialized · no value to read'}
+  </div>
+}
+
 interface CellProps {
   block: Allocation
   bytes: boolean
   animate: boolean
   focus?: number
-  inspect: (address: number) => void
+  selected?: number
+  previous?: string
+  inspect: (address: number, byte?: number) => void
+  byte?: number
 }
 
-function Cells({ block, bytes, animate, focus, inspect }: CellProps) {
+function Cells({ block, bytes, animate, focus, selected, previous, inspect, byte }: CellProps) {
+  const width = sizeOf(block.type)
   const active = useRef<HTMLDivElement>(null)
+  const [page, setPage] = useState(0)
+  const size = 32
+  const destination = selected ?? focus
+  const index = destination === undefined ? -1 : (destination - block.address) / width
+  const targetPage = index >= 0 && index < block.count ? Math.floor(index / size) : 0
+  useEffect(() => setPage(targetPage), [targetPage, destination])
   useEffect(() => {
     const row = active.current
     const list = row?.parentElement
     if (row && list) list.scrollTop = Math.max(0, row.offsetTop - list.clientHeight / 2)
-  }, [focus, bytes])
-  const width = sizeOf(block.type)
-  return <div className="cells">
-    {Array.from({ length: block.count }, (_, index) => {
-      const start = index * width
-      const data = block.bytes.slice(start, start + width)
-      const initialized = block.initialized[index]
-      const address = block.address + start
-      const current = focus === address
-      return <div key={index} data-address={block.array ? address : undefined} data-focused={current} ref={current ? active : null}>
-        <button onClick={() => inspect(address)} title={block.name + ' = ' + show(block, index)}>
-          {hex(address)} {block.array && '[' + index + ']'}
-        </button>
-        {bytes ? <div className="byte-row">
-          {Array.from(data, (byte, offset) => {
-            const address = block.address + start + offset
-            const text = initialized ? byte.toString(16).padStart(2, '0').toUpperCase() : '??'
-            return <motion.code key={address + text} title={hex(address)}
-              initial={animate ? { backgroundColor: '#46cbaa88' } : false}
-              animate={{ backgroundColor: '#46cbaa00' }} transition={{ duration: animate ? 0.7 : 0 }}>
-              <small>+{start + offset}</small>{text}
-              <small>{initialized && byte >= 32 && byte <= 126 ? String.fromCharCode(byte) : initialized && byte === 0 && width === 1 ? 'NUL' : '·'}</small>
-            </motion.code>
-          })}
-        </div> : <code>{show(block, index)}</code>}
-        {bytes && current && <small>{block.type} · {show(block, index)} · {width} B</small>}
-      </div>
-    })}
-  </div>
+  }, [destination, bytes, page])
+  const first = page * size
+  return <>
+    {block.count > size && <div className="cell-pages">
+      <button disabled={!page} onClick={() => setPage(page - 1)}>Previous</button>
+      <small>{first}–{Math.min(first + size, block.count) - 1}</small>
+      <button disabled={first + size >= block.count} onClick={() => setPage(page + 1)}>Next</button>
+    </div>}
+    <div className="cells">
+      {Array.from({ length: Math.min(size, block.count - first) }, (_, i) => {
+        const index = i + first
+        const start = index * width
+        const initialized = block.initialized[index]
+        const address = block.address + start
+        const current = focus === address || address === selected
+        const name = indexLabel(block, index)
+        return <div key={index} data-address={block.array ? address : undefined}
+          data-focused={current} ref={destination === address ? active : null}>
+          <button onClick={() => inspect(address)} title={name + ' = ' + show(block, index)}>
+            {hex(address)} {block.array && name.slice(block.name.length)}
+          </button>
+          {bytes ? <div className="byte-row">
+            {Array.from(block.bytes.subarray(start, start + width), (value, offset) => {
+              const text = initialized ? value.toString(16).padStart(2, '0').toUpperCase() : '??'
+              return <button key={offset} title={hex(address + offset)} aria-label={name + ' byte ' + offset + ' · ' + text}
+                aria-pressed={selected === address && byte === offset} onClick={() => inspect(address, offset)}>
+                <motion.code key={text} initial={animate ? { backgroundColor: '#46cbaa88' } : false}
+                  animate={{ backgroundColor: '#46cbaa00' }} transition={{ duration: animate ? 0.7 : 0 }}>
+                  <small>+{start + offset}</small>{text}
+                  <small>{initialized && value >= 32 && value <= 126 ? String.fromCharCode(value) : initialized && value === 0 && width === 1 ? 'NUL' : '·'}</small>
+                </motion.code>
+              </button>
+            })}
+          </div> : <code>{show(block, index)}</code>}
+          {current && <small>{name} · {block.type} · {address === focus && previous}{show(block, index)} · {width} B</small>}
+          {selected === address && <Details block={block} index={index} byte={bytes ? byte : undefined}/>}
+        </div>
+      })}
+    </div>
+  </>
 }
 
 interface Props {
@@ -77,61 +114,131 @@ interface Props {
   animate: boolean
 }
 
+const tabs = ['Variables', 'Memory', 'Pointers']
+const toggle = (items: number[], id: number) => items.includes(id) ? items.filter(i => i !== id) : [...items, id]
+
 export function MemoryView({ view, frameId, animate }: Props) {
   const [tab, setTab] = useState('Variables')
+  const [open, setOpen] = useState(true)
   const [bytes, setBytes] = useState(true)
-  const [selected, select] = useState<number>()
+  const [selection, select] = useState<{ address: number; byte?: number }>()
+  const [watch, setWatch] = useState<number[]>([])
+  const [collapsed, setCollapsed] = useState<number[]>([])
+  const touch = useRef<React.Touch | undefined>(undefined)
   const target = useRef<HTMLButtonElement>(null)
+  const selected = selection?.address
   useEffect(() => {
-    if (tab === 'Memory') target.current?.scrollIntoView({ block: 'nearest' })
-  }, [selected, tab])
+    if (tab === 'Memory' && selection && target.current && !target.current.parentElement?.contains(document.activeElement)) {
+      target.current.focus({ preventScroll: true })
+      target.current.scrollIntoView({ block: 'nearest' })
+    }
+  }, [selection, tab])
   const blocks = Array.from(view.allocations.values())
   const variables = blocks.filter(b => !b.frameId || b.frameId === frameId)
   const items = tab === 'Memory' ? [...blocks, ...view.released] : tab === 'Variables' ? variables : []
   const event = view.event
   const touched = event && 'address' in event ? event.address : undefined
-  function inspect(address: number) {
-    select(address)
+  const previous = event?.type === 'VariableAssigned' && event.previous && event.previous.value !== event.value.value
+    ? display(event.previous) + ' → ' : undefined
+
+  function inspect(address: number, byte?: number) {
+    select({ address, byte })
     setTab('Memory')
   }
-  return <div className="storage">
+  return <div className="storage"
+    onTouchStart={e => {
+      touch.current = e.touches.length === 1 && !(e.target as Element).closest('.byte-row,.connection') ? e.touches[0] : undefined
+    }}
+    onTouchEnd={e => {
+      const start = touch.current
+      touch.current = undefined
+      if (!start) return
+      const dx = e.changedTouches[0].clientX - start.clientX
+      const dy = e.changedTouches[0].clientY - start.clientY
+      const next = tabs[tabs.indexOf(tab) - Math.sign(dx)]
+      if (next && Math.abs(dx) > Math.max(52, 2 * Math.abs(dy))) { setTab(next); setOpen(true) }
+    }}>
     <div className="storage-tabs">
-      {['Variables', 'Memory', 'Pointers'].map(name =>
-        <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}
+      {tabs.map(name =>
+        <button key={name} aria-pressed={tab === name} onClick={() => { setTab(name); setOpen(true) }}>{name}</button>)}
+      <button className="push" aria-expanded={open} aria-label="Toggle storage inspector" onClick={() => setOpen(!open)}>
+        {open ? <ChevronDown/> : <ChevronRight/>}
+      </button>
     </div>
-    {tab === 'Memory' && <button className="format" onClick={() => setBytes(!bytes)}>
-      {bytes ? 'Hex + ASCII · Show values' : 'Values · Show bytes'}
-    </button>}
-    {tab === 'Pointers' && <PointerView view={view} animate={animate} inspect={inspect}/>}
-    {tab !== 'Pointers' && !items.length && <p>No variables in scope.</p>}
-    {items.map(block => {
-      const released = !view.allocations.has(block.address)
-      const active = tab === 'Memory' && selected !== undefined &&
-        selected >= block.address && selected < block.address + block.bytes.length
-      const changed = touched !== undefined && touched >= block.address && touched < block.address + block.bytes.length
-      const value = block.array ? hex(block.address) : show(block)
-      const summary = stringSummary(block)
-      return <motion.div className="allocation" key={block.address} data-active={active || changed}
-        initial={animate ? { opacity: 0, y: -4 } : false}
-        animate={{ opacity: released ? 0.65 : 1, y: 0 }} transition={{ duration: animate ? 0.18 : 0 }}>
-        <button data-allocation={released ? undefined : block.address}
-          data-address={block.array || released ? undefined : block.address} ref={active ? target : null}
-          onClick={() => active ? select(undefined) : inspect(block.address)}>
-          <code>{label(block)}</code>
-          <motion.code key={value} initial={animate ? { opacity: 0.25 } : false}
-            animate={{ opacity: 1 }} transition={{ duration: animate ? 0.25 : 0 }}>{value}</motion.code>
-          <small>{hex(block.address)} · {block.bytes.length} B · {block.static ? (block.owner ? 'local static' : 'file static') : block.region}
-            {block.file && ' · ' + block.file}
-            {block.owner && ' · ' + block.owner + '()'}
-            {block.frameId ? ' #' + block.frameId + ' · scope ' + block.scopeId : ''}
-            {block.readOnly && ' · read-only'}
-            {released ? ' · released' : active ? ' · valid' : ''}
-          </small>
-          {summary && <small className="string-summary">{summary}</small>}
+    {open && <>
+      {event?.type === 'ExpressionEvaluated' && event.pointerBase &&
+        <code className="pointer-offset">{offsetLabel(event.pointerBase, event.value)}</code>}
+      {tab === 'Memory' && <>
+        <div className="storage-usage">{(['global', 'stack'] as const).map(region =>
+          <small key={region}>{region === 'global' ? 'Static' : 'Stack'} · {blocks.reduce((n, b) =>
+            b.region === region ? n + b.bytes.length : n, 0)} B live</small>)}</div>
+        <button className="format" onClick={() => setBytes(!bytes)}>
+          {bytes ? 'Hex + ASCII · Show values' : 'Values · Show bytes'}
         </button>
-        {(tab === 'Memory' || block.array) &&
-          <Cells block={block} inspect={inspect} focus={active ? selected : touched} bytes={tab === 'Memory' && bytes} animate={animate}/>}
-      </motion.div>
-    })}
+      </>}
+      {tab === 'Variables' && !!watch.length && <div className="watches">
+        <small>Watching</small>
+        {watch.map(address => {
+          const b = view.allocations.get(address)
+          return <div key={address}>
+            <button disabled={!b} onClick={() => inspect(address)}>
+              {b ? b.name + ' = ' + (b.array ? hex(address) : show(b)) : 'Out of scope'} · {hex(address)}
+            </button>
+            <button className="push" aria-label={'Stop watching ' + hex(address)} onClick={() => setWatch(toggle(watch, address))}>×</button>
+          </div>
+        })}
+      </div>}
+      {tab === 'Pointers' && <PointerView view={view} animate={animate} inspect={inspect}/>}
+      {tab !== 'Pointers' && !items.length && <p>No variables in scope.</p>}
+      {items.map(block => {
+        const released = !view.allocations.has(block.address)
+        const contains = (n?: number) => n !== undefined && n >= block.address && n < block.address + block.bytes.length
+        const active = tab === 'Memory' && contains(selected)
+        const changed = contains(touched)
+        const value = block.array ? hex(block.address) : show(block)
+        const summary = stringSummary(block)
+        const visible = !block.array || !collapsed.includes(block.address) || active
+        const role = block.static ? (block.owner ? 'local static' : 'file static') :
+          block.parameter ? 'parameter' : block.region === 'stack' ? 'local' : 'global'
+        const watchTitle = 'Watch ' + block.name + ' at ' + hex(block.address)
+        return <motion.div className="allocation" key={block.address} data-active={active || changed}
+          initial={animate ? { opacity: 0, y: -4 } : false}
+          animate={{ opacity: released ? .75 : 1, y: 0 }} transition={{ duration: animate ? .18 : 0 }}>
+          <div className="allocation-head">
+            {block.array && <button aria-label={'Toggle elements of ' + block.name} aria-expanded={visible}
+              onClick={() => {
+                if (active) select(undefined)
+                setCollapsed(visible ? [...new Set([...collapsed, block.address])] : collapsed.filter(a => a !== block.address))
+              }}>{visible ? <ChevronDown/> : <ChevronRight/>}</button>}
+            <button className="storage-address" data-allocation={released ? undefined : block.address}
+              data-address={block.array || released ? undefined : block.address} ref={active ? target : null}
+              onClick={() => active ? select(undefined) : inspect(block.address)}>
+              <code>{label(block)}</code>
+              <motion.code key={value} data-unset={value === 'uninitialized'} initial={animate ? { opacity: .25, y: -4 } : false}
+                animate={{ opacity: 1, y: 0 }} transition={{ duration: animate ? .32 : 0 }}>
+                {!block.array && changed && previous}{value}
+              </motion.code>
+              <small>{hex(block.address)} · {block.bytes.length} B · {role}
+                {block.file && ' · ' + block.file}
+                {block.owner && ' · ' + block.owner + '()'}
+                {block.frameId ? ' #' + block.frameId + ' · scope ' + block.scopeId : ''}
+                {block.readOnly && ' · read-only'}
+                {released ? ' · released' : active ? ' · valid' : ''}
+                {view.leaving.includes(block.address) && <span> · Leaving scope next</span>}
+              </small>
+              {summary && <small className="string-summary">{summary}</small>}
+              {tab === 'Variables' && !block.array && <small className="raw-preview">
+                {block.initialized[0] ? Array.from(block.bytes, b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ') : '??'}
+              </small>}
+            </button>
+            {tab === 'Variables' && <button title={watchTitle} aria-label={watchTitle}
+              aria-pressed={watch.includes(block.address)} onClick={() => setWatch(toggle(watch, block.address))}><Eye/></button>}
+          </div>
+          {visible && (tab === 'Memory' || block.array) &&
+            <Cells block={block} inspect={inspect} focus={changed ? touched : undefined} selected={active ? selected : undefined}
+              byte={selection?.byte} previous={previous} bytes={tab === 'Memory' && bytes} animate={animate}/>}
+        </motion.div>
+      })}
+    </>}
   </div>
 }

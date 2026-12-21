@@ -18,8 +18,8 @@ type Change = (
   | { type: 'FunctionReturned'; name: string; frameId: number; value?: RuntimeValue; callId: number; callSite: SourceRange }
   | { type: 'ScopeEntered' | 'ScopeExited'; scopeId: number }
   | { type: 'VariableDeclared'; focus: SourceRange; address: number; name: string }
-  | { type: 'VariableAssigned' | 'VariableRead'; result?: RuntimeValue; sourceRange?: SourceRange; address: number; name: string; value: RuntimeValue }
-  | { type: 'ExpressionEvaluated' | 'ProgramReturned'; value: RuntimeValue }
+  | { type: 'VariableAssigned' | 'VariableRead'; previous?: RuntimeValue; result?: RuntimeValue; sourceRange?: SourceRange; address: number; name: string; value: RuntimeValue }
+  | { type: 'ExpressionEvaluated' | 'ProgramReturned'; pointerBase?: RuntimeValue; value: RuntimeValue }
   | { type: 'RuntimeError' | 'UndefinedBehavior' | 'ResourceLimit'; message: string }
 ) & { skipped?: SourceRange }
 

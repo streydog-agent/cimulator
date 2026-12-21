@@ -4,19 +4,42 @@
 .storage-tabs [aria-pressed=true], .allocation[data-active=true] { color: var(--accent); background: var(--active) }
 .storage small, .storage p, .storage .format { color: var(--muted); font-size: 12px }
 .allocation { border-top: 1px solid var(--line); padding-block: 3px }
-.allocation > button { display: grid; grid-template-columns: 1fr auto; text-align: left; gap: 5px; width: 100%; overflow-wrap: anywhere }
+.allocation .storage-address { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(58%); min-width: 0; text-align: left; gap: 5px; width: 100%; overflow-wrap: anywhere }
 .allocation code { color: var(--text) }
 .allocation button code:first-child { color: var(--blue) }
 .allocation button small { grid-column: 1 / -1 }
 .cells { padding: 0 9px 6px; overflow: auto; max-height: 260px }
 .cells > div { display: flex; gap: 10px; flex-wrap: wrap; justify-content: space-between; align-items: center; padding-block: 4px }
-.byte-row { display: flex; gap: 5px; font-size: 14px }
+.byte-row { display: flex; overflow-x: auto; max-width: 100%; gap: 1px; font-size: 14px }
 .byte-row code { display: grid; gap: 2px; text-align: center; color: var(--accent) }
 .byte-row small { font-size: 11px }
-.connection { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; color: var(--accent); border-radius: 6px }
+.connection { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; border-top: 1px solid var(--line); align-items: center; color: var(--accent); border-radius: 6px }
 .connection button { flex-direction: column; gap: 3px; color: var(--blue); font: 14px monospace; overflow-wrap: anywhere }
 .connection[data-active=true] { background: var(--active) }
 .cells { position: relative }
 .cells > div > button { font: 13px monospace; padding: 3px 0; color: var(--blue) }
 .cells > div[data-focused=true] { box-shadow: inset 3px 0 var(--accent); padding-left: 8px }
 .cells > div > small { flex-basis: 100%; overflow-wrap: anywhere }
+.allocation-head, .cell-pages, .storage-usage, .watches > div { display: flex; align-items: center; justify-content: space-between }
+.allocation-head > button:not(.storage-address) { padding: 6px }
+.allocation-head button[aria-pressed=true], .byte-row [aria-pressed=true] { color: var(--accent); background: var(--active); outline: 1px solid var(--accent); outline-offset: -1px }
+.allocation:hover .storage-address, .allocation:focus-within .storage-address, .connection button[data-touched=true] { background: var(--active) }
+.allocation .raw-preview { font: 12px monospace; color: var(--accent); display: none }
+.allocation:hover .raw-preview, .allocation:focus-within .raw-preview { display: block }
+.allocation [data-unset=true], .allocation-head small span, .pointer-warning { color: var(--orange) }
+.storage-detail, .watches, .pointer-offset { display: grid; gap: 5px; background: var(--panel); border-radius: 6px; padding: 8px; font-size: 13px; overflow-wrap: anywhere; margin: 4px 0; width: 100% }
+.storage-detail b { font-size: 13px; margin: 0 }
+.storage-detail code { color: var(--blue) }
+.storage-usage { padding: 4px 8px; flex-wrap: wrap }
+.watches button { text-align: left; font: 13px monospace; color: var(--blue); overflow-wrap: anywhere; padding: 6px }
+.byte-row button { padding: 4px; min-width: 30px; justify-content: center }
+.cells > div:hover, .cells > div:focus-within { background: var(--panel) }
+.connection > div { display: flex; gap: 6px; align-items: center; min-width: 0; max-width: 100% }
+.connection button, .pointer-warning { padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); min-width: 0; overflow-wrap: anywhere }
+.connection small { display: block; flex-basis: 100% }
+.connection > small { color: var(--accent) }
+.connection span { display: flex }
+@media (max-width: 760px) {
+  .storage-tabs button { padding: 8px 5px; min-height: 36px }
+  .byte-row button { min-width: 36px }
+}

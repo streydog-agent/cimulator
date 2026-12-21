@@ -4,6 +4,8 @@ import { compact, convert, UndefinedBehavior, ResourceLimit, type CType, type Ob
 export { sizeOf }
 
 export interface Allocation {
+  declaration?: { start: number; end: number }
+  parameter?: boolean
   file?: string
   static?: boolean
   owner?: string

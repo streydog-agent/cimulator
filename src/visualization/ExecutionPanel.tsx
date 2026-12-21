@@ -5,6 +5,8 @@ import { TimingSettings } from './TimingSettings'
 import { ExecutionTimeline } from './ExecutionTimeline'
 import { hex, display } from './format'
 import { MemoryView } from './MemoryView'
+import { setHoverValues } from '../editor/EditorTools'
+import { pausedOperation } from './CallFrames'
 import { CallStackView } from './CallStackView'
 import { ConversionView } from './ConversionView'
 import { ValueTransfer } from './ValueTransfer'
@@ -45,7 +47,7 @@ function describe(event: ExecutionEvent, source: string) {
     case 'AddressResolved': return event.name + ' is at ' + hex(event.address)
     case 'FunctionEntered': return 'Called ' + event.name
     case 'ParameterBound': return 'Bound ' + event.name + ' = ' + display(event.value)
-    case 'FunctionReturned': return event.name + ' returned ' + (event.value ? display(event.value) : '')
+    case 'FunctionReturned': return event.name + ' returned ' + (event.value ? display(event.value) : 'without a value')
     case 'ScopeEntered': return 'Entered a block'
     case 'ScopeExited': return 'Left the block'
     case 'VariableDeclared': return 'Declared ' + event.name
@@ -91,12 +93,12 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
     backSpeed.current = request.type === 'STEP_BACKWARD' ? speed : 0
     rate.current = request.type === 'STEP_FORWARD' || request.type === 'BRANCH' ? speed : 0
     if (!worker.current) return
-    if (request.type !== 'STEP_FORWARD') select(undefined)
+    select(undefined)
     setBusy(true)
     worker.current.navigate(request)
   }, [clock, editor, reverse])
 
-  const showOperation = useEffectEvent((view: EditorView, data: Response, preview: boolean, reverseDuration = 0) => {
+  function drawOperation(view: EditorView, data: Response, preview: boolean, reverseDuration = 0) {
     const event = data.type === 'STATE' ? data.event : undefined
     const range = data.type === 'ERROR' ? data.range : focusRange(event, preview)
     if (view.state.doc.toString() !== source) return
@@ -116,7 +118,8 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
       EditorView.scrollIntoView(event?.type === 'BranchSelected' && event.skippedElse
         ? event.skippedElse.start : range.start),
     ] })
-  })
+  }
+  const showOperation = useEffectEvent(drawOperation)
 
   const beginPreview = useEffectEvent((data: Response) => {
     setTransferDuration(timingAt(timing, rate.current, animate).transfer)
@@ -153,7 +156,6 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
     const view = editor.current
     const client = new WorkerClient(source, data => {
       setResponse(data)
-      if (data.type === 'STATE' && ['FunctionEntered', 'FunctionReturned'].includes(data.event?.type ?? '')) select(undefined)
       setBusy(false)
       beginPreview(data)
     }, files)
@@ -168,9 +170,36 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
   const state = response?.type === 'STATE' ? response : undefined
   const event = state?.event
   const error = response?.type === 'ERROR' || state?.status === 'error'
-  const range = response?.type === 'ERROR' ? response.range : focusRange(event, preview)
+  const paused = state && selected !== undefined && pausedOperation(state, selected)
+  const expression = paused ? paused.expression : state?.expression
+  const range = response?.type === 'ERROR' ? response.range : paused && !error ? paused.range : focusRange(event, preview)
   const operator = event?.operatorRange && source.slice(event.operatorRange.start, event.operatorRange.end)
   const frame = state?.calls.find(c => c.id === selected) ?? state?.calls.at(-1)
+  useEffect(() => {
+    const view = editor.current
+    if (!view) return
+    setHoverValues(view, state?.allocations, frame?.id)
+    return () => setHoverValues(view)
+  }, [editor, state, frame])
+
+  function inspect(id?: number, reveal = false) {
+    const view = editor.current
+    if (!view || !state || busy || view.state.doc.toString() !== source) return
+    select(id)
+    if (reveal) expand(false)
+    const paused = id !== undefined && pausedOperation(state, id)
+    clock.cancel()
+    setReverse(undefined)
+    setPreview(false)
+    if (!paused) {
+      drawOperation(view, state, false)
+      return
+    }
+    view.dispatch({ effects: [
+      highlightOperation.of({ ...paused, animate: false, error: false }),
+      EditorView.scrollIntoView(paused.range.start, { y: 'center' }),
+    ] })
+  }
   return <section className="inspector execution" data-expanded={expanded} aria-label="Execution">
     <div className="toolbar">
       Execution <small>Step {state?.history.step ?? 0}</small>
@@ -184,17 +213,19 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
       <button title="Close execution" onClick={close}><X/></button>
     </div>
     <div className="execution-body">
-      <div role="status" className={error ? 'fault' : 'operation'}>
-        {response?.type === 'ERROR' ? response.message : preview && event?.type === 'BranchSelected' ? 'True · skip the else branch' :
+      <div role="status" aria-atomic="true" className={error ? 'fault' : 'operation'}>
+        {response?.type === 'ERROR' ? response.message :
+          paused && !error ? 'Inspecting paused ' + frame?.name + '() · #' + selected :
+          preview && event?.type === 'BranchSelected' ? 'True · skip the else branch' :
           preview ? (event?.skipped ? 'Short circuit · right operand skipped' : 'Evaluating highlighted expression…') : event ? describe(event, source) :
           state ? 'Ready to step through main' : 'Preparing program…'}
       </div>
       {range && <div className="location">{range.file && range.file + ' · '}Line {range.line} · Column {range.column}</div>}
       {state && <Console key={'console-' + resetCount} view={state} send={send} disabled={busy}/>}
-      {state && <ValueTransfer editor={editor} view={state} busy={busy} preview={preview || !!reverse}
+      {state && <ValueTransfer editor={editor} view={state} busy={busy || !!paused} preview={preview || !!reverse}
         duration={animate ? transferDuration : 0}/>}
-      {event && !preview && !reverse && <ConversionView event={event} source={source}/>}
-      {!error && !reverse && (operator || event?.grouped) && <details className="operator-cue">
+      {event && !paused && !preview && !reverse && <ConversionView event={event} source={source}/>}
+      {!error && !paused && !reverse && (operator || event?.grouped) && <details className="operator-cue">
         <summary><strong>{operator ?? '( )'}</strong> {event?.grouped ? 'Parenthesized expression' : 'Active operator'}</summary>
         <p>Precedence and parentheses determine how operands are grouped.
           Cimulator visits operands from left to right when C allows a choice.</p>
@@ -207,10 +238,11 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
         <code>{reverse.before.map(part => part.active
           ? <mark key={part.nodeId} data-result={reverse.result}><span>{part.text}</span></mark>
           : part.text)}</code>
-      </div> : state?.expression && <ExpressionRenderer preview={preview} source={source} expression={state.expression}/>}
+      </div> : expression && <ExpressionRenderer preview={preview} source={source} expression={expression}/>}
       {state && <ExpressionTree files={files} source={source} view={reverse?.from ?? state} frameId={reverse ? undefined : frame?.id}
         preview={preview || !!reverse} animate={animate}/>}
-      {state && <CallStackView preview={preview} view={state} selected={frame?.id} select={select} animate={animate}/>}
+      {state && <CallStackView source={source} preview={preview} view={state} selected={frame?.id}
+        select={inspect} jump={id => inspect(id, true)} animate={animate}/>}
       {state && <MemoryView key={resetCount} view={state} frameId={frame?.id} animate={animate}/>}
     </div>
     <ExecutionTimeline timing={timing} animate={animate} state={state} busy={busy} send={send} reset={() => {

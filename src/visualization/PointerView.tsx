@@ -1,10 +1,9 @@
 import { isPointer } from '../language/Types'
 import { motion } from 'motion/react'
 import { ArrowRight } from 'lucide-react'
-import { read, sizeOf } from '../runtime/Memory'
-import { locate } from '../runtime/Pointers'
 import type { View } from '../worker/WorkerMessages'
-import { display, hex } from './format'
+import { display } from './format'
+import { pointerPath } from './StorageDetails'
 
 interface Props {
   view: View
@@ -15,35 +14,26 @@ interface Props {
 export function PointerView({ view, animate, inspect }: Props) {
   const pointers = [...view.allocations.values()].filter(block => isPointer(block.type))
   if (!pointers.length) return <p>No pointers in scope.</p>
+  const event = view.event
+  const touched = event && 'address' in event ? event.address : undefined
   return <>{pointers.flatMap(owner => Array.from({ length: owner.count }, (_, i) => {
-    const pointer = owner.initialized[i] ? read(owner, i) : undefined
-    let target = pointer ? 'NULL' : 'uninitialized'
-    let address: number | undefined
-    if (pointer?.value) {
-      try {
-        const { block, index } = locate(view, pointer, true)
-        if (index === block.count) target = 'one past ' + block.name
-        else {
-          address = Number(pointer.value)
-          target = block.name + (block.array ? '[' + index + ']' : '') + ' = '
-            + (block.initialized[index] ? display(read(block, index)) : 'uninitialized')
-        }
-      } catch {
-        target = 'invalid target'
-      }
-    }
-    const source = owner.address + sizeOf(owner.type) * i
-    const event = view.event
-    const active = event && 'address' in event && event.address === pointer?.value
-    return <div className="connection" data-active={!!active} key={source}>
-      <button onClick={() => inspect(source)}>
-        {owner.name}{owner.array && '[' + i + ']'}<small>{hex(source)}</small>
-      </button>
-      <motion.span key={String(pointer?.value) + active} initial={animate ? { x: -10 } : false}
-        animate={{ x: 0 }} transition={{ duration: animate ? 0.25 : 0 }}><ArrowRight size={20}/></motion.span>
-      <button disabled={!address} onClick={() => address && inspect(address)}>
-        {target}<small>{pointer && display(pointer)}</small>
-      </button>
+    const path = pointerPath(view, owner, i)
+    const active = touched !== undefined && path.some(n => n.address === touched)
+    return <div className="connection" data-active={active} key={path[0].address}>
+      {path.map(({ address, label, detail }, j) => <div key={j}>
+        {j > 0 && <motion.span key={detail + (active ? event?.step : '')}
+          initial={animate ? { x: -12, opacity: .1 } : false} animate={{ x: 0, opacity: 1 }}
+          transition={{ duration: animate ? .32 : 0 }}>
+          <ArrowRight aria-label="points to" size={23} strokeWidth={2.5}/>
+        </motion.span>}
+        {address === undefined ? <div className="pointer-warning">{label}<small>{detail}</small></div> :
+          <button onClick={() => inspect(address)} data-touched={address === touched}>
+            {label}<small>{detail}</small>
+          </button>}
+      </div>)}
+      {active && event?.type === 'PointerDereferenced' && <small>Dereferenced {event.name}</small>}
+      {active && event?.type === 'VariableAssigned' && event.previous && isPointer(event.value.type) &&
+        <small>{event.name} · {display(event.previous)} → {display(event.value)}</small>}
     </div>
   }))}</>
 }

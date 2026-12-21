@@ -2,7 +2,7 @@
 .app {
   --bg: #0e1117; --panel: #151921; --surface: #11151d; --line: #292f3b;
   --text: #e6eaf2; --muted: #a1acbd; --accent: #65e5be; --active: #18342f;
-  --comment: #8393a9; --purple: #c6a1ff; --pink: #f48fae; --orange: #ffbc80;
+  --comment: #92a2b8; --purple: #c6a1ff; --pink: #f48fae; --orange: #ffbc80;
   --mint: #90dfb2; --blue: #7cbfff;
   color-scheme: dark;
   background: var(--bg); color: var(--text);
@@ -12,8 +12,8 @@
 .light {
   color-scheme: light;
   --bg: #eff2f6; --panel: white; --surface: #fafbfd; --line: #dce1ea;
-  --text: #152333; --muted: #4d6077; --accent: #00755a; --active: #d6f6eb;
-  --comment: #5f7089; --purple: #7843b6; --pink: #bb275a; --orange: #b24b00;
+  --text: #152333; --muted: #4d6077; --accent: #00694e; --active: #d6f6eb;
+  --comment: #53657e; --purple: #7843b6; --pink: #bb275a; --orange: #b24b00;
   --mint: #007653; --blue: #175fb5;
 }
 header, button, main, .toolbar, footer { display: flex; align-items: center }
@@ -142,4 +142,68 @@ main > section:first-of-type { container-type: inline-size }
 .file-title {
   color: var(--accent);
   font: 600 14px/1.5 monospace;
+}
+
+.app .host .cm-scroller { font-size: var(--editor-size, 16px) }
+.app :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+.app .cm-content:focus-visible { outline: none }
+.host:focus-within { box-shadow: inset 0 0 0 1px var(--accent) }
+.tools button:not(:first-child) { float: none; width: 100%; color: var(--text); padding: 12px 6px }
+.tools label { display: flex; align-items: center; justify-content: space-between; margin: 14px 6px }
+.tools select { font: inherit; padding: 5px; background: var(--surface); color: var(--text); border: 1px solid var(--muted); border-radius: 6px }
+.tools p { color: var(--muted); font-size: 14px; margin: 20px 6px 0 }
+.unsaved { padding: 6px 12px; color: var(--orange); font-size: 14px }
+.mode { color: var(--accent); font-weight: 600 }
+.app[data-full=true] header, .app[data-full=true] aside { display: none }
+.app[data-full=true] main { padding: 0 }
+.app[data-full=true] main > section { border-radius: 0 }
+.resize { touch-action: none; display: grid; place-items: center; cursor: row-resize; height: 16px }
+.resize::after { content: ''; background: var(--muted); width: 32px; height: 3px; border-radius: 4px }
+.resize:hover::after, .resize:focus::after { background: var(--accent) }
+main > .resize { height: auto; flex: 0 0 18px; margin-inline: -20px; cursor: col-resize }
+main > .resize::after { height: 42px; width: 3px }
+@container (max-width: 535px) {
+  footer .encoding, footer button span { display: none }
+  footer { gap: 4px; padding-inline: 5px }
+}
+@media (min-width: 761px) {
+  main .inspector { flex-basis: clamp(310px, var(--inspector, min(29vw,510px)), 55%) }
+  main:has(aside) .inspector { max-width: min(55%, calc(100% - 660px)) }
+}
+@media (max-width: 1120px) {
+  main:has(aside) .inspector { max-width: none }
+}
+@media (max-width: 760px) {
+  main > .resize { display: none }
+  .app .host .cm-scroller { font-size: var(--editor-size, 14px) }
+  .app .controls button, .app .controls select { min-height: 44px; min-width: 44px }
+  .app .controls .next { min-width: 72px }
+  .app .console :is(input,textarea) { font-size: 16px }
+  .app .console .resize { height: 24px }
+  .app .execution .reduction { overflow-x: auto; white-space: pre }
+  .app .execution .reduction > code { white-space: pre }
+  main:has(.console form:focus-within) > section:first-of-type { display: none }
+  main:has(.console form:focus-within) .inspector.execution { flex-basis: 100% }
+}
+@media (max-width: 420px) {
+  .app header .download { font-size: 0; padding: 10px; gap: 0 }
+  .app .controls { gap: 0 }
+  .app .execution footer.timeline { padding-inline: 4px }
+}
+@media (max-height: 540px) {
+  .app header { padding-block: 2px }
+  .app main { padding-block: 3px }
+  .app main:has(.inspector) aside { display: none }
+  .app .toolbar { padding-block: 2px }
+  .app .host .cm-content { padding-block: 4px }
+}
+@media (max-height: 540px) and (min-width: 610px) and (max-width: 760px) {
+  .app main:has(.inspector) { flex-direction: row; padding-inline: 3px; gap: 4px }
+  .app .inspector.execution:not([data-expanded=true]) { flex-basis: 49% }
+}
+@media (max-height: 540px) and (max-width: 609px) {
+  .app:has(.inspector) header, .app:has(.inspector) main > section:first-of-type footer { display: none }
+}
+@media (max-width: 760px) {
+  .app:has(.console form:focus-within) { height: var(--visible-height, 100dvh) }
 }

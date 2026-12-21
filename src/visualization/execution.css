@@ -30,15 +30,22 @@
   .reduction { padding: 8px; margin-top: 8px; font-size: 14px }
   .previous svg { margin-block: 2px }
 }
-.call-stack { margin-top: 16px; max-height: 190px; overflow: auto }
-.call-stack strong { font-size: 15px; letter-spacing: normal }
-.call-stack button { flex-wrap: wrap; width: 100%; margin-top: 5px; background: var(--panel); font-size: 14px }
-.call-stack button[aria-pressed=true] { color: var(--accent); background: var(--active) }
-.call-stack code { overflow-wrap: anywhere; text-align: left }
-.call-stack small { flex-shrink: 0 }
+.call-stack { margin-top: 12px }
+.call-stack summary { font-size: 13px; color: var(--muted); cursor: pointer; padding-block: 6px }
+.call-stack strong { font-size: 15px; color: var(--text); letter-spacing: normal }
+.stack-frames { max-height: 240px; overflow: auto; overflow-anchor: none; padding: 3px }
+.stack-frame, .call-direction { margin-bottom: 5px; background: var(--panel); border-radius: 7px; overflow-wrap: anywhere }
+.stack-frame button { flex-wrap: wrap; width: 100%; font-size: 14px; gap: 6px; text-align: left }
+.stack-frame button[aria-pressed=true] { color: var(--accent); background: var(--active) }
+.stack-frame .frame-origin { font-size: 12px; padding-block: 6px; display: block }
+.frame-origin svg { vertical-align: middle; width: 14px; margin-right: 5px }
+.frame-binding, .paused-statement { padding: 5px 9px; font-size: 13px; display: block; white-space: pre-wrap }
+.frame-binding { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px }
+.frame-binding span { color: var(--blue) }
+.paused-statement mark { color: var(--orange); background: transparent; text-decoration: underline }
+.call-direction { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--accent); font-size: 13px; padding: 9px }
 .loop-trail { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 }
 .loop-trail span { padding: 4px 7px; font-size: 12px; color: var(--accent); background: var(--active); border-radius: 5px }
-.call-direction { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; color: var(--accent); font-size: 13px }
 .call-stack [data-executing=true] small { color: var(--accent) }
 .execution .expand { display: none }
 @media (max-width: 760px) {

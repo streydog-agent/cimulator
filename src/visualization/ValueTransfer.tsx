@@ -2,8 +2,8 @@ import type { EditorView } from '@codemirror/view'
 import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import type { View } from '../worker/WorkerMessages'
 import { executionDecorations } from '../editor/SourceDecorations'
-import { functionTransfer } from './FunctionTransfer'
-import { variableTransfer, type Endpoint } from './Transfer'
+import { visualTransfer } from './FunctionTransfer'
+import type { Endpoint } from './Transfer'
 import './transfer.css'
 
 interface Props {
@@ -57,7 +57,7 @@ function position(point: { x: number; y: number }, halfWidth: number) {
 export function ValueTransfer({ editor, view, busy, preview, duration }: Props) {
   const cue = useRef<HTMLDivElement>(null)
   const played = useRef<View | null>(null)
-  const transfer = useMemo(() => variableTransfer(view) ?? functionTransfer(view), [view])
+  const transfer = useMemo(() => visualTransfer(view), [view])
   useLayoutEffect(() => {
     const panel = cue.current?.closest('.execution')
     const cm = editor.current

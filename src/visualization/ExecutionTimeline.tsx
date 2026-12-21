@@ -1,5 +1,5 @@
-import { variableTransfer } from './Transfer'
-import { functionTransfer } from './FunctionTransfer'
+import { useSetting } from '../app/preferences'
+import { visualTransfer } from './FunctionTransfer'
 import { GitBranch, Pause, Play, RotateCcw, StepBack, StepForward } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { hasTransition, timingAt, type Timing } from './Timing'
@@ -17,9 +17,9 @@ interface Props {
 
 export function ExecutionTimeline({ state, busy, send, reset, animate, timing }: Props) {
   const [playing, play] = useState(false)
-  const [speed, setSpeed] = useState(1)
+  const [speed, setSpeed] = useSetting<number>('speed', 1, [0.5,1,2,4])
   const { step, lastStep } = state?.history ?? { step: 0, lastStep: 0 }
-  const transferring = !!state && !!(variableTransfer(state) ?? functionTransfer(state))
+  const transferring = !!state && !!visualTransfer(state)
   const { interval } = timingAt(timing, speed, animate, hasTransition(state), transferring)
   const rewound = step < lastStep
   const stopped = !state || state.status === 'error' || state.status === 'completed' || (state.status === 'waiting' && !rewound)

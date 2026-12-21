@@ -1,3 +1,4 @@
+import { useSetting } from '../app/preferences'
 import { DefineInspector } from './DefineInspector'
 import { ArrowDown, Copy, FilePlus2, Maximize2, Minimize2, Pause, Play, RotateCcw, StepBack, StepForward, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
@@ -63,7 +64,7 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
   const [result, setResult] = useState<TraceResult>()
   const [index, setIndex] = useState(0)
   const [playing, play] = useState(false)
-  const [speed, setSpeed] = useState(1)
+  const [speed, setSpeed] = useSetting<number>('speed', 1, [0.5, 1, 2, 4])
   const [notice, notify] = useState('')
   const body = useRef<HTMLDivElement>(null)
   const trace = result && !('error' in result) ? result : undefined

@@ -11,12 +11,16 @@ import {
 } from 'lucide-react'
 import { CodeEditor } from '../editor/CodeEditor'
 import { createDocument, cursorPosition } from '../editor/EditorExtensions'
-import type { Project } from '../examples/projects'
+import type { Project } from './useFiles'
+import { Maximize, Minimize, FolderOpen, FileCode, Upload, Search } from 'lucide-react'
+import { openSearchPanel } from '@codemirror/search'
+import { Resize } from './Resize'
+import { load, save, useSetting } from './preferences'
 import { originalSource } from '../language/parser/Project'
 import { projectNames, useFiles } from './useFiles'
 
 const icons = {
-  Statics: Layers, Headers: Files, Macros: Hash, Strings: TextQuote, Console: Terminal, Switch: ListTree,
+  Workspace: FileCode, Statics: Layers, Headers: Files, Macros: Hash, Strings: TextQuote, Console: Terminal, Switch: ListTree,
   Arithmetic: Calculator, Functions: SquareFunction, Conditionals: GitBranch,
   Loops: Repeat2, Arrays: Brackets, Pointers: ArrowUpRight,
 }
@@ -36,21 +40,61 @@ export function App() {
   const [generated, setGenerated] = useState<EditorState>()
   const [target, setTarget] = useState<'ast' | 'execution'>()
   const inspect = panel === 'ast'
-  const [active, select] = useState<Project>('Arithmetic')
-  const [timing, setTiming] = useState(defaults)
-  const [animate, setAnimate] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [active, select] = useSetting<Project>('active', 'Arithmetic', projectNames)
+  const [timing, setTiming] = useState(() => load('timing', (v): v is typeof defaults =>
+    !!v && typeof v === 'object' && Object.keys(defaults).every(key => {
+      const n = (v as Record<string,unknown>)[key]
+      return typeof n === 'number' && n >= 0 && n <= 2000
+    })) ?? defaults)
+  useEffect(() => { save('timing', timing) }, [timing])
+  const [motion, preferMotion] = useSetting<boolean>('animate', true)
+  const [reduced, reduce] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const animate = motion && !reduced
+  function setAnimate(value: boolean) {
+    preferMotion(value)
+    reduce(false)
+  }
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const update = () => setAnimate(!preference.matches)
+    const update = () => reduce(preference.matches)
     preference.addEventListener('change', update)
     return () => preference.removeEventListener('change', update)
   }, [])
-  const [light, toggleLight] = useState(false)
+  const [light, toggleLight] = useSetting<boolean>('light', false)
+  const [font, setFont] = useSetting<number>('font', 0, [0,12,14,16,18,20,22,24])
+  const [width, resize] = useSetting<number>('inspector', 0)
+  const [full, fullscreen] = useState(false)
+  const tools = useRef<HTMLDialogElement>(null)
+  const upload = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    function exit(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) fullscreen(false)
+    }
+    window.addEventListener('keydown', exit)
+    return () => window.removeEventListener('keydown', exit)
+  }, [])
+  useEffect(() => {
+    editor.current?.requestMeasure()
+  }, [font, full])
+  useEffect(() => {
+    const viewport = window.visualViewport
+    function revealInput() {
+      const focused = document.activeElement
+      focused?.closest<HTMLElement>('.app')?.style.setProperty('--visible-height', viewport!.height + 'px')
+      if (focused?.matches('.console input, .console textarea')) {
+        const gap = focused.getBoundingClientRect().bottom - (viewport!.height + viewport!.offsetTop)
+        const body = focused.closest('.execution-body')
+        if (body && gap > 0) body.scrollTop += gap + 12
+      }
+    }
+    viewport?.addEventListener('resize', revealInput)
+    return () => viewport?.removeEventListener('resize', revealInput)
+  }, [])
   const [collapsed, collapse] = useState(false)
   const [notice, notify] = useState('')
   const timer = useRef<number | undefined>(undefined)
   const help = useRef<HTMLDialogElement>(null)
-  const { docs, files, current, addFiles, removeFile, selectFile, edited, reset } = useFiles(active)
+  const { docs, files, current, workspace, unsaved, addFiles, removeFile, selectFile, edited, reset } = useFiles(active)
   const [preferences, setPreferences] = useState<Partial<Record<Project, boolean>>>({})
   const hasDirectives = docs.size > 1 || /^\s*#(?!\s*include\s*<)/m.test(files['main.c'])
   const expanded = preferences[active] ?? hasDirectives
@@ -80,6 +124,13 @@ export function App() {
     if (panel === 'execution' || panel === 'ast' || target) setPanel(target ?? panel, expand)
   }
 
+  function openWorkspace(text: string) {
+    if (!workspace(text)) return
+    tools.current?.close()
+    setPanel(null)
+    select('Workspace')
+  }
+
   function add() {
     const name = window.prompt('New file name (.h or .c)', 'example.h')?.trim()
     if (!name) return
@@ -104,7 +155,8 @@ export function App() {
     timer.current = window.setTimeout(() => notify(''), 2000)
   }
 
-  return <div className={light ? 'app light' : 'app'}>
+  return <div className={light ? 'app light' : 'app'} data-full={full}
+    style={{ '--editor-size': font ? font + 'px' : undefined, '--inspector': width ? width + 'px' : undefined } as React.CSSProperties}>
     <header>
       <svg width="36" height="38" viewBox="0 0 36 38" aria-hidden="true">
         <path fill="currentColor" d="M18 0 35 9.5 35 15 26 15 18 10 10 14.5 10 23.5 18 28 26 23 35 23 35 28.5 18 38 1 28.5 1 9.5Z"/>
@@ -112,9 +164,11 @@ export function App() {
       </svg>
       <strong>Cimulator</strong>
       <span className="subtitle">C Playground</span>
-      <button className="push" title="Toggle color theme" onClick={() => toggleLight(!light)}>{light ? <Moon/> : <Sun/>}</button>
+      <button className="push" title="Editor tools" aria-label="Editor tools" onClick={() => tools.current?.showModal()}><FolderOpen/></button>
+      <button title="Toggle color theme" onClick={() => toggleLight(!light)}>{light ? <Moon/> : <Sun/>}</button>
       <button className="download" onClick={() => download(source, filename)}><Download/>Download<span> .{filename.split('.').at(-1)}</span></button>
     </header>
+    {unsaved && <div role="alert" className="unsaved">Draft could not be saved locally. Download your changes before leaving.</div>}
     <main>
       {!collapsed && <aside>
         <h2>Examples</h2>
@@ -147,6 +201,7 @@ export function App() {
       <section>
         <div className="toolbar">
           <button title="Toggle examples" onClick={() => {
+            if (full) fullscreen(false)
             if (panel && window.matchMedia('(max-width: 1120px)').matches) {
               setPanel(null)
               collapse(false)
@@ -184,10 +239,12 @@ export function App() {
         <CodeEditor state={state} editor={editor}/>
         <footer>
           <button onClick={() => help.current?.showModal()} title="Keyboard shortcuts"><Keyboard/><span>Shortcuts</span></button>
-          {generated && <span>Read-only</span>}
-          <span className="push">{line !== null && <>Ln {line}, Col {column}</>}</span><span>Spaces: 4</span><span>UTF-8</span>
+          <button title={full ? 'Exit fullscreen' : 'Fullscreen editor'} onClick={() => fullscreen(!full)}>{full ? <Minimize/> : <Maximize/>}</button>
+          <span className="mode">{panel === 'execution' ? (generated ? 'Read-only run' : 'Simulating') : generated ? 'Read-only' : 'Editing'}</span>
+          <span className="push">{line !== null && <>Ln {line}, Col {column}</>}</span><span className="encoding">Spaces: 4 · UTF-8</span>
         </footer>
       </section>
+      {panel && <Resize vertical label="Resize inspector" min={310} max={960} value={width || Math.round(Math.max(310, Math.min(510, innerWidth * .29)))} change={resize} reset={0}/>}
       {panel === 'preprocess' && <PreprocessPanel key={active + current} source={source} editor={editor}
         animate={animate} timing={timing} autoOpen={!!target} filename={current} files={files} addFiles={addFiles} close={() => setPanel(null)}
         run={(output, units) => {
@@ -206,10 +263,34 @@ export function App() {
           editor.current?.focus()
         }}/>}
     </main>
+    <input type="file" hidden ref={upload} accept=".c" onChange={async e => {
+      const file = e.target.files?.[0]
+      e.target.value = ''
+      if (!file) return
+      if (!/\.c$/i.test(file.name)) return window.alert('Choose a .c file.')
+      try { openWorkspace(await file.text()) }
+      catch { window.alert('Unable to read that file.') }
+    }}/>
+    <dialog ref={tools} className="tools" aria-label="Editor tools">
+      <button title="Close" onClick={() => tools.current?.close()}><X/></button>
+      <h3>Editor tools</h3>
+      <button onClick={() => openWorkspace('')}><FileCode/>New blank program</button>
+      <button onClick={() => upload.current?.click()}><Upload/>Open .c file in Workspace</button>
+      <button onClick={() => {
+        tools.current?.close()
+        if (editor.current) openSearchPanel(editor.current)
+      }}><Search/>{generated ? 'Find' : 'Find and replace'}</button>
+      <label>Editor text size
+        <select value={font} onChange={e => setFont(Number(e.target.value))}>
+          {[0,12,14,16,18,20,22,24].map(n => <option key={n} value={n}>{n ? n + ' px' : 'Automatic'}</option>)}
+        </select>
+      </label>
+      <p>Drafts stay in this browser. Download a copy to keep your work.</p>
+    </dialog>
     <dialog ref={help}>
       <button title="Close" onClick={() => help.current?.close()}><X/></button>
       <h3>Keyboard shortcuts</h3>
-      {Object.entries({ Find: 'Ctrl / ⌘ F', Undo: 'Ctrl / ⌘ Z', Indent: 'Tab', Outdent: 'Shift Tab', 'Move focus out': 'Esc then Tab' }).map(([label,key]) =>
+      {Object.entries({ Find: 'Ctrl / ⌘ F', Autocomplete: 'Ctrl Space', Undo: 'Ctrl / ⌘ Z', Indent: 'Tab', Outdent: 'Shift Tab', 'Move focus out': 'Esc then Tab' }).map(([label,key]) =>
         <p key={label}>{label}<kbd>{key}</kbd></p>)}
     </dialog>
   </div>

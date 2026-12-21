@@ -1,3 +1,4 @@
+import { variableTransfer } from './Transfer'
 import type { View } from '../worker/WorkerMessages'
 import type { Transfer } from './Transfer'
 import { display } from './format'
@@ -24,4 +25,16 @@ export function functionTransfer(view: View): Transfer | undefined {
       value, label: `${event.name} #${event.frameId} → ${value} at line ${event.callSite.line}, column ${event.callSite.column}`,
     }
   }
+}
+
+// Frame entries carry a function label, even when no argument or value is transferred.
+export function visualTransfer(view: View): Transfer | undefined {
+  const event = view.event
+  if (event?.type === 'FunctionEntered') {
+    return {
+      from: { range: event.range }, to: { selector: `[data-frame="${event.frameId}"]` },
+      value: event.name + '()', label: `Line ${event.range.line} → ${event.name}() · #${event.frameId}`,
+    }
+  }
+  return variableTransfer(view) ?? functionTransfer(view)
 }

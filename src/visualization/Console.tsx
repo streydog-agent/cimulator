@@ -1,3 +1,5 @@
+import { useSetting } from '../app/preferences'
+import { Resize } from '../app/Resize'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, ChevronRight, Copy, Eraser, Terminal } from 'lucide-react'
 import { streamLimit, type ConsoleState } from '../runtime/Console'
@@ -63,6 +65,7 @@ export function Console({ view, send, disabled }: Props) {
   const [open, setOpen] = useState(false)
   const [marker, clear] = useState<Marker>()
   const [notice, notify] = useState('')
+  const [height, resize] = useSetting<number>('console', 0)
   const log = useRef<HTMLDivElement>(null)
   const waiting = status === 'waiting'
   const firstOutput = io.output.length > 0
@@ -107,11 +110,12 @@ export function Console({ view, send, disabled }: Props) {
         clear({ step: history.step, output: io.output.length, echoes: io.echoes.length })}><Eraser/></button>
     </div>
     {open && <>
-      <div role="log" ref={log} aria-label="Program output">
+      <div style={height ? {height, maxHeight: "50dvh"} : undefined} role="log" ref={log} aria-label="Program output">
         {transcript(io, marker)}
         {marker?.step !== history.step && fault && <span className="console-error">{fault}</span>}
         {marker?.step !== history.step && exit && <span className="console-exit">{exit}</span>}
       </div>
+      <Resize label="Resize console" min={44} max={600} value={height || 154} reset={0} change={resize}/>
       {(waiting || status === 'ready') && <Input key={history.step} view={view} send={send} disabled={disabled}/>}
     </>}
   </div>

@@ -1,7 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { EditorState } from '@codemirror/state'
 import { createDocument } from '../editor/EditorExtensions'
-import { projects, type Files, type Project } from '../examples/projects'
+import { load, save, validFiles, validName } from './preferences'
+import { projects as examples, type Files, type Project as Example } from '../examples/projects'
+
+export type Project = Example | 'Workspace'
+const projects: Record<Project, Files> = { ...examples, Workspace: {'main.c': ''} }
 
 interface Draft {
   docs: Map<string, EditorState>
@@ -23,12 +27,28 @@ export function useFiles(active: Project) {
       })
     })
   }
-  function initial(project: Project): Draft {
-    const files = projects[project]
+  function initial(project: Project, files = projects[project]): Draft {
     const docs = new Map(Object.entries(files).map(([name, text]) => [name, document(project, name, text)]))
     return { files, docs, current: 'main.c' }
   }
-  const [drafts, setDrafts] = useState(() => new Map(projectNames.map(p => [p, initial(p)])))
+  const [drafts, setDrafts] = useState(() => new Map(projectNames.map(p => [p, initial(p, load('draft.' + p, validFiles))])))
+  const [unsaved, warn] = useState(false)
+  const saved = useRef(new Map(Array.from(drafts, ([key, d]) => [key, d.files])))
+  useEffect(() => {
+    let failed = false
+    for (const [key, {files}] of drafts) {
+      if (saved.current.get(key) === files) continue
+      if (save('draft.' + key, edited(key) ? files : undefined)) saved.current.set(key, files)
+      else failed = true
+    }
+    warn(failed)
+  }, [drafts])
+  useEffect(() => {
+    if (!unsaved) return
+    function prevent(e: BeforeUnloadEvent) { e.preventDefault(); e.returnValue = true }
+    window.addEventListener('beforeunload', prevent)
+    return () => window.removeEventListener('beforeunload', prevent)
+  }, [unsaved])
   function update(project: Project, apply: (draft: Draft) => Draft) {
     setDrafts(old => new Map(old).set(project, apply(old.get(project)!)))
   }
@@ -40,7 +60,7 @@ export function useFiles(active: Project) {
     const names = Object.keys(input)
     if (draft.docs.size + names.length > 33) throw Error('Use up to 33 files per example.')
     for (const name of names) {
-      if (!/^[\w-][\w. -]*\.(c|h|inc|hpp)$/.test(name)) throw Error('Use a simple filename ending in .c, .h, .hpp or .inc.')
+      if (!validName(name)) throw Error('Use a simple filename ending in .c, .h, .hpp or .inc.')
       if (draft.docs.has(name)) throw Error(name + ' already exists.')
     }
     const additions = names.map(name => [name, document(active, name, input[name])] as const)
@@ -66,5 +86,10 @@ export function useFiles(active: Project) {
   function reset() {
     if (window.confirm('Discard all file changes to ' + active + '?')) update(active, () => initial(active))
   }
-  return { ...draft, selectFile, addFiles, removeFile, edited, reset }
+  function workspace(source: string) {
+    if (edited('Workspace') && !window.confirm('Replace all files in your Workspace? Download any files you want to keep first.')) return false
+    update('Workspace', () => initial('Workspace', { 'main.c': source }))
+    return true
+  }
+  return { ...draft, workspace, unsaved, selectFile, addFiles, removeFile, edited, reset }
 }
