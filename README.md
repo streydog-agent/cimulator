@@ -1,12 +1,14 @@
 # Cimulator
 
-A browser-based C teaching environment. The workspace provides an editable CodeMirror 6 workspace, twelve examples, light and dark themes, and source downloads. Drafts and undo histories are separate for each example and last until the page reloads. Download each edited file to keep your work.
+A browser-based C teaching environment. The workspace provides an editable CodeMirror 6 workspace, twelve examples, light and dark themes, and source downloads. Drafts are saved per example in browser storage when available. Undo histories last until reload. Download each edited file to keep a copy.
+
+See the [error reference](docs/diagnostics.md) for compiler and runtime checks, examples and availability of **What can I try?**.
 
 ## Milestone 2 · Inspecting syntax
 
 Click **Inspect AST** in the editor toolbar to open the live abstract syntax tree. Expand branches with the chevrons. Select a node to highlight its source, or place the cursor in the editor to locate the innermost visible node. Select a syntax error location to jump to that token. The tree updates as you edit.
 
-The custom lexer and parser in `src/language` are independent of React and CodeMirror. Call `lex(source)` to inspect tokens or `parse(source)` to get a typed Program. Both throw a located SyntaxDiagnostic at the first error. Offsets are zero-based UTF-16 positions with exclusive ends. Lines and columns start at one. Comments remain in the token stream and the Program retains all original whitespace and comments. Node IDs are deterministic for a given source and may change after edits.
+The custom lexer and parser in `src/language` are independent of React and CodeMirror. Call `lex(source)` to inspect tokens or `parse(source)` to get a typed Program. Both throw a located SyntaxDiagnostic on failure. The parser may attach additional recoverable errors. Offsets are zero-based UTF-16 positions with exclusive ends. Lines and columns start at one. Comments remain in the token stream and the Program retains all original whitespace and comments. Node IDs are deterministic for a given source and may change after edits.
 
 Supported syntax includes function definitions, named parameters, globals, blocks, scalar and pointer declarations, fixed-size and inferred arrays, initializer lists, if/else, while, do…while, switch, for, break, continue and return. Expressions include calls, subscripts, grouping, arithmetic, comparisons, logical operators, assignments, prefix and postfix updates, address-of and dereferencing.
 

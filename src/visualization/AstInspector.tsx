@@ -1,12 +1,18 @@
+import { ProblemView, describeIssue, type Issue } from './ProblemView'
+import { reveal } from '../editor/Problems'
+import { highlightOperation } from '../editor/SourceDecorations'
+import type { RefObject } from 'react'
+import { EditorView } from '@codemirror/view'
 import type { ProjectFiles } from '../language/parser/Project'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, CircleAlert, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, X } from 'lucide-react'
 import type { SourceRange } from '../language/lexer/Token'
 import { children, type ASTNode } from '../language/parser/AST'
 import { inspect, label } from './inspect'
 import './inspector.css'
 
 interface Props {
+  editor: RefObject<EditorView | null>
   files?: ProjectFiles
   source: string
   from: number
@@ -15,8 +21,23 @@ interface Props {
   close: () => void
 }
 
-export function AstInspector({ source, files, from, to, select, close }: Props) {
-  const { tree, error, range } = useMemo(() => inspect(source, files), [source, files])
+export function AstInspector({ editor, source, files, from, to, select, close }: Props) {
+  const {tree, issue} = useMemo(() => {
+    const {tree, error, range} = inspect(source, files)
+    const issue: Issue | undefined = error ? {kind: range ? 'syntax' : 'worker', message:error, range} : undefined
+    return {tree, issue}
+  }, [source, files])
+  useEffect(() => {
+    const view = editor.current
+    const range = issue?.range
+    if (!view || !range || range.end > source.length) return
+    view.dispatch({effects: [highlightOperation.of({range, animate:false, error:true, tone:describeIssue(issue, source).tone}),
+      EditorView.scrollIntoView(range.start)]})
+    return () => {
+      if (view === editor.current && view.state.doc.toString() === source)
+        view.dispatch({effects:highlightOperation.of(null)})
+    }
+  }, [editor, issue, source])
   return <section className="inspector" aria-label="Syntax tree">
     <div className="toolbar">
       Syntax tree
@@ -24,14 +45,8 @@ export function AstInspector({ source, files, from, to, select, close }: Props) 
       <button className="push" title="Close syntax tree" onClick={close}><X/></button>
     </div>
     {tree ? <Tree key={source} root={tree} from={from} to={to} select={select}/> :
-      <div className="diagnostic" role="status">
-        <CircleAlert size={18}/>
-        {range ? 'Syntax error' : 'Inspector limit'}
-        <p>{error}</p>
-        {range && <button onClick={() => select(range)}>
-          Line {range.line}, column {range.column}
-        </button>}
-      </div>}
+      issue && <div className="execution-body"><ProblemView issues={[issue]} source={source}
+        jump={(range,tone) => reveal(editor.current, range, tone)}/></div>}
   </section>
 }
 

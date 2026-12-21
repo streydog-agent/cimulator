@@ -2,6 +2,14 @@ import type { ProjectFiles } from '../language/parser/Project'
 import type { SourceRange } from '../language/lexer/Token'
 import type { ExecutionController } from '../execution/ExecutionController'
 
+export interface CompileDiagnostic {
+  message: string
+  range: SourceRange
+  kind: 'syntax' | 'semantic'
+  hint?: string
+  declaration?: SourceRange
+}
+
 export type PlaybackRequest =
   | { type: 'STEP_FORWARD' | 'STEP_BACKWARD' | 'RESET' | 'BRANCH' }
   | { type: 'INPUT'; text: string; eof: boolean }
@@ -11,4 +19,4 @@ export type Request = { type: 'LOAD_PROGRAM'; source: string; files?: ProjectFil
 export type View = ReturnType<ExecutionController['currentView']>
 export type Response =
   | ({ type: 'STATE' } & View)
-  | { type: 'ERROR'; message: string; range?: SourceRange }
+  | { type: 'ERROR'; message: string; range?: SourceRange; diagnostics?: CompileDiagnostic[] }

@@ -24,8 +24,15 @@ export function createSession() {
       if (!controller) throw new Error('Load a program first.')
       return { type: 'STATE', ...controller.currentView() }
     } catch (error) {
-      if (error instanceof SyntaxDiagnostic) return { type: 'ERROR', message: 'Syntax error · ' + error.message, range: error.range }
-      if (error instanceof ProgramDiagnostic) return { type: 'ERROR', message: error.message, range: error.node.range }
+      if (error instanceof SyntaxDiagnostic) return {
+        type: 'ERROR', message: 'Syntax error · ' + error.message, range: error.range,
+        diagnostics: [error, ...error.related].map(({ message, range }) => ({ message, range, kind: 'syntax' })),
+      }
+      if (error instanceof ProgramDiagnostic) return {
+        type: 'ERROR', message: error.message, range: error.node.range,
+        diagnostics: [error, ...error.related].map(({ message, node, hint, declaration }) =>
+          ({ message, range: node.range, kind: 'semantic', hint, declaration })),
+      }
       return { type: 'ERROR', message: error instanceof Error ? error.message : 'Worker failed.' }
     }
   }
