@@ -4,6 +4,9 @@ import { ExecutionHistory } from './ExecutionHistory'
 export class ExecutionController {
   private readonly machine: ExecutionMachine
   private readonly history: ExecutionHistory
+  // Visible positions index the full VM history. Literal loads still count
+  // toward execution limits and remain available for deterministic replay.
+  private readonly stops = [0]
   private cursor = 0
 
   constructor(source: string, maxSteps = 10000, historyBudget?: number) {
@@ -12,7 +15,7 @@ export class ExecutionController {
   }
 
   get position() {
-    return { step: this.cursor, lastStep: this.history.length }
+    return { step: this.cursor, lastStep: this.stops.length - 1 }
   }
 
   getCurrentState() { return this.machine.snapshot() }
@@ -22,7 +25,8 @@ export class ExecutionController {
   }
 
   seek(step: number) {
-    const event = this.history.restore(this.machine, step)
+    if (!Number.isInteger(step) || step < 0 || step >= this.stops.length) throw new RangeError('Unknown history step.')
+    const event = this.history.restore(this.machine, this.stops[step])
     this.cursor = step
     return event
   }
@@ -32,23 +36,28 @@ export class ExecutionController {
   }
 
   stepForward() {
-    if (this.cursor < this.history.length) return this.seek(this.cursor + 1)
-    const event = this.machine.stepForward()
-    if (event) {
+    if (this.cursor < this.position.lastStep) return this.seek(this.cursor + 1)
+    while (true) {
+      const event = this.machine.stepForward()
+      if (!event) return null
       this.history.record(this.machine, event)
-      this.cursor = event.step
+      if (this.machine.isLiteral(event)) continue
+      this.stops.push(event.step)
+      this.cursor++
+      return event
     }
-    return event
   }
 
   // Explicitly resume live execution instead of following the recorded future.
   branch() {
-    this.history.truncate(this.cursor)
+    this.history.truncate(this.stops[this.cursor])
+    this.stops.length = this.cursor + 1
     return this.stepForward()
   }
 
   reset() {
     this.seek(0)
+    this.stops.length = 1
     this.history.reset(this.machine)
   }
 }

@@ -25,6 +25,7 @@ export type Parameter = NodeInfo & Declarator & { kind: 'Parameter' }
 export type InitializerList = NodeInfo & { kind: 'InitializerList'; elements: Expr[] }
 export type Declaration = NodeInfo & Declarator & {
   kind: 'Declaration'
+  declaratorRange: SourceRange
   arraySize?: Expr
   initializer?: Expr | InitializerList
 }

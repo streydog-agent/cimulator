@@ -5,15 +5,17 @@ import './timeline.css'
 
 interface Props {
   state?: View
+  animate: boolean
   busy: boolean
-  send: (request: PlaybackRequest) => void
+  send: (request: PlaybackRequest, speed?: number) => void
   reset: () => void
 }
 
-export function ExecutionTimeline({ state, busy, send, reset }: Props) {
+export function ExecutionTimeline({ state, busy, send, reset, animate }: Props) {
   const [playing, play] = useState(false)
   const [speed, setSpeed] = useState(1)
   const { step, lastStep } = state?.history ?? { step: 0, lastStep: 0 }
+  const interval = animate && state?.expression?.transition ? 1100 : 800
   const rewound = step < lastStep
   const stopped = !state || state.status === 'error' || state.status === 'completed'
 
@@ -22,9 +24,9 @@ export function ExecutionTimeline({ state, busy, send, reset }: Props) {
   useEffect(() => {
     if (stopped) play(false)
     if (!playing || busy || stopped) return
-    const timer = window.setTimeout(() => send({ type: 'STEP_FORWARD' }), 800 / speed)
+    const timer = window.setTimeout(() => send({ type: 'STEP_FORWARD' }, speed), interval / speed)
     return () => window.clearTimeout(timer)
-  }, [busy, playing, speed, stopped, send, step])
+  }, [busy, playing, speed, stopped, send, step, interval])
 
   function move(request: PlaybackRequest) {
     play(false)
@@ -51,7 +53,7 @@ export function ExecutionTimeline({ state, busy, send, reset }: Props) {
         onClick={() => move({ type: 'STEP_BACKWARD' })}><StepBack/></button>
       <button className="next" disabled={!playing && (busy || stopped)}
         onClick={() => {
-          if (!playing) send({ type: 'STEP_FORWARD' })
+          if (!playing) send({ type: 'STEP_FORWARD' }, speed)
           play(!playing)
         }}>{playing ? <Pause/> : <Play/>}{playing ? 'Pause' : 'Play'}</button>
       <button title={rewound ? 'Replay next step' : 'Step forward'} aria-label="Step forward"

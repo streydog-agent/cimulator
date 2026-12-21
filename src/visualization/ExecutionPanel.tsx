@@ -6,7 +6,7 @@ import { ExpressionRenderer } from './ExpressionRenderer'
 import { EditorView } from '@codemirror/view'
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
 import { Maximize2, Minimize2, X } from 'lucide-react'
-import { highlightOperation } from '../editor/SourceDecorations'
+import { executionDecorations, highlightOperation } from '../editor/SourceDecorations'
 import type { ExecutionEvent } from '../execution/ExecutionEvent'
 import { WorkerClient } from '../worker/WorkerClient'
 import type { PlaybackRequest, Response } from '../worker/WorkerMessages'
@@ -53,14 +53,17 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
   const [busy, setBusy] = useState(true)
   const worker = useRef<WorkerClient | null>(null)
 
-  const send = useCallback((request: PlaybackRequest) => {
+  const [preview, setPreview] = useState(false)
+  const rate = useRef(0)
+  const send = useCallback((request: PlaybackRequest, speed = 1) => {
+    rate.current = request.type === 'STEP_FORWARD' || request.type === 'BRANCH' ? speed : 0
     if (!worker.current) return
     if (request.type !== 'STEP_FORWARD') select(undefined)
     setBusy(true)
     worker.current.navigate(request)
   }, [])
 
-  const showOperation = useEffectEvent((view: EditorView, data: Response) => {
+  const showOperation = useEffectEvent((view: EditorView, data: Response, preview: boolean) => {
     const event = data.type === 'STATE' ? data.event : undefined
     const range = data.type === 'ERROR' ? data.range : event?.type === 'FunctionReturned' ? event.callSite : event?.range
     if (view.state.doc.toString() !== source) return
@@ -70,12 +73,29 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
     }
     view.dispatch({ effects: [
       highlightOperation.of({
-        range, animate, error: data.type === 'ERROR' || data.status === 'error',
+        range, preview, speed: rate.current, animate: animate && rate.current > 0, error: data.type === 'ERROR' || data.status === 'error',
         expression: data.type === 'STATE' ? data.expression : undefined,
       }),
       EditorView.scrollIntoView(range.start),
     ] })
   })
+
+  const beginPreview = useEffectEvent((data: Response) => {
+    const pending = animate && rate.current > 0 && data.type === 'STATE' && !!data.expression?.transition
+    setPreview(pending)
+    if (editor.current) showOperation(editor.current, data, pending)
+  })
+
+  useEffect(() => {
+    if (!preview || !response || busy) return
+    const view = editor.current
+    const timer = window.setTimeout(() => {
+      setPreview(false)
+      // A selection or edit dismisses the overlay, including a pending reveal.
+      if (view?.state.field(executionDecorations).size) showOperation(view, response, false)
+    }, animate ? 480 / rate.current : 0)
+    return () => window.clearTimeout(timer)
+  }, [preview, response, busy, animate, editor])
 
   useEffect(() => {
     const view = editor.current
@@ -83,7 +103,7 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
       setResponse(data)
       if (data.type === 'STATE' && ['FunctionEntered', 'FunctionReturned'].includes(data.event?.type ?? '')) select(undefined)
       setBusy(false)
-      if (view) showOperation(view, data)
+      beginPreview(data)
     })
     worker.current = client
     return () => {
@@ -100,7 +120,7 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
   const frame = state?.calls.find(c => c.id === selected) ?? state?.calls.at(-1)
   return <section className="inspector execution" data-expanded={expanded} aria-label="Execution">
     <div className="toolbar">
-      Execution <small>Step {event?.step ?? 0}</small>
+      Execution <small>Step {state?.history.step ?? 0}</small>
       <label className="push motion-toggle">
         <input type="checkbox" checked={animate} onChange={event => setAnimate(event.target.checked)}/>Motion
       </label>
@@ -111,18 +131,18 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
     </div>
     <div className="execution-body">
       <div role="status" className={error ? 'fault' : 'operation'}>
-        {response?.type === 'ERROR' ? response.message : event ? describe(event) :
+        {response?.type === 'ERROR' ? response.message : preview ? 'Evaluating highlighted expression…' : event ? describe(event) :
           state ? 'Ready to step through main' : 'Preparing program…'}
       </div>
       {range && <div className="location">Line {range.line} · Column {range.column}</div>}
       {!!state?.loops.length && <div className="loop-trail" aria-label="Loop iterations">
         {state.loops.map((loop, i) => <span key={i}>{loop.kind} · L{loop.line} · {loop.iteration ? 'Iteration ' + loop.iteration : 'Setup'}</span>)}
       </div>}
-      {state?.expression && <ExpressionRenderer source={source} expression={state.expression}/>}
+      {state?.expression && <ExpressionRenderer preview={preview} source={source} expression={state.expression}/>}
       {state && <CallStackView view={state} selected={frame?.id} select={select} animate={animate}/>}
       {state && <MemoryView key={resetCount} view={state} frameId={frame?.id} animate={animate}/>}
     </div>
-    <ExecutionTimeline state={state} busy={busy} send={send} reset={() => {
+    <ExecutionTimeline animate={animate} state={state} busy={busy} send={send} reset={() => {
       setResetCount(n => n + 1)
       if (state) send({ type: 'RESET' })
       else {

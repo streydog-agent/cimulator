@@ -8,18 +8,20 @@ export class ReductionWidget extends WidgetType {
   readonly text: string
   readonly active: boolean
   readonly previous?: string
+  readonly speed: number
 
-  constructor(id: number, text: string, active: boolean, previous?: string) {
+  constructor(id: number, text: string, active: boolean, previous?: string, speed = 1) {
     super()
     this.id = id
     this.text = text
     this.active = active
     this.previous = previous
+    this.speed = previous ? speed : 1
   }
 
   eq(other: ReductionWidget) {
     return other.id === this.id && other.text === this.text &&
-      other.active === this.active && other.previous === this.previous
+      other.active === this.active && other.previous === this.previous && other.speed === this.speed
   }
 
   toDOM() {
@@ -33,10 +35,11 @@ export class ReductionWidget extends WidgetType {
       // Keep multiline contractions compact and avoid introducing extra lines.
       const old = this.previous.split('\n', 1)[0]
       widget.dataset.previous = old
+      widget.style.setProperty('--speed', String(this.speed))
       widget.style.setProperty('--old-width', Math.min(old.length, 60) + 'ch')
       widget.style.setProperty('--new-width', this.text.length + 'ch')
       animate(result, { opacity: [0, 1], transform: ['translateY(60%)', 'translateY(0)'] },
-        { duration: 0.19, delay: 0.07, ease: 'easeOut' })
+        { duration: 0.19 / this.speed, delay: 0.07 / this.speed, ease: 'easeOut' })
     }
     return widget
   }

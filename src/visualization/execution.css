@@ -68,7 +68,7 @@
 }
 .cm-reduction[data-previous] {
   overflow: hidden;
-  animation: reduce-width 260ms ease-in-out;
+  animation: reduce-width calc(260ms / var(--speed)) ease-in-out;
 }
 .cm-reduction[data-previous]::before {
   content: attr(data-previous);
@@ -76,7 +76,7 @@
   position: absolute;
   inset: 0 auto auto 0;
   white-space: pre;
-  animation: reduce-operand 150ms ease-in forwards;
+  animation: reduce-operand calc(150ms / var(--speed)) ease-in forwards;
 }
 @keyframes reduce-width {
   from { width: var(--old-width) }

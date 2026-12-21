@@ -98,6 +98,10 @@ export class ExecutionMachine {
     return structuredClone({ status, event, scopes, expression, calls, allocations, released, loops })
   }
 
+  isLiteral(event: ExecutionEvent) {
+    return event.type === 'ExpressionEvaluated' && this.nodes.get(event.nodeId)?.kind === 'Literal'
+  }
+
   snapshot(): ExecutionSnapshot {
     return structuredClone(this.state)
   }
@@ -334,7 +338,7 @@ export class ExecutionMachine {
             top.phase = 'finish'
             if (init.kind !== 'InitializerList') evaluate(init)
           }
-          return { type: 'VariableDeclared', name: node.name, address: allocated.address }
+          return { type: 'VariableDeclared', focus: node.declaratorRange, name: node.name, address: allocated.address }
         }
         const block = this.lookup(node.name)
         if (init?.kind === 'InitializerList') {

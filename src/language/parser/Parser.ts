@@ -118,6 +118,7 @@ class Parser {
   private declaration(start: SourceRange, decl: Declarator): Declaration {
     const arraySize = this.match('[') ? this.expression() : undefined
     if (arraySize) this.expect(']')
+    const declaratorRange = { ...start, end: this.tokens[this.cursor - 1].range.end }
     let initializer: Declaration['initializer']
     if (this.match('=')) {
       const position = this.current.range
@@ -131,7 +132,7 @@ class Parser {
       }
     }
     this.expect(';')
-    return { kind: 'Declaration', ...decl, arraySize, initializer, ...this.info(start) }
+    return { kind: 'Declaration', ...decl, declaratorRange, arraySize, initializer, ...this.info(start) }
   }
 
   private block(): Block {

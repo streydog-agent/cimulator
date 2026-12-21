@@ -25,7 +25,7 @@ All six examples can be stepped through.
 
 ## Milestone 4 · Expression reduction
 
-In **Arithmetic → Simulate**, step to the multiplication. The editor animates the reduction from `int result = 5 + 10 * 2;` to `int result = 5 + 20;` and then `int result = 25;`. The execution panel keeps a static before-and-after comparison. Click into the editor to see the original source. Stepping resumes inline reductions. Copy, download and undo operate on the original draft. Toggle **Motion** to disable animation. The default follows the browser’s reduced-motion setting.
+In **Arithmetic → Simulate**, step to the multiplication. The editor animates the reduction from `int result = 5 + 10 * 2;` to `int result = 5 + 20;` and then `int result = 25;`. Literal loads happen automatically. With Motion enabled, the editor highlights the operands before replacing them. The execution panel keeps a static before-and-after comparison. Click into the editor to see the original source. Stepping resumes inline reductions. Copy, download and undo operate on the original draft. Toggle **Motion** to disable animation. The default follows the browser’s reduced-motion setting.
 
 The worker tracks the current statement, evaluated node IDs, source ranges and typed results in each snapshot. The renderer interleaves untouched source slices with those values. Only the evaluated span changes, including when identical expressions occur more than once. Animation never controls execution.
 
@@ -62,7 +62,7 @@ In **Arrays**, compare the addresses of the three integers. Adding one to `numbe
 
 ## Milestone 9 · Reversible execution
 
-Open **Pointers** and press **Play**. After main returns, drag the timeline back to step 11. The Pointers tab shows `x = 10`. Step forward once to see the write through `p` change it to 20, then step backward to undo the write.
+Open **Pointers** and press **Play**. After main returns, drag the timeline back to step 9. The Pointers tab shows `x = 10`. Step forward once to see the write through `p` change it to 20, then step backward to undo the write.
 
 - The timeline shows the current step and the last recorded step. Use the arrow keys on the slider for single steps or Home and End to jump to either end. You can rewind after completion or a runtime error.
 - **Step forward** and **Play** replay recorded history before continuing execution. Pause or choose a speed from 0.5× to 4×.

@@ -3,6 +3,7 @@ import type { ExpressionState } from '../runtime/ExpressionState'
 import { expressionSegments, type Segment } from './ExpressionSegments'
 
 interface Props {
+  preview?: boolean
   source: string
   expression: ExpressionState
 }
@@ -16,13 +17,13 @@ function Line({ segments }: { segments: Segment[] }) {
   })}</code>
 }
 
-export function ExpressionRenderer({ source, expression }: Props) {
+export function ExpressionRenderer({ source, expression, preview }: Props) {
   const { before, current } = expressionSegments(source, expression)
   return <div className="reduction" role="group" aria-label="Expression reduction">
-    {before && <div className="previous">
+    {before && !preview && <div className="previous">
       <Line segments={before}/>
       <ArrowDown size={16} aria-hidden="true"/>
     </div>}
-    <Line segments={current}/>
+    <Line segments={preview && before ? before : current}/>
   </div>
 }

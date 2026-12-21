@@ -44,7 +44,7 @@ test('a new execution after rewind removes only the old future', () => {
   const final = controller.getCurrentState()
   controller.seek(12)
   const prefix = controller.getCurrentState()
-  expect(controller.branch()?.step).toBe(13)
+  expect(controller.branch()?.step).toBeGreaterThan(prefix.event!.step)
   expect(controller.position).toEqual({ step: 13, lastStep: 13 })
   for (const step of [-1, 2.5, 14, NaN]) expect(() => controller.seek(step)).toThrow(RangeError)
   controller.stepBackward()
@@ -79,8 +79,8 @@ test('memory pressure bounds retained checkpoints without losing the beginning',
 test('worker views cannot mutate saved bytes, calls, events or continuations', () => {
   const handle = createSession()
   const initial = handle({ type: 'LOAD_PROGRAM', source: examples.Pointers })
-  for (let i = 0; i < 12; i++) handle({ type: 'STEP_FORWARD' })
-  const snapshot = handle({ type: 'SEEK', step: 10 })
+  for (let i = 0; i < 11; i++) handle({ type: 'STEP_FORWARD' })
+  const snapshot = handle({ type: 'SEEK', step: 9 })
   if (snapshot.type !== 'STATE') throw new Error(snapshot.message)
   const original = structuredClone(snapshot)
   snapshot.allocations.forEach(block => block.bytes.fill(255))
@@ -89,7 +89,24 @@ test('worker views cannot mutate saved bytes, calls, events or continuations', (
   snapshot.event!.range.end = 0
   handle({ type: 'STEP_BACKWARD' })
   expect(handle({ type: 'STEP_FORWARD' })).toEqual(original)
-  expect(handle({ type: 'BRANCH' })).toMatchObject({ history: { step: 11, lastStep: 11 } })
+  expect(handle({ type: 'BRANCH' })).toMatchObject({ history: { step: 10, lastStep: 10 } })
   expect(handle({ type: 'RESET' })).toEqual(initial)
   expect(handle({ type: 'LOAD_PROGRAM', source: examples.Loops })).toMatchObject({ history: { step: 0, lastStep: 0 } })
+})
+
+test('literal loads are skipped in both directions, on seek and when branching', () => {
+  const source = 'int main(){int x = 5 + 10 * 2; return x;}'
+  const controller = new ExecutionController(source)
+  const advance = () => {
+    const event = controller.stepForward()!
+    return source.slice(event.range.start, event.range.end)
+  }
+  controller.stepForward() // Enter main
+  expect(advance()).toBe('int x')
+  expect(advance()).toBe('10 * 2')
+  expect(advance()).toBe('5 + 10 * 2')
+  expect(controller.seek(3)).toMatchObject({ value: { value: 20 } })
+  expect(controller.stepBackward()?.type).toBe('VariableDeclared')
+  expect(controller.branch()).toMatchObject({ value: { value: 20 } })
+  expect(controller.position).toEqual({ step: 3, lastStep: 3 })
 })

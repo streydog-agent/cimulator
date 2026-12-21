@@ -9,6 +9,8 @@ interface Operation {
   range: SourceRange
   error: boolean
   expression?: ExpressionState
+  preview?: boolean
+  speed?: number
   animate: boolean
 }
 
@@ -17,18 +19,21 @@ export const highlightOperation = StateEffect.define<Operation | null>()
 function decorations(doc: Text, operation: Operation) {
   const { range: { start, end }, error, expression, animate } = operation
   const style = error ? 'execution-error' : 'execution-active'
-  const highlight = start === end || end > doc.lineAt(start).to
+  const highlight = start === end || (!expression && end > doc.lineAt(start).to)
     ? Decoration.line({ class: style }).range(doc.lineAt(start).from)
     : Decoration.mark({ class: style }).range(start, end)
   if (error || !expression?.frontier.length) return Decoration.set([highlight])
 
+  // Highlight the whole pending operation in one widget so previously
+  // reduced child widgets cannot interrupt the highlight at their edges.
   const { current, before } = expressionSegments(doc.toString(), expression)
-  const previous = animate ? before?.find(part => part.active)?.text : undefined
+  const visible = operation.preview && before ? before : current
+  const previous = animate && !operation.preview ? before?.find(part => part.active)?.text : undefined
   const ranges = new Map(expression.frontier.map(node => [node.id, node.range]))
-  const replacements = current.flatMap(part => {
+  const replacements = visible.flatMap(part => {
     if (part.nodeId === undefined) return []
     const range = ranges.get(part.nodeId)!
-    const widget = new ReductionWidget(part.nodeId, part.text, part.active, part.active ? previous : undefined)
+    const widget = new ReductionWidget(part.nodeId, part.text, part.active, part.active ? previous : undefined, operation.speed)
     return [Decoration.replace({ widget }).range(range.start, range.end)]
   })
   // A widget supplies its own highlight when it replaces the entire operation.

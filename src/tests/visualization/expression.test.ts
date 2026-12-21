@@ -63,7 +63,7 @@ test('resuming after multiplication preserves the complete pending overlay', () 
 
 test('worker sends the evaluated node and clears it on reset', () => {
   const send = createSession()
-  const load = { type: 'LOAD_PROGRAM', source: 'int main(){return 7;}' } as const
+  const load = { type: 'LOAD_PROGRAM', source: 'int main(){return 3+4;}' } as const
   send(load)
   send({ type: 'STEP_FORWARD' })
   const view = send({ type: 'STEP_FORWARD' })

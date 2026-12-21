@@ -9,7 +9,7 @@ type Change =
   | { type: 'ParameterBound'; parameterId: number; address: number; focus: SourceRange; name: string; value: RuntimeValue }
   | { type: 'FunctionReturned'; name: string; frameId: number; value?: RuntimeValue; callId: number; callSite: SourceRange }
   | { type: 'ScopeEntered' | 'ScopeExited'; scopeId: number }
-  | { type: 'VariableDeclared'; address: number; name: string }
+  | { type: 'VariableDeclared'; focus: SourceRange; address: number; name: string }
   | { type: 'VariableAssigned' | 'VariableRead'; address: number; name: string; value: RuntimeValue }
   | { type: 'ExpressionEvaluated' | 'ProgramReturned'; value: RuntimeValue }
   | { type: 'RuntimeError' | 'UndefinedBehavior' | 'ResourceLimit'; message: string }

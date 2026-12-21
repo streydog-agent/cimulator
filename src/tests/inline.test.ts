@@ -55,3 +55,18 @@ test('reset, selection, edits and errors reveal source', () => {
   expect(widgets(state.update({ changes: { from: 0, insert: ' ' } }).state)).toEqual([])
   expect(widgets(steps('int main(){return 1/0;}').at(-1)!)).toEqual([])
 })
+
+test('preview highlights the complete pending operation without revealing its result', () => {
+  const source = 'int main(){int b=10; return 5 + b * 2;}'
+  const vm = new ExecutionMachine(source)
+  const doc = createDocument(source, () => {})
+  const previews = []
+  for (let event = vm.stepForward(); event; event = vm.stepForward()) {
+    if (source.slice(event.range.start, event.range.end).includes('*') && event.type === 'ExpressionEvaluated') {
+      const { expression } = vm.currentView()
+      const effects = highlightOperation.of({ range: event.range, expression, error: false, animate: true, preview: true })
+      previews.push(widgets(doc.update({ effects }).state).find(w => w.widget.active)?.widget.text)
+    }
+  }
+  expect(previews).toEqual(['10 * 2', '5 + 20'])
+})
