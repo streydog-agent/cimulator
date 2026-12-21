@@ -101,7 +101,7 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
   })
 
   const beginPreview = useEffectEvent((data: Response) => {
-    setTransferDuration(timingAt(timing, rate.current, animate).reduction)
+    setTransferDuration(timingAt(timing, rate.current, animate).transfer)
     const duration = timingAt(timing, backSpeed.current, animate).reduction
     if (duration && response?.type === 'STATE' && data.type === 'STATE') {
       const undo = reverseReduction(source, response, data)

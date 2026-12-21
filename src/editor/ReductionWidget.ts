@@ -47,7 +47,7 @@ export class ReductionWidget extends WidgetType {
             span.style.width = sizes[i].width + 'px'
             span.style.maxWidth = 'none'
           }
-          widget.style.overflow = 'hidden'
+          widget.classList.add('cm-animating')
           const duration = this.duration
           old.animate([{ opacity: 1 }, { opacity: 0 }], duration * .58).onfinish = () => old.remove()
           animate(result, { opacity: [0, 1] }, {
@@ -56,7 +56,8 @@ export class ReductionWidget extends WidgetType {
           widget.animate(sizes.map(({ width, height }) => ({
             width: width + 'px', height: height + 'px',
           })), { duration, easing: 'ease-in-out' }).onfinish = () => {
-            result.style.width = result.style.maxWidth = widget.style.overflow = ''
+            result.style.width = result.style.maxWidth = ''
+            widget.classList.remove('cm-animating')
             if (widget.isConnected) view.requestMeasure()
           }
         },

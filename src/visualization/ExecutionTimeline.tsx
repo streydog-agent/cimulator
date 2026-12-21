@@ -1,3 +1,5 @@
+import { variableTransfer } from './Transfer'
+import { functionTransfer } from './FunctionTransfer'
 import { GitBranch, Pause, Play, RotateCcw, StepBack, StepForward } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { timingAt, type Timing } from './Timing'
@@ -17,10 +19,8 @@ export function ExecutionTimeline({ state, busy, send, reset, animate, timing }:
   const [playing, play] = useState(false)
   const [speed, setSpeed] = useState(1)
   const { step, lastStep } = state?.history ?? { step: 0, lastStep: 0 }
-  const binding = state?.event?.type === 'VariableAssigned' || state?.event?.type === 'ParameterBound'
-  const interval = animate && state?.expression?.transition
-    ? timingAt(timing, speed, true).interval
-    : (animate && binding ? Math.max(800, timing.reduction + 360) : 800) / speed
+  const transferring = !!state && !!(variableTransfer(state) ?? functionTransfer(state))
+  const { interval } = timingAt(timing, speed, animate, !!state?.expression?.transition, transferring)
   const rewound = step < lastStep
   const stopped = !state || state.status === 'error' || state.status === 'completed'
 

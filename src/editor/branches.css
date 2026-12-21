@@ -1,9 +1,7 @@
 .cm-editor .cm-active-operator,
 .cm-editor .cm-active-operator * {
-  color: var(--bg);
-  background: var(--accent);
+  color: var(--orange);
   font-weight: 750;
-  border-radius: 3px;
 }
 .cm-editor .cm-skipped {
   opacity: .62;

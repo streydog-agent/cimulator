@@ -72,7 +72,7 @@ The worker keeps detached machine snapshots including pending operations, call f
 
 ## Milestone 10.1 · Expression visualization
 
-Use **Reduction timing** beside **Motion** to adjust the preview hold (480 ms by default) and reduction animation (260 ms by default). Each control ranges from 0 to 2,000 ms at 1× speed. Zero skips that part. The selected playback speed scales both durations for playback and manual stepping. **Restore defaults** resets both sliders. The settings apply across examples in the current session.
+Use **Reduction timing** beside **Motion** to adjust the preview hold (480 ms by default), reduction animation (260 ms) and value transfer (720 ms). Each control ranges from 0 to 2,000 ms at 1× speed. Zero skips that part. The selected playback speed scales all three durations for playback and manual stepping. **Restore defaults** resets all three sliders. The settings apply across examples in the current session.
 
 - Step forward in **Arithmetic** to highlight the multiplication in `5 + 10 * 2` before seeing `5 + 20` and then `25`. Step backward to expand the last reduction. Dragging the timeline jumps directly to the recorded state.
 - Hover, focus or tap a reduced value to see the original source, including line breaks and comments. Press Escape to dismiss the tooltip. The editor continues to store the original program.
@@ -80,7 +80,7 @@ Use **Reduction timing** beside **Motion** to adjust the preview hold (480 ms by
 
 ### Following values and conversions
 
-- Open **Variables** while stepping through **Pointers**. A read moves a value from its storage into the expression. An assignment moves the stored value to the resolved address, including writes through pointers and array subscripts. The text cue remains available when either endpoint is hidden or Motion is off.
+- Open **Variables** while stepping through **Pointers**. A read moves a value from its storage into the expression. An assignment moves the stored value to the resolved address, including writes through pointers and array subscripts. When one endpoint is hidden, the value travels to or from the visible text cue. With both endpoints hidden or Motion off, only the cue remains.
 - In **Functions**, follow the argument from the stack into the parameter, then the result back to the call site. A frame shows the original argument even if the parameter type converts it. Try passing `3.75` to `square(int x)`. The conversion shows `double 3.75 → int 3`, and the function returns 9.
 - Conversions show the operand, source line, context, types and values. A failed conversion keeps its diagnostic and shows no invented destination value. Rewind and replay restore the same conversion data.
 

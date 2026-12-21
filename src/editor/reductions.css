@@ -3,7 +3,19 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-width: min(100%, 75vw);
-  vertical-align: top;
+  position: relative;
+  vertical-align: baseline;
+  line-height: inherit;
+  color: var(--accent);
+}
+.cm-editor .cm-reduction.cm-animating {
+  display: inline-block;
+  overflow: clip;
+}
+.cm-editor .cm-animating > span { display: inline-block }
+.cm-editor .execution-active .cm-reduction {
+  background: transparent;
+  box-shadow: none;
 }
 .cm-editor .cm-reduction:focus-visible { outline: 2px solid var(--accent) }
 .cm-editor .cm-reduction > span { max-width: 100% }

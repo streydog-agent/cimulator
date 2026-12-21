@@ -36,6 +36,10 @@ function point(endpoint: Endpoint, editor: EditorView, panel: Element, view: Vie
     }
     rect = anchor?.getBoundingClientRect()
   }
+  return center(anchor, rect)
+}
+
+function center(anchor: Element | null, rect: Pick<DOMRect, 'top' | 'bottom' | 'left' | 'right'> | null | undefined = anchor?.getBoundingClientRect()) {
   if (!anchor || !rect || rect.top >= rect.bottom) return
   const x = (rect.left + rect.right) / 2
   const y = (rect.top + rect.bottom) / 2
@@ -69,7 +73,11 @@ export function ValueTransfer({ editor, view, busy, preview, duration }: Props) 
       if (!cm.state.field(executionDecorations).size) return
       const from = point(transfer.from, cm, panel, view)
       const to = point(transfer.to, cm, panel, view)
-      if (!from || !to) return
+      // On narrow screens the inspector often extends below the viewport.
+      // The visible text cue names the missing endpoint.
+      const start = from ?? center(cue.current)
+      const end = to ?? center(cue.current)
+      if (!start || !end || start.anchor === end.anchor) return
       const options = { signal: listeners.signal, capture: true }
       window.addEventListener('scroll', cancel, options)
       window.addEventListener('resize', cancel, options)
@@ -77,12 +85,12 @@ export function ValueTransfer({ editor, view, busy, preview, duration }: Props) 
       window.addEventListener('pointerdown', cancel, options)
       panel.append(badge)
       observer = new MutationObserver(() => {
-        if (!from.anchor.isConnected || !to.anchor.isConnected || !cm.state.field(executionDecorations).size) cancel()
+        if (!start.anchor.isConnected || !end.anchor.isConnected || !cm.state.field(executionDecorations).size) cancel()
       })
       for (const root of [panel, cm.contentDOM]) observer.observe(root, { childList: true, subtree: true })
       animation = badge.animate([
-        { transform: from.transform, opacity: 1 },
-        { transform: to.transform, opacity: 1 },
+        { transform: start.transform, opacity: 1 },
+        { transform: end.transform, opacity: 1 },
       ], { duration, easing: 'ease-in-out' })
       animation.onfinish = cancel
     })

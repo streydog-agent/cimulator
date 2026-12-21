@@ -1,10 +1,15 @@
-export const defaults = { preview: 480, reduction: 260 }
+export const defaults = { preview: 480, reduction: 260, transfer: 720 }
 export type Timing = typeof defaults
 
-export function timingAt(settings: Timing, speed: number, motion: boolean) {
+export function timingAt(settings: Timing, speed: number, motion: boolean, transition = true, transferring = false) {
   const preview = motion && speed > 0 ? settings.preview / speed : 0
   const reduction = motion && speed > 0 ? settings.reduction / speed : 0
-  return { preview, reduction, interval: Math.max(800, settings.preview + settings.reduction + 360) / (speed || 1) }
+  const transfer = motion && speed > 0 ? settings.transfer / speed : 0
+  // Transfers and reductions run concurrently after the preview.
+  const hold = transition ? preview : 0
+  const animation = Math.max(transition ? reduction : 0, transferring ? transfer : 0)
+  const interval = Math.max(800 / (speed || 1), hold + animation + 360 / (speed || 1))
+  return { preview, reduction, transfer, interval }
 }
 
 // Only one preview may own the next reveal. Cancel synchronously on navigation,
