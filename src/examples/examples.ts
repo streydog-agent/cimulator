@@ -19,27 +19,23 @@ int main(void) {
     return result;
 }
 `,
-  'Conditionals': `#include <stdio.h>
-
-int main(void) {
+  'Conditionals': `int main(void) {
     int score = 75;
+    int passed;
     if (score >= 60) {
-        puts("Pass");
+        passed = 1;
     } else {
-        puts("Try again");
+        passed = 0;
     }
-    return 0;
+    return passed;
 }
 `,
-  'Loops': `#include <stdio.h>
-
-int main(void) {
+  'Loops': `int main(void) {
     int total = 0;
     for (int i = 1; i <= 5; i++) {
         total += i;
     }
-    printf("Sum: %d\\n", total);
-    return 0;
+    return total;
 }
 `,
   'Arrays': `int main(void) {

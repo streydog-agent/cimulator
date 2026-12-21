@@ -81,7 +81,7 @@ test('uninitialized reads and limits stop execution', () => {
   expect(binary('/', int(-1), int(2))).toEqual(int(0))
 })
 
-test.each(['int x; int x;', 'return y;', 'int *p; &3;', 'int x=0; return x++ + x;', 'int a[2]={1,2,3};', 'void x;', 'return;', 'while(1){}'])('rejects %s before execution', body => {
+test.each(['int x; int x;', 'return y;', 'int *p; &3;', 'int x=0; return x++ + x;', 'int a[2]={1,2,3};', 'void x;', 'return;', 'break;'])('rejects %s before execution', body => {
   expect(() => machine(body)).toThrow(ProgramDiagnostic)
 })
 

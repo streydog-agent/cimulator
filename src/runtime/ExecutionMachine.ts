@@ -11,7 +11,8 @@ import { character, convert, declaredType, int, numeric, ResourceLimit, unary, U
 interface EvaluationFrame {
   reference?: boolean
   nodeId: number
-  phase: 'start' | 'children' | 'finish'
+  phase: 'start' | 'children' | 'finish' | 'init' | 'test' | 'decide' | 'body' | 'update' | 'exit'
+  scopeDepth?: number
   cursor: number
   temporaries: RuntimeValue[]
 }
@@ -80,7 +81,13 @@ export class ExecutionMachine {
     const { status, event, scopes, expression } = this.state
     const calls = this.state.calls.map(({ id, name, scopeBase, callSite, args }) => ({ id, name, scopeBase, callSite, args }))
     const { allocations, released } = this.state.memory
-    return structuredClone({ status, event, scopes, expression, calls, allocations, released })
+    const loops = this.state.stack.flatMap(frame => {
+      const node = this.nodes.get(frame.nodeId)!
+      return node.kind === 'For' || node.kind === 'While'
+        ? [{ kind: node.kind, line: node.range.line, iteration: frame.cursor }]
+        : []
+    })
+    return structuredClone({ status, event, scopes, expression, calls, allocations, released, loops })
   }
 
   snapshot(): ExecutionSnapshot {
@@ -124,7 +131,7 @@ export class ExecutionMachine {
         reduceNode(state.expression, this.nodes.get(change.callId)!, change.value)
       }
       if ('message' in change) state.status = 'error'
-      state.event = { ...change, step, eventId: step, nodeId: node.id, range: node.range }
+      state.event = { ...change, step, eventId: step, nodeId: node.id, range: 'focus' in change ? change.focus : node.range }
       return structuredClone(state.event)
     }
   }
@@ -183,6 +190,87 @@ export class ExecutionMachine {
       return { type: 'VariableRead', name, address, value }
     }
     switch (node.kind) {
+      case 'If': {
+        if (top.phase === 'start') {
+          top.phase = 'decide'
+          this.state.expression = beginStatement(node.test)
+          return evaluate(node.test)
+        }
+        if (top.phase === 'decide') {
+          top.phase = 'body'
+          return { type: 'BranchSelected', taken: values[0].value !== 0, focus: node.test.range }
+        }
+        const branch = values[0].value !== 0 ? node.consequent : node.alternate
+        stack.pop()
+        if (branch) {
+          this.state.expression = beginStatement(branch)
+          return evaluate(branch)
+        }
+        return
+      }
+      case 'For':
+      case 'While': {
+        const focus = node.test?.range ?? { ...node.range, end: node.range.start + 3 }
+        switch (top.phase) {
+          case 'start':
+            top.phase = 'init'
+            if (node.kind === 'For') {
+              scopes.push({ id: node.id, variables: new Map() })
+              return { type: 'ScopeEntered', scopeId: node.id }
+            }
+            return
+          case 'init':
+            top.scopeDepth = scopes.length
+            top.phase = 'test'
+            if (node.kind === 'For' && node.init) {
+              this.state.expression = beginStatement(node.init)
+              return evaluate(node.init)
+            }
+            return
+          case 'test':
+            top.phase = 'decide'
+            values.length = 0
+            if (node.test) {
+              this.state.expression = beginStatement(node.test)
+              return evaluate(node.test)
+            }
+            this.state.expression = undefined
+            return
+          case 'decide':
+            if (node.test && values[0].value === 0) {
+              top.phase = 'exit'
+              return
+            }
+            top.phase = 'body'
+            return { type: 'LoopIteration', iteration: ++top.cursor, focus }
+          case 'body':
+            top.phase = 'update'
+            this.state.expression = beginStatement(node.body)
+            return evaluate(node.body)
+          case 'update':
+            top.phase = 'test'
+            if (node.kind === 'For' && node.update) {
+              this.state.expression = beginStatement(node.update)
+              return evaluate(node.update)
+            }
+            return
+          case 'exit':
+            stack.pop()
+            if (node.kind === 'For') this.leaveScope()
+            return { type: 'LoopExited', iteration: top.cursor, focus }
+          default: throw new Error('Invalid loop continuation.')
+        }
+      }
+      case 'Break':
+      case 'Continue': {
+        // Discard nested blocks up to the nearest loop, retaining the for initializer scope.
+        while (stack.at(-1)!.scopeDepth === undefined) stack.pop()
+        const loop = stack.at(-1)!
+        while (scopes.length > loop.scopeDepth!) this.leaveScope()
+        loop.phase = node.kind === 'Continue' ? 'update' : 'exit'
+        this.state.expression = undefined
+        return { type: node.kind, iteration: loop.cursor, focus: node.range }
+      }
       case 'Call': {
         if (node.callee.kind !== 'Identifier') throw new Error('Expected a function name.')
         const fn = this.functions.get(node.callee.name)!

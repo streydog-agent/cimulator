@@ -2,6 +2,8 @@ import type { SourceRange } from '../language/lexer/Token'
 import type { RuntimeValue } from '../runtime/Values'
 
 type Change =
+  | { type: 'BranchSelected'; taken: boolean; focus: SourceRange }
+  | { type: 'LoopIteration' | 'LoopExited' | 'Break' | 'Continue'; iteration: number; focus: SourceRange }
   | { type: 'AddressResolved' | 'PointerDereferenced'; address: number; name: string }
   | { type: 'FunctionEntered'; name: string; frameId: number }
   | { type: 'ParameterBound'; name: string; value: RuntimeValue }

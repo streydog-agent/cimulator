@@ -13,6 +13,11 @@ import './execution.css'
 
 function describe(event: ExecutionEvent) {
   switch (event.type) {
+    case 'BranchSelected': return event.taken ? 'True · enter the if branch' : 'False · skip the if branch'
+    case 'LoopIteration': return 'Begin iteration ' + event.iteration
+    case 'LoopExited': return 'Loop finished · ' + event.iteration + ' iterations'
+    case 'Break': return 'Break · leave the loop'
+    case 'Continue': return 'Continue · skip the rest of this iteration'
     case 'PointerDereferenced': return 'Dereferenced ' + hex(event.address) + ' → ' + event.name
     case 'AddressResolved': return event.name + ' is at ' + hex(event.address)
     case 'FunctionEntered': return 'Called ' + event.name
@@ -86,6 +91,9 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
           state ? 'Ready to step through main' : 'Preparing program…'}
       </div>
       {range && <div className="location">Line {range.line} · Column {range.column}</div>}
+      {!!state?.loops.length && <div className="loop-trail" aria-label="Loop iterations">
+        {state.loops.map((loop, i) => <span key={i}>{loop.kind} · L{loop.line} · {loop.iteration ? 'Iteration ' + loop.iteration : 'Setup'}</span>)}
+      </div>}
       {state?.expression && <ExpressionRenderer source={source} expression={state.expression} animate={animate}/>}
       {state && <CallStackView view={state} selected={frame?.id} select={select} animate={animate}/>}
       {state && <MemoryView view={state} frameId={frame?.id} animate={animate}/>}

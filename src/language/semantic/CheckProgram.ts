@@ -40,12 +40,12 @@ function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDe
     parameters.add(p.name)
   }
   const scopes: Set<string>[] = [new Set()]
-  const pending: { node: ASTNode; exit?: boolean; standalone?: boolean }[] = [{ node: fn.body }]
+  const pending: { node: ASTNode; exit?: boolean; standalone?: boolean; loops?: number }[] = [{ node: fn.body }]
   if (fn.name === 'main') {
     for (const node of [...globals].reverse()) pending.push({ node })
   } else for (const global of globals) scopes[0].add(global.name)
   while (pending.length) {
-    const { node, exit, standalone } = pending.pop()!
+    const { node, exit, standalone, loops = 0 } = pending.pop()!
     if (exit) {
       scopes.pop()
       continue
@@ -102,12 +102,22 @@ function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDe
         if (!target || scopes.some(scope => scope.has(name))) throw new ProgramDiagnostic(node, name + ' is not a defined function.')
         if (target.parameters.length !== node.args.length) throw new ProgramDiagnostic(node, name + ' expects ' + target.parameters.length + ' arguments.')
         if (target.type === 'void' && !standalone) throw new ProgramDiagnostic(node, name + ' has no return value.')
-        for (const arg of [...node.args].reverse()) pending.push({ node: arg })
+        for (const arg of [...node.args].reverse()) pending.push({ node: arg, loops })
         continue
       }
       case 'Return':
         if (!!node.value === (fn.type === 'void')) throw new ProgramDiagnostic(node, 'Expected a ' + fn.type + ' return in ' + fn.name + '.')
         break
+      case 'For':
+        scopes.push(new Set())
+        pending.push({ node, exit: true })
+        break
+      case 'Break':
+      case 'Continue':
+        if (!loops) throw new ProgramDiagnostic(node, node.kind + ' must be inside a loop.')
+        break
+      case 'If':
+      case 'While':
       case 'InitializerList':
       case 'Subscript':
       case 'Binary':
@@ -115,10 +125,12 @@ function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDe
       case 'ExpressionStatement':
         break
       default:
-        throw new ProgramDiagnostic(node, node.kind + ' cannot execute yet. Try the Arithmetic example.')
+        throw new ProgramDiagnostic(node, 'Unsupported syntax.')
     }
     for (const child of children(node).reverse()) {
-      pending.push({ node: child, standalone: node.kind === 'ExpressionStatement' })
+      const body = (node.kind === 'For' || node.kind === 'While') && node.body === child
+      const standalone = node.kind === 'ExpressionStatement' || (node.kind === 'For' && (node.init === child || node.update === child))
+      pending.push({ node: child, standalone, loops: loops + Number(body) })
     }
   }
 }
