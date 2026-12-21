@@ -1,0 +1,12 @@
+.limits { font: 14px/1.5 system-ui }
+.limits p { color: var(--muted) }
+.limits label, .limits form > div { display: flex; gap: 8px; justify-content: space-between; align-items: center; margin-top: 12px }
+.limits input { width: 6em; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--muted); border-radius: 5px; padding: 6px }
+.limits form button { float: none }
+.limits form > button { color: var(--blue); margin-block: 10px }
+.inspector.execution { container-type: inline-size }
+@container (max-width: 350px) {
+  .execution > .toolbar { gap: 1px; font-size: 12px; padding-inline: 4px }
+  .execution > .toolbar > button { padding: 4px }
+  .execution > .toolbar small { margin-left: 2px }
+}

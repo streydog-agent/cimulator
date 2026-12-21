@@ -1,3 +1,4 @@
+import type { Limits } from './Limits'
 import type { ProjectFiles } from '../language/parser/Project'
 import { ExecutionMachine } from '../runtime/ExecutionMachine'
 import { ExecutionHistory } from './ExecutionHistory'
@@ -10,8 +11,8 @@ export class ExecutionController {
   private readonly stops = [0]
   private cursor = 0
 
-  constructor(source: string, maxSteps = 10000, historyBudget?: number, files?: ProjectFiles) {
-    this.machine = new ExecutionMachine(source, maxSteps, files)
+  constructor(source: string, maxSteps = 10000, historyBudget?: number, files?: ProjectFiles, limits?: Limits) {
+    this.machine = new ExecutionMachine(source, maxSteps, files, limits)
     this.history = new ExecutionHistory(this.machine, historyBudget)
   }
 

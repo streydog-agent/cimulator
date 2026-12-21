@@ -1,3 +1,4 @@
+import { defaultLimits, type Limits } from '../execution/Limits'
 import { appendInput, consoleState, WaitingForInput, type ConsoleState } from './Console'
 import { stdio } from './Stdio'
 import { builtin, runBuiltin } from './Builtins'
@@ -46,6 +47,7 @@ export interface ExecutionSnapshot {
   expression?: ExpressionState
   source: string
   files?: ProjectFiles
+  maxDepth: number
   maxSteps: number
   stack: EvaluationFrame[]
   scopes: Scope[]
@@ -66,7 +68,7 @@ export class ExecutionMachine {
   private readonly checked: ReturnType<typeof checkProgram>
   private state: ExecutionSnapshot
 
-  constructor(source: string, maxSteps = 10000, files?: ProjectFiles) {
+  constructor(source: string, maxSteps = 10000, files?: ProjectFiles, limits: Pick<Limits, 'depth' | 'memoryKiB' | 'consoleKiB'> = defaultLimits) {
     if (source.length > 50000) throw new RangeError('Source exceeds 50,000 characters.')
     if (!Number.isSafeInteger(maxSteps) || maxSteps < 1) throw new RangeError('Invalid step limit.')
     this.checked = checkProgram(parseProgram(source, files))
@@ -81,14 +83,16 @@ export class ExecutionMachine {
       this.nodes.set(node.id, node)
       pending.push(...children(node))
     }
-    this.state = { source, files: files && { ...files }, maxSteps, reductions: [], stack: [frame(main.body), ...startup.reverse().map(frame)], scopes: [],
-      io: consoleState(), memory: memory(), globals: { id: 0, variables: new Map() },
+    this.state = { source, files: files && { ...files }, maxSteps, maxDepth: limits.depth, reductions: [], stack: [frame(main.body), ...startup.reverse().map(frame)], scopes: [],
+      io: consoleState('', false, limits.consoleKiB), memory: memory(limits.memoryKiB), globals: { id: 0, variables: new Map() },
       calls: [{ id: 1, name: 'main', stackBase: 0, scopeBase: 0, args: [] }], nextCall: 2, status: 'ready', event: null }
   }
 
   // Stable node IDs allow the immutable program to be rebuilt from source.
   static resume(snapshot: ExecutionSnapshot) {
-    const machine = new ExecutionMachine(snapshot.source, snapshot.maxSteps, snapshot.files)
+    const machine = new ExecutionMachine(snapshot.source, snapshot.maxSteps, snapshot.files, {
+      depth: snapshot.maxDepth, memoryKiB: snapshot.memory.limitKiB, consoleKiB: snapshot.io.limitKiB,
+    })
     machine.restore(snapshot)
     return machine
   }
@@ -96,7 +100,8 @@ export class ExecutionMachine {
   // Keep the parsed program and its stable node index when navigating within a session.
   restore(snapshot: ExecutionSnapshot) {
     if (snapshot.source !== this.state.source || JSON.stringify(snapshot.files) !== JSON.stringify(this.state.files) ||
-        snapshot.maxSteps !== this.state.maxSteps) {
+        snapshot.maxSteps !== this.state.maxSteps || snapshot.maxDepth !== this.state.maxDepth ||
+        snapshot.memory.limitKiB !== this.state.memory.limitKiB || snapshot.io.limitKiB !== this.state.io.limitKiB) {
       throw new Error('Snapshot belongs to another program or execution configuration.')
     }
     this.state = structuredClone(snapshot)
@@ -165,7 +170,7 @@ export class ExecutionMachine {
   supplyInput(text: string, eof = false) {
     const state = this.state
     if (state.status === 'ready') {
-      state.io = consoleState(text, eof)
+      state.io = consoleState(text, eof, state.io.limitKiB)
       return null
     }
     if (state.status !== 'waiting' || !state.event) throw new Error('Program is not waiting for input.')
@@ -479,9 +484,9 @@ export class ExecutionMachine {
         const name = node.callee.name
         if (top.phase === 'start') {
           if (values.length < node.args.length) return evaluate(node.args[values.length])
-          if (this.state.calls.length >= 64) return {
+          if (this.state.calls.length >= this.state.maxDepth) return {
             type: 'ResourceLimit',
-            message: 'Call stack limit of 64 reached while calling ' + name + '(). Each nested call needs a frame. ' +
+            message: 'Call stack limit of ' + this.state.maxDepth + ' reached while calling ' + name + '(). Each nested call needs a frame. ' +
               (fn && this.state.calls.some(call => this.definition(call.callSite) === fn)
                 ? 'Check that recursion reaches its base case.' : 'Try reducing the nesting depth.'),
           }

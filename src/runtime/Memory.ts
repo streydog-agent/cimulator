@@ -4,6 +4,7 @@ import { compact, convert, UndefinedBehavior, ResourceLimit, type CType, type Ob
 export { sizeOf }
 
 export interface Allocation {
+  revision: number
   declaration?: { start: number; end: number }
   parameter?: boolean
   file?: string
@@ -25,13 +26,14 @@ export interface Allocation {
 }
 
 export interface Memory {
+  limitKiB: number
   allocations: Map<number, Allocation>
   next: { global: number; stack: number }
   released: Allocation[]
 }
 
-export function memory(): Memory {
-  return { allocations: new Map(), next: { global: 0x1000, stack: 0x20000 }, released: [] }
+export function memory(limitKiB = 64): Memory {
+  return { limitKiB, allocations: new Map(), next: { global: 0x1000, stack: 0x20000 }, released: [] }
 }
 
 export function allocate(mem: Memory, name: string, type: CType, scopeId: number, frameId: number, length?: number | number[]) {
@@ -42,13 +44,13 @@ export function allocate(mem: Memory, name: string, type: CType, scopeId: number
   const count = dimensions.reduce((n, d) => n * d, 1)
   const address = Math.ceil(mem.next[region] / width) * width
   const size = width * count
-  if (count > maxArrayElements || address + size > (frameId ? 0x30000 : 0x11000)) {
-    throw new ResourceLimit('Memory limit reached (64 KiB per region, 1024 elements per array).')
+  if (count > maxArrayElements || address + size > (frameId ? 0x20000 : 0x1000) + mem.limitKiB * 1024) {
+    throw new ResourceLimit('Memory limit reached (' + mem.limitKiB + ' KiB per region, 1024 elements per array).')
   }
   // Leave a guard byte so a one-past pointer cannot alias the next allocation.
   mem.next[region] = address + size + 1
   const allocation: Allocation = {
-    name, type, address, scopeId, frameId, region, count, array: dimensions.length > 0, dimensions, readOnly: isConst(type),
+    revision: 0, name, type, address, scopeId, frameId, region, count, array: dimensions.length > 0, dimensions, readOnly: isConst(type),
     bytes: new Uint8Array(size), initialized: new Uint8Array(count).fill(frameId ? 0 : 1),
   }
   mem.allocations.set(address, allocation)
@@ -114,6 +116,7 @@ export function initialize(block: Allocation, input: RuntimeValue, index = 0, ob
     block.pointerInfo ??= new Map()
     block.pointerInfo.set(index, { dimensions, extent })
   } else block.pointerInfo?.delete(index)
+  block.revision++
   block.initialized[index] = 1
   return read(block, index)
 }

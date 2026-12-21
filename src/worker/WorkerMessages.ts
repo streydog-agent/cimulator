@@ -1,3 +1,4 @@
+import type { Limits } from '../execution/Limits'
 import type { ProjectFiles } from '../language/parser/Project'
 import type { SourceRange } from '../language/lexer/Token'
 import type { ExecutionController } from '../execution/ExecutionController'
@@ -12,10 +13,11 @@ export interface CompileDiagnostic {
 
 export type PlaybackRequest =
   | { type: 'STEP_FORWARD' | 'STEP_BACKWARD' | 'RESET' | 'BRANCH' }
+  | { type: 'FAST_FORWARD' }
   | { type: 'INPUT'; text: string; eof: boolean }
   | { type: 'SEEK'; step: number }
 
-export type Request = { type: 'LOAD_PROGRAM'; source: string; files?: ProjectFiles; input?: string } | PlaybackRequest
+export type Request = { type: 'LOAD_PROGRAM'; source: string; files?: ProjectFiles; input?: string; limits?: Limits } | PlaybackRequest
 export type View = ReturnType<ExecutionController['currentView']>
 export type Response =
   | ({ type: 'STATE' } & View)

@@ -1,3 +1,6 @@
+import { defaultLimits, validLimits } from '../execution/Limits'
+import { load, save } from '../app/preferences'
+import { LimitSettings } from './LimitSettings'
 import { ProblemView, issuesFor, describeIssue } from './ProblemView'
 import { reveal } from '../editor/Problems'
 import type { ProjectFiles } from '../language/parser/Project'
@@ -6,7 +9,7 @@ import { Console } from './Console'
 import { TimingSettings } from './TimingSettings'
 import { ExecutionTimeline } from './ExecutionTimeline'
 import { hex, display } from './format'
-import { MemoryView } from './MemoryView'
+import { MemoryView as Storage } from './MemoryView'
 import { setHoverValues } from '../editor/EditorTools'
 import { pausedOperation } from './CallFrames'
 import { CallStackView } from './CallStackView'
@@ -15,7 +18,7 @@ import { ValueTransfer } from './ValueTransfer'
 import { ExpressionTree } from './ExpressionTree'
 import { ExpressionRenderer } from './ExpressionRenderer'
 import { EditorView } from '@codemirror/view'
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { Maximize2, Minimize2, X } from 'lucide-react'
 import { executionDecorations, highlightOperation } from '../editor/SourceDecorations'
 import type { ExecutionEvent } from '../execution/ExecutionEvent'
@@ -24,6 +27,9 @@ import type { PlaybackRequest, Response } from '../worker/WorkerMessages'
 import { reverseReduction } from './ReverseReduction'
 import './execution.css'
 import './ReverseReduction.css'
+
+// Opening a dialog or cancelling a preview should not rebuild every byte cell.
+const MemoryView = memo(Storage)
 
 function focusRange(event: ExecutionEvent | null | undefined, preview: boolean) {
   if (preview && event?.type === 'BranchSelected' && event.skippedElse) return event.skippedElse
@@ -74,6 +80,9 @@ interface Props {
 }
 
 export function ExecutionPanel({ source, files, editor, animate, setAnimate, timing, setTiming, close }: Props) {
+  const [limits, setLimits] = useState(() => load('limits', validLimits) ?? defaultLimits)
+  const [recovered, setRecovered] = useState(false)
+  const [fast, setFast] = useState(false)
   const [expanded, expand] = useState(false)
   const [selected, select] = useState<number>()
   const [response, setResponse] = useState<Response>()
@@ -90,7 +99,10 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
   const [transferDuration, setTransferDuration] = useState(0)
   const send = useCallback((request: PlaybackRequest, speed = 1) => {
     clock.cancel()
-    if (reverse) editor.current?.dispatch({ effects: highlightOperation.of(null) })
+    setPreview(false)
+    setRecovered(false)
+    setFast(request.type === 'FAST_FORWARD')
+    if (reverse || request.type === 'RESET' || request.type === 'SEEK') editor.current?.dispatch({ effects: highlightOperation.of(null) })
     setReverse(undefined)
     backSpeed.current = request.type === 'STEP_BACKWARD' ? speed : 0
     rate.current = request.type === 'STEP_FORWARD' || request.type === 'BRANCH' ? speed : 0
@@ -158,18 +170,25 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
 
   useEffect(() => {
     const view = editor.current
-    const client = new WorkerClient(source, data => {
+    const client = new WorkerClient(source, (data, restarted) => {
+      if (restarted) {
+        setRecovered(true)
+        setFast(false)
+        setResetCount(n => n + 1)
+        select(undefined)
+        rate.current = backSpeed.current = 0
+      }
       setResponse(data)
       setBusy(false)
       beginPreview(data)
-    }, files)
+    }, files, limits)
     worker.current = client
     return () => {
       worker.current = null
       client.dispose()
       if (view && editor.current === view) view.dispatch({ effects: highlightOperation.of(null) })
     }
-  }, [source, files, editor, generation])
+  }, [source, files, editor, generation, limits])
 
   const state = response?.type === 'STATE' ? response : undefined
   const event = state?.event
@@ -211,6 +230,19 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
       <label className="push motion-toggle">
         <input type="checkbox" checked={animate} onChange={event => setAnimate(event.target.checked)}/>Motion
       </label>
+      <LimitSettings limits={limits} change={settings => {
+        clock.cancel()
+        save('limits', settings)
+        setLimits(settings)
+        select(undefined)
+        setPreview(false)
+        setReverse(undefined)
+        setRecovered(false)
+        setBusy(true)
+        setResponse(undefined)
+        setResetCount(n => n + 1)
+        restart(n => n + 1)
+      }}/>
       <TimingSettings timing={timing} change={setTiming}/>
       <button className="expand" title={expanded ? 'Show editor' : 'Expand execution'} onClick={() => expand(!expanded)}>
         {expanded ? <Minimize2/> : <Maximize2/>}
@@ -218,6 +250,7 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
       <button title="Close execution" onClick={close}><X/></button>
     </div>
     <div className="execution-body">
+      {recovered && <p role="status">Execution stopped responding. A new worker restarted this program at step zero.</p>}
       {issues.length ? <ProblemView issues={issues} source={source}
         jump={(range, tone) => { expand(false); reveal(editor.current, range, tone) }}
         edit={files ? close : undefined}
@@ -250,12 +283,12 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
           : part.text)}</code>
       </div> : expression && <ExpressionRenderer preview={preview} source={source} expression={expression}/>}
       {state && <ExpressionTree files={files} source={source} view={reverse?.from ?? state} frameId={reverse ? undefined : frame?.id}
-        preview={preview || !!reverse} animate={animate}/>}
+        preview={preview || !!reverse} animate={animate && !fast}/>}
       {state && <CallStackView source={source} preview={preview} view={state} selected={frame?.id}
-        select={inspect} jump={id => inspect(id, true)} animate={animate}/>}
-      {state && <MemoryView key={resetCount} view={state} frameId={frame?.id} animate={animate}/>}
+        select={inspect} jump={id => inspect(id, true)} animate={animate && !fast}/>}
+      {state && <MemoryView key={resetCount} view={state} frameId={frame?.id} animate={animate && !fast}/>}
     </div>
-    <ExecutionTimeline timing={timing} animate={animate} state={state} busy={busy} send={send} reset={() => {
+    <ExecutionTimeline key={resetCount} timing={timing} animate={animate} state={state} busy={busy} send={send} reset={() => {
       setResetCount(n => n + 1)
       if (state) send({ type: 'RESET' })
       else {

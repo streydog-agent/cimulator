@@ -1,3 +1,5 @@
+import { AboutContext } from '../app/AboutContext'
+import { useContext } from 'react'
 import { ProblemView } from './ProblemView'
 import { reveal } from '../editor/Problems'
 import { useSetting } from '../app/preferences'
@@ -67,7 +69,8 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
   const [result, setResult] = useState<TraceResult>()
   const [index, setIndex] = useState(0)
   const [playing, play] = useState(false)
-  const [speed, setSpeed] = useSetting<number>('speed', 1, [0.5, 1, 2, 4])
+  const about = useContext(AboutContext)
+  const [speed, setSpeed] = useSetting<number>('preprocess-speed', 1, [0.5, 1, 2, 4])
   const [notice, notify] = useState('')
   const body = useRef<HTMLDivElement>(null)
   const trace = result && !('error' in result) ? result : undefined
@@ -118,10 +121,11 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
   }, [source, files, filename, attempt])
 
   useEffect(() => {
+    if (about) { play(false); return }
     if (!playing || index >= end) return
     const timer = window.setTimeout(() => setIndex(index + 1), 2100 / speed)
     return () => window.clearTimeout(timer)
-  }, [index, end, playing, speed])
+  }, [about, index, end, playing, speed])
 
   useEffect(() => {
     if (body.current) body.current.scrollTop = 0

@@ -2,7 +2,7 @@ import { useSetting } from '../app/preferences'
 import { Resize } from '../app/Resize'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, ChevronRight, Copy, Eraser, Terminal } from 'lucide-react'
-import { streamLimit, type ConsoleState } from '../runtime/Console'
+import { type ConsoleState } from '../runtime/Console'
 import type { PlaybackRequest, View } from '../worker/WorkerMessages'
 import './console.css'
 
@@ -33,9 +33,10 @@ function transcript(io: ConsoleState, marker?: Marker) {
 function Input({ view, send, disabled }: Props) {
   const ready = view.status === 'ready'
   const [text, setText] = useState(ready ? view.io.input : '')
-  const available = streamLimit - (ready ? 0 : view.io.input.length)
+  const available = view.io.limitKiB * 1024 - (ready ? 0 : view.io.input.length)
   const invalid = /[^\x00-\xff]/.test(text) ? 'Use single-byte characters (Latin-1).'
-    : text.length > available ? 'Input exceeds 64 KiB.' : ''
+    : text.length > available ? 'Input exceeds ' + view.io.limitKiB + ' KiB.' : ''
+  const warning = invalid || (!ready && text.length === available ? 'No room for a newline. Send EOF or shorten the input.' : '')
   function submit(input: string, eof: boolean) {
     if (!disabled && !invalid && input.length <= available) send({ type: 'INPUT', text: input, eof })
   }
@@ -55,7 +56,7 @@ function Input({ view, send, disabled }: Props) {
           onClick={() => { setText(''); send({ type: 'INPUT', text: '', eof: false }) }}>Use keyboard</button>
       : <button type="button" title="Send remaining text without a newline, then close input"
           disabled={disabled || !!invalid} onClick={() => submit(text, true)}>EOF</button>}
-    {invalid && <small role="alert">{invalid}</small>}
+    {warning && <small role="alert">{warning}</small>}
     {view.history.lastStep > view.history.step && <small>Changing input replaces later steps.</small>}
   </form>
 }

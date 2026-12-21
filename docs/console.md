@@ -28,4 +28,4 @@ Include `<stdio.h>`. Use `putchar` and `getchar` for bytes, `puts` for a string 
 
 `scanf` accepts the same conversions except `%p`, with optional assignment suppression (`*`) and numeric widths. Use `%f` for a pointer to float and `%lf` for a pointer to double. A string width must leave room for the terminating zero byte. A character field does not write a terminator. Whitespace in a format consumes whitespace until the next nonspace byte or EOF. A pending call keeps its destination writes and input cursor unchanged until it completes. Check the return value for the number of successful assignments or EOF before the first assignment.
 
-Input and output each have a 64 KiB limit. Console characters correspond to single bytes (Latin-1). Invalid formats, argument mismatches, out-of-bounds writes and resource limits produce diagnostics.
+Input and output each default to a 64 KiB limit. You can lower it under **Execution limits**. Console characters correspond to single bytes (Latin-1). Invalid formats, argument mismatches, out-of-bounds writes and resource limits produce diagnostics.

@@ -1,0 +1,43 @@
+.about { overflow-y: auto; flex: 1; background: var(--surface); line-height: 1.65; overflow-wrap: anywhere }
+.about-inner { width: min(100%, 790px); margin: auto; padding: 26px clamp(16px,4vw,46px) 80px }
+.about h1 { font-size: clamp(26px, 5vw, 36px); letter-spacing: -.04em; margin: 28px 0 12px; line-height: 1.2 }
+.about h1:focus { outline: none }
+.about h2 { display: block; margin: 32px 0 8px; color: var(--accent); font-size: 16px; text-transform: none; letter-spacing: normal }
+.about li { margin-block: 10px }
+.about ol, .about ul { padding-inline-start: 20px }
+.about em, .about code { color: var(--mint); font-style: normal }
+.about code, .about pre { font: 14px/1.7 monospace }
+.about pre { white-space: pre-wrap; color: var(--mint) }
+.about a, .about summary { color: var(--blue); cursor: pointer }
+.about .back-link, .about [role=navigation] a, .about-link { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); text-decoration: none; padding: 8px; border-radius: 7px }
+.about .back-link { color: var(--accent); margin-left: -8px }
+.about [role=navigation] { display: flex; flex-wrap: wrap; margin-top: 16px; gap: 4px; border-bottom: 1px solid var(--line); padding-bottom: 10px }
+.about [role=navigation] a:hover, .about a:hover, .about-link:hover { color: var(--text); background: var(--line) }
+.about [role=navigation] a[aria-current] { background: var(--active); color: var(--accent) }
+.references, .signature { display: grid; gap: 8px; margin-block: 8px }
+.lesson-demo { padding: 18px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); margin-top: 24px }
+.demo-title, .demo-controls { display: flex; align-items: center; gap: 8px; font-weight: 600; flex-wrap: wrap }
+.demo-title span { font: 14px monospace; color: var(--accent); margin-left: auto }
+.demo-controls button:first-child { margin-right: auto }
+.about .lesson-demo .reduction { white-space: pre-wrap; padding-inline: 0 }
+.error-filters { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px }
+.error-filters label { font-size: 13px; color: var(--muted); flex: 1; min-width: 120px }
+.error-filters svg { vertical-align: middle; margin-right: 6px }
+.error-filters label:first-child { flex: 2; min-width: min(100%,220px) }
+.error-filters input, .error-filters select { margin-top: 5px; padding: 10px; font: 16px system-ui; display: block; width: 100%; color: var(--text); background: var(--panel); border: 1px solid var(--muted); border-radius: 6px }
+.error-entry { padding-block: 14px; border-top: 1px solid var(--line) }
+.error-entry small { color: var(--muted) }
+.error-entry span { font-size: 13px; color: var(--accent) }
+.app[data-about=true] > main, .app[data-about=true] header > :is(.about-link,.download,button[title="Editor tools"]) { display: none }
+.app[data-about=true] header { display: flex }
+.app[data-about=true] header button[title="Toggle color theme"] { margin-left: auto }
+@media (max-width: 800px) {
+  .about-link span { display: none }
+  .about-inner { padding-top: 10px }
+  .about [role=navigation] a { font-size: 14px; padding: 8px 5px }
+}
+@media (max-width: 360px) {
+  .app header { gap: 2px; padding-inline: 6px }
+  .app header button, .app .about-link { padding: 7px }
+  .about [role=navigation] { display: grid; grid-template-columns: 1fr 1fr }
+}

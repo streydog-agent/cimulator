@@ -1,0 +1,37 @@
+.library-actions { display: flex; gap: 3px; margin-bottom: 8px; justify-content: space-between }
+.library-actions button { font-size: 14px; padding: 10px 8px; gap: 6px; color: var(--text) }
+.library-actions button:first-child { background: var(--active); color: var(--accent) }
+.library[open] {
+  display: flex; flex-direction: column; padding: 0;
+  width: min(740px, 94vw); max-height: 86dvh;
+}
+.library button { float: none }
+.library-title { display: flex; gap: 8px; align-items: center; padding: 12px 14px 12px 22px }
+.library-title h3 { font-size: 1.25rem; margin: 0; outline: none }
+.library-filters { display: grid; gap: 8px; padding: 0 20px 16px; grid-template-columns: 1fr auto auto }
+.library-filters > * {
+  font: inherit; min-width: 0; background: var(--surface); color: var(--text); padding: 9px;
+  border: 1px solid var(--line); border-radius: 7px;
+}
+.lesson-grid, .lesson-guide { overflow-y: auto; padding: 0 20px 20px; overscroll-behavior: contain; line-height: 1.5 }
+.lesson-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
+.lesson-grid button {
+  flex-direction: column; gap: 5px; align-items: start; text-align: left;
+  border: 1px solid var(--line); background: var(--surface); padding: 14px; font-size: .92rem;
+}
+.lesson-grid button.featured { grid-column: 1/-1; background: var(--active) }
+.lesson-grid button:hover { border-color: var(--accent) }
+.library small { color: var(--accent); display: flex; align-items: center; gap: 6px; font-size: .8rem }
+.lesson-grid button span { color: var(--text); font-size: 1rem; font-weight: 600; display: flex; gap: 10px; align-items: center }
+.lesson-guide h4 { margin: 16px 0 4px }
+.lesson-guide p { margin: 4px 0 8px; color: var(--muted) }
+.lesson-guide pre { background: var(--surface); padding: 10px 14px; border-radius: 6px; white-space: pre-wrap; margin: 6px 0 }
+.lesson-guide .lesson-open { margin-top: 18px; background: var(--accent); color: var(--bg); padding: 12px 14px; font-weight: 600 }
+@media (max-width: 760px) {
+  aside:has(.library) { flex-direction: row; align-items: center }
+  .library-actions { margin: 0 4px 0 0; border-right: 1px solid var(--line); padding-right: 4px }
+  .library-actions span { display: none }
+  .library-filters { grid-template-columns: 1fr 1fr }
+  .library-filters input { grid-column: 1/-1 }
+  .lesson-grid { grid-template-columns: 1fr }
+}

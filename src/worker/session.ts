@@ -1,3 +1,4 @@
+import { validLimits, defaultLimits } from '../execution/Limits'
 import { SyntaxDiagnostic } from '../language/lexer/Token'
 import { ProgramDiagnostic } from '../language/semantic/CheckProgram'
 import { ExecutionController } from '../execution/ExecutionController'
@@ -9,10 +10,20 @@ export function createSession() {
     try {
       if (request.type === 'LOAD_PROGRAM') {
         controller = undefined
-        controller = new ExecutionController(request.source, undefined, undefined, request.files)
+        const limits = request.limits ?? defaultLimits
+        if (!validLimits(limits)) throw new RangeError('Invalid execution limits.')
+        controller = new ExecutionController(request.source, limits.steps, limits.historyMiB * 1024 * 1024, request.files, limits)
         if (request.input !== undefined) controller.supplyInput(request.input, true)
       } else {
         switch (request.type) {
+          case 'FAST_FORWARD': {
+            // Bounded batches keep pause/reset responsive while retaining every stop.
+            for (let i = 0; i < 16; i++) {
+              const event = controller?.stepForward()
+              if (!event || event.type === 'WaitingForInput') break
+            }
+            break
+          }
           case 'STEP_FORWARD': controller?.stepForward(); break
           case 'STEP_BACKWARD': controller?.stepBackward(); break
           case 'INPUT': controller?.supplyInput(request.text, request.eof); break

@@ -1,0 +1,127 @@
+import { useEffect, useRef, useState } from 'react'
+import { ArrowLeft, Search } from 'lucide-react'
+import { builtins } from '../runtime/Builtins'
+import { defaultLimits } from '../execution/Limits'
+import { Guide } from './Guide'
+import { filterEntries } from './reference'
+
+const docs = 'https://github.com/streydog-agent/cimulator/blob/main/docs/'
+const topics = [
+  ['#about', 'Get started'], ['#about/language', 'C language'],
+  ['#about/functions', 'Functions'], ['#about/errors', 'Errors'],
+]
+
+function Intro() {
+  return <>
+    <h1>About Cimulator</h1>
+    <p>Write a C program and watch expressions turn into values. The simulator runs in your browser. This short example uses its own session, so you can explore without changing your program.</p>
+    <Guide/>
+    <h2>In the editor</h2>
+    <ol>
+      <li>Pick an example or open <em>Editor tools</em> to start a blank program. Select <em>Simulate</em> to check and run the source.</li>
+      <li>Step forward to see one change. Use Play for continuous playback. Step back or drag the timeline to revisit earlier states. Branch replaces the steps after your current position.</li>
+      <li>Select a call frame to inspect its variables. Select a variable to see its bytes in Memory. Follow a pointer to find its target.</li>
+      <li>Open Console to set input before starting or send a line when the program asks for it. Use EOF to end input.</li>
+      <li>For macros and headers, choose Preprocess to follow each expansion. Expanded shows the resulting code. Unexpanded keeps the original spelling.</li>
+    </ol>
+    <h2>Keeping your work</h2>
+    <p>Drafts and preferences stay in this browser when local storage is available. Use Download in the editor for each file you want to keep. Reloading clears execution history and undo. Returning from this page keeps your session.</p>
+    <a href="https://github.com/streydog-agent/cimulator">Source code and contributor guide ↗</a>
+  </>
+}
+
+function Language() {
+  return <>
+    <h1>Supported C</h1>
+    <p>Cimulator interprets a teaching subset of C. Start with <code>int main(void)</code>. You can use local and global variables, nested scopes, functions, recursion, arrays, pointers and casts.</p>
+    <h2>How the machine works</h2>
+    <p>Use if, switch, for, while and do–while to control execution. Each function call gets a stack frame. Static locals retain their values. File-level static names are private to a translation unit. Use extern to refer to a shared definition.</p>
+    <p>Memory is little-endian. A char takes 1 byte, short takes 2, int and float take 4, and long, double and pointers take 8. Pointer arithmetic advances by the size of the pointed-to object.</p>
+    <p>The simulator uses a deterministic evaluation order and stops for detected undefined behavior. Other C implementations can make different choices. Structs, unions, arbitrary system calls and dynamic allocation are outside this subset.</p>
+    <h2>Default limits</h2>
+    <p>{defaultLimits.steps.toLocaleString('en-US')} operations, {defaultLimits.depth} nested calls, {defaultLimits.memoryKiB} KiB per memory region, {defaultLimits.consoleKiB} KiB per console stream and a {defaultLimits.historyMiB} MiB history budget. Change these under Execution limits. Applying changes restarts the run.</p>
+    <div className="references">
+      <a href={docs + 'language.md'}>Language reference ↗</a>
+      <a href={docs + 'preprocessor.md'}>Macros and files ↗</a>
+      <a href={docs + 'performance.md'}>Limits and playback ↗</a>
+      <a href={docs + 'architecture.md'}>Interpreter architecture ↗</a>
+    </div>
+  </>
+}
+
+function Functions() {
+  return <>
+    <h1>Built-in functions</h1>
+    <p>Each signature starts with the return type. The dots in printf and scanf stand for additional arguments determined by the format string.</p>
+    <a href={docs + 'library.md'}>Usage and simulator-specific behavior ↗</a>
+    {Array.from(new Set(builtins.map(b => b.header)), header =>
+      <div key={header ?? 'extensions'}>
+        <h2>{header ?? 'Teaching extensions'}</h2>
+        {!header && <p>These helpers are specific to Cimulator and are outside standard C.</p>}
+        {builtins.filter(b => b.header === header).map(fn => {
+          const args = fn.params.map(p => p.type + ' ' + p.name)
+          if (fn.variadic) args.push('...')
+          return <code className="signature" key={fn.name}>{fn.result} {fn.name}({args.join(', ') || 'void'})</code>
+        })}
+      </div>)}
+    <a href={docs + 'console.md'}>Console and formatting ↗</a>
+  </>
+}
+
+function Errors() {
+  const [query, search] = useState('')
+  const [stage, select] = useState('')
+  const [hint, filter] = useState('')
+  const matches = filterEntries(query, stage, hint)
+  return <>
+    <h1>Error reference</h1>
+    <p>Compiler checks happen before the first step. Runtime checks happen as the program runs. Select the location in a message to find the code. Open <em>What can I try?</em> for a hint when available.</p>
+    <details>
+      <summary>Three common fixes</summary>
+      <ul>
+        <li>Missing semicolon? Change <code>int n = 2</code> to <code>int n = 2;</code> before the next statement.</li>
+        <li>Declared <code>score</code> but wrote <code>scroe</code>? Correct the spelling. A conditional hint requires one likely match.</li>
+        <li>Declared <code>int a[3]</code>? The last element is <code>a[2]</code>. Reading <code>a[3]</code> goes one past the end.</li>
+      </ul>
+    </details>
+    <div className="error-filters">
+      <label><Search size={16}/>Find a problem<input type="search" placeholder="Try “overflow”" value={query} onChange={e => search(e.target.value)}/></label>
+      <label>Stage<select value={stage} onChange={e => select(e.target.value)}>
+        <option value="">All stages</option><option>Compiler</option><option>Runtime</option><option>Simulator</option>
+      </select></label>
+      <label>What can I try?<select value={hint} onChange={e => filter(e.target.value)}>
+        <option value="">All</option><option>Yes</option><option>No</option><option>Conditional</option>
+      </select></label>
+    </div>
+    <p role="status">{matches.length} {matches.length === 1 ? 'result' : 'results'}{!matches.length && ' · Try a shorter phrase or clear the filters.'}</p>
+    {matches.map(item => <div className="error-entry" key={item.group + item.name}>
+      <small>{item.stage} · {item.group}</small>
+      <div>{item.name}</div>
+      <span>Hint · {item.hint}</span>
+    </div>)}
+  </>
+}
+
+export default function About({ route }: {route: string}) {
+  const page = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const heading = page.current?.querySelector('h1')
+    if (heading) {
+      heading.tabIndex = -1
+      heading.focus({preventScroll: true})
+      document.title = heading.textContent + ' · Cimulator'
+    }
+    if (page.current) page.current.scrollTop = 0
+    return () => { document.title = 'Cimulator · C Editor' }
+  }, [route])
+  return <article ref={page} className="about" aria-label="About Cimulator">
+    <div className="about-inner">
+      <a className="back-link" href="#"><ArrowLeft size={18}/>Return to editor</a>
+      <div role="navigation" aria-label="Documentation">
+        {topics.map(([path,label]) => <a key={path} href={path} aria-current={route === path ? 'page' : undefined}>{label}</a>)}
+      </div>
+      {route === '#about/errors' ? <Errors/> : route === '#about/functions' ? <Functions/> :
+        route === '#about/language' ? <Language/> : <Intro/>}
+    </div>
+  </article>
+}

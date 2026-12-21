@@ -1,3 +1,7 @@
+import { lazy, Suspense } from 'react'
+import { BookOpen } from 'lucide-react'
+import { AboutContext } from './AboutContext'
+import '../about/about.css'
 import { PreprocessPanel } from '../visualization/PreprocessPanel'
 import { defaults } from '../visualization/Timing'
 import { ExecutionPanel } from '../visualization/ExecutionPanel'
@@ -18,12 +22,14 @@ import { Resize } from './Resize'
 import { load, save, useSetting } from './preferences'
 import { originalSource } from '../language/parser/Project'
 import { projectNames, useFiles } from './useFiles'
+import { ExampleLibrary } from '../examples/ExampleLibrary'
 
-const icons = {
+const icons: Partial<Record<Project, typeof FileCode>> = {
   Workspace: FileCode, Statics: Layers, Headers: Files, Macros: Hash, Strings: TextQuote, Console: Terminal, Switch: ListTree,
   Arithmetic: Calculator, Functions: SquareFunction, Conditionals: GitBranch,
   Loops: Repeat2, Arrays: Brackets, Pointers: ArrowUpRight,
 }
+const shortcuts = projectNames.filter(name => icons[name])
 
 function download(source: string, filename: string) {
   const link = document.createElement('a')
@@ -33,7 +39,20 @@ function download(source: string, filename: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
+const About = lazy(() => import('../about/About'))
+
 export function App() {
+  const [route, setRoute] = useState(location.hash)
+  const about = /^#about(?:\/|$)/.test(route)
+  const link = useRef<HTMLAnchorElement>(null)
+  useEffect(() => {
+    function navigate() {
+      setRoute(location.hash)
+      if (!location.hash) link.current?.focus()
+    }
+    window.addEventListener('hashchange', navigate)
+    return () => window.removeEventListener('hashchange', navigate)
+  }, [])
   const editor = useRef<EditorView | null>(null)
   const [panel, changePanel] = useState<'ast' | 'execution' | 'preprocess' | null>(null)
 
@@ -155,7 +174,7 @@ export function App() {
     timer.current = window.setTimeout(() => notify(''), 2000)
   }
 
-  return <div className={light ? 'app light' : 'app'} data-full={full}
+  return <div className={light ? 'app light' : 'app'} data-full={full} data-about={about}
     style={{ '--editor-size': font ? font + 'px' : undefined, '--inspector': width ? width + 'px' : undefined } as React.CSSProperties}>
     <header>
       <svg width="36" height="38" viewBox="0 0 36 38" aria-hidden="true">
@@ -164,17 +183,24 @@ export function App() {
       </svg>
       <strong>Cimulator</strong>
       <span className="subtitle">C Playground</span>
-      <button className="push" title="Editor tools" aria-label="Editor tools" onClick={() => tools.current?.showModal()}><FolderOpen/></button>
+      <a ref={link} className="push about-link" aria-label="About" title="About" href="#about"><BookOpen size={18}/><span>About</span></a>
+      <button title="Editor tools" aria-label="Editor tools" onClick={() => tools.current?.showModal()}><FolderOpen/></button>
       <button title="Toggle color theme" onClick={() => toggleLight(!light)}>{light ? <Moon/> : <Sun/>}</button>
       <button className="download" onClick={() => download(source, filename)}><Download/>Download<span> .{filename.split('.').at(-1)}</span></button>
     </header>
     {unsaved && <div role="alert" className="unsaved">Draft could not be saved locally. Download your changes before leaving.</div>}
+    {about && <Suspense fallback={<p role="status">Opening guide…</p>}><About route={route}/></Suspense>}
+    <AboutContext.Provider value={about}>
     <main>
       {!collapsed && <aside>
         <h2>Examples</h2>
+        <ExampleLibrary active={active} edited={edited} choose={name => {
+          setPanel(null)
+          select(name)
+        }}/>
         <nav aria-label="Examples">
-          {projectNames.map(name => {
-            const Icon = icons[name]
+          {(icons[active] ? shortcuts : [active, ...shortcuts]).map(name => {
+            const Icon = icons[name] ?? FileCode
             return <button key={name} aria-pressed={name === active} onClick={() => {
               if (generated || target || (name !== active && panel !== 'preprocess')) setPanel(null)
               select(name)
@@ -263,6 +289,7 @@ export function App() {
           editor.current?.focus()
         }}/>}
     </main>
+    </AboutContext.Provider>
     <input type="file" hidden ref={upload} accept=".c" onChange={async e => {
       const file = e.target.files?.[0]
       e.target.value = ''

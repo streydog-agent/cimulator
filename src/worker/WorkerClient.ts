@@ -1,5 +1,7 @@
+import type { Limits } from '../execution/Limits'
 import type { ProjectFiles } from '../language/parser/Project'
 import type { PlaybackRequest, Request, Response } from './WorkerMessages'
+import { unpack, type Packet } from './Wire'
 
 // One outstanding operation per client. Discard responses from retired sessions.
 export class WorkerClient {
@@ -7,54 +9,70 @@ export class WorkerClient {
   private pending?: Request['type']
   private queued?: PlaybackRequest
   private timer?: number
-  private readonly receive: (data: Response) => void
+  private previous?: Response
+  private retried = false
+  private readonly load: Request
 
-  constructor(source: string, receive: (data: Response) => void, files?: ProjectFiles) {
-    this.receive = receive
+  constructor(source: string, private receive: (data: Response, restarted?: boolean) => void,
+      files?: ProjectFiles, limits?: Limits) {
+    this.load = { type: 'LOAD_PROGRAM', source, files, limits }
     // Let bursts of edits settle before starting another parser and VM.
-    this.timer = window.setTimeout(() => {
-      try {
-        const worker = new Worker(new URL('./interpreter.worker.ts', import.meta.url), { type: 'module' })
-        this.worker = worker
-        worker.onerror = worker.onmessageerror = () => this.fail('Worker unavailable.')
-        worker.onmessage = ({ data }: MessageEvent<Response>) => {
-          if (worker !== this.worker) return
-          window.clearTimeout(this.timer)
-          this.pending = undefined
-          const queued = this.queued
-          this.queued = undefined
-          if (queued && data.type === 'STATE') this.send(queued)
-          else receive(data)
-        }
-        this.send({ type: 'LOAD_PROGRAM', source, files })
-      } catch {
-        this.fail('Worker unavailable.')
+    this.timer = window.setTimeout(() => this.start(), 150)
+  }
+
+  private start() {
+    try {
+      const worker = new Worker(new URL('./interpreter.worker.ts', import.meta.url), { type: 'module' })
+      this.worker = worker
+      worker.onerror = worker.onmessageerror = () => {
+        if (worker === this.worker) this.fail('Worker unavailable.')
       }
-    }, 150)
+      worker.onmessage = ({ data }: MessageEvent<Packet>) => {
+        if (worker !== this.worker) return
+        window.clearTimeout(this.timer)
+        const restarted = this.retried && this.pending === 'LOAD_PROGRAM'
+        this.pending = undefined
+        const queued = this.queued
+        this.queued = undefined
+        // Consume deltas even when skipping a stale intermediate seek.
+        try { this.previous = unpack(data, this.previous) }
+        catch { this.fail('Could not restore execution state.'); return }
+        if (queued && this.previous.type === 'STATE' &&
+          !(queued.type === 'SEEK' && queued.step === this.previous.history.step)) this.send(queued)
+        else this.receive(this.previous, restarted)
+      }
+      this.send(this.load)
+    } catch {
+      this.fail('Worker unavailable.')
+    }
   }
 
   navigate(request: PlaybackRequest) {
-    // A scrub can produce many events while the worker is reconstructing a
-    // step. Keep only the latest destination and never flood the worker.
     if (this.pending === 'RESET' || this.queued?.type === 'RESET') return
     if ((this.pending === 'BRANCH' || this.pending === 'INPUT') && request.type === 'SEEK') return
-    if (this.pending) this.queued = request
+    if (this.pending || !this.worker) this.queued = request
     else this.send(request)
   }
 
   private send(request: Request) {
     this.pending = request.type
-    this.timer = window.setTimeout(() => this.fail('Operation exceeded five seconds.'), 5000)
+    const worker = this.worker
+    this.timer = window.setTimeout(() => {
+      if (worker === this.worker) this.fail('Operation exceeded five seconds.')
+    }, 5000)
     this.worker?.postMessage(request)
   }
 
   private fail(message: string) {
     this.dispose()
-    this.receive({ type: 'ERROR', message: message + ' Reset execution to retry.' })
+    if (!this.retried) {
+      this.retried = true
+      this.start()
+    } else this.receive({ type: 'ERROR', message: message + ' Reset execution to retry.' })
   }
 
   dispose() {
-    this.queued = undefined
+    this.previous = this.pending = this.queued = undefined
     window.clearTimeout(this.timer)
     if (this.worker) {
       this.worker.onmessage = this.worker.onerror = this.worker.onmessageerror = null

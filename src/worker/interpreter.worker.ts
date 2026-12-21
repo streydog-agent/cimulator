@@ -1,5 +1,11 @@
 import { createSession } from './session'
-import type { Request } from './WorkerMessages'
+import { pack } from './Wire'
+import type { Request, Response } from './WorkerMessages'
 
 const handle = createSession()
-self.onmessage = ({ data }: MessageEvent<Request>) => self.postMessage(handle(data))
+let previous: Response | undefined
+self.onmessage = ({ data }: MessageEvent<Request>) => {
+  const response = handle(data)
+  self.postMessage(pack(data, response, previous))
+  previous = response
+}

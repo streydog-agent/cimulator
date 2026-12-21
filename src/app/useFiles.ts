@@ -28,8 +28,14 @@ export function useFiles(active: Project) {
     })
   }
   function initial(project: Project, files = projects[project]): Draft {
-    const docs = new Map(Object.entries(files).map(([name, text]) => [name, document(project, name, text)]))
-    return { files, docs, current: 'main.c' }
+    // Build CodeMirror state only when a project is first opened.
+    let docs: Draft['docs'] | undefined
+    return {
+      files, current: 'main.c',
+      get docs() {
+        return docs ??= new Map(Object.entries(files).map(([name, text]) => [name, document(project, name, text)]))
+      },
+    }
   }
   const [drafts, setDrafts] = useState(() => new Map(projectNames.map(p => [p, initial(p, load('draft.' + p, validFiles))])))
   const [unsaved, warn] = useState(false)

@@ -1,7 +1,8 @@
+import { lessons } from './lessons'
 import { examples } from './examples'
 
 export type Files = Record<string, string>
-export type Project = keyof typeof examples | 'Headers' | 'Statics'
+export type Project = keyof typeof lessons | keyof typeof examples | 'Headers' | 'Statics'
 
 const headers: Files = {
   'main.c': `#include "score.h"
@@ -77,7 +78,7 @@ int tick(void) {
 }
 
 export const projects = {
-  ...Object.fromEntries(Object.entries(examples).map(([name, source]) => [name, { 'main.c': source }])),
+  ...Object.fromEntries(Object.entries({ ...examples, ...lessons }).map(([name, source]) => [name, { 'main.c': source }])),
   Headers: headers,
   Statics: statics,
 } as Record<Project, Files>
