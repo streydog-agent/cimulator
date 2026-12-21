@@ -12,7 +12,7 @@ export interface Gap {
   folded: boolean
 }
 
-// Keep only occupied rows. A retired allocation at a reused address belongs
+// A retired allocation at a reused address belongs
 // to another lifetime and is laid out separately by the caller.
 export function hexLayout(blocks: Allocation[], columns: number, focus: number[], expanded: Set<number>) {
   const align = (address: number) => address - address % columns
@@ -32,7 +32,16 @@ export function hexLayout(blocks: Allocation[], columns: number, focus: number[]
       if (!row) {
         if (previous && address > previous.address + columns) {
           const next = previous.address + columns
-          lines.push({address: next, end: address, folded: next > start})
+          const folded = next > start
+          // Keep up to one desktop row of guard/alignment space visible,
+          // including both halves when the inspector is four bytes wide.
+          if (!folded && address - next <= 8) {
+            for (let gap = next; gap < address; gap += columns) {
+              lines.push({address: gap, cells: Array(columns).fill(undefined)})
+            }
+          } else {
+            lines.push({address: next, end: address, folded})
+          }
         }
         row = { address, cells: Array(columns).fill(undefined) }
         rows.set(address, row)

@@ -223,7 +223,7 @@ export function HexGrid(options: Props) {
     return hexLayout(items, columns, focus, expanded).map(line => {
       const key = prefix + line.address
       if ('cells' in line) {
-        const next = line.cells.find(Boolean)!.region
+        const next = line.cells.find(Boolean)?.region ?? region
         const heading = next !== region
         region = next
         return <div key={key}>
@@ -236,7 +236,7 @@ export function HexGrid(options: Props) {
         const more = new Set(expanded)
         for (let i=0; i<Math.min(count,16); i++) more.add(line.address + i*columns)
         expand(more)
-      }}>··· Show {Math.min(count,16)} of {count} hidden rows</button> :
+      }}>Show {Math.min(count,16)} of {count} hidden rows</button> :
         <div key={key} className="hex-gap" title={hex(line.address)+' – '+hex(line.end-1)} aria-label={(line.end-line.address)+' unallocated bytes'}>···</div>
     })
   }
