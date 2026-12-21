@@ -24,6 +24,14 @@ int scoreN = 0;
 
 A pasted name can itself be a macro. Rescanning expands eligible names, including a function name followed by parentheses from the surrounding source. Direct and indirect self-references stop expanding within the current replacement. Empty arguments beside `##` act as placemarkers.
 
+## Multi-file examples
+
+Choose **Headers** and select **Preprocess** while viewing `main.c`. The first step inserts `score.h` over the include line. The preprocessor evaluates the guard and stores the macros, leaving `extern int score;` and the function prototype. Step backward to recover the original include. Each file has its own editable tab and undo history. **Add file** accepts simple filenames, up to 33 files including `main.c`. Downloads save the selected file. Reloading clears edits.
+
+**Output** shows the selected file. **Run project**, **Simulate** and **Inspect AST** use a read-only document assembled from all independently preprocessed `.c` files, in tab order. A header contributes code only through an include. Macros and guard state start fresh for each source file. Use the filename comments to locate definitions while stepping.
+
+The simulator resolves external names across that combined document. A compatible `extern` object declaration shares the definition's storage, including inside blocks. An initialized file-scope `extern` is a definition. Function prototypes are checked against definitions. The teaching model uses a shared global namespace and can accept references without a visible per-file declaration. It does not implement a native linker, internal linkage via `static`, or consolidation of tentative definitions. The 50,000-character execution limit applies to the combined document.
+
 ## Source and headers
 
 The preprocessor translates C17 trigraphs, then joins backslash-newline continuations before scanning comments and tokens. For example, `??/` immediately before a newline acts as a continuation. Digraph spellings such as `%:` and `%:%:` act as `#` and `##` while retaining their spelling for stringification. It preserves source locations for diagnostics, including CRLF input. Blank lines stand in for removed directives. Comments become spaces, and output includes separators where tokens could accidentally merge. Expanded output need not have the same physical line count as the input.

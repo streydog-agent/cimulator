@@ -1,6 +1,6 @@
 # Cimulator
 
-A browser-based C teaching environment. The workspace provides an editable CodeMirror 6 workspace, ten examples, light and dark themes, and source downloads. Drafts and undo histories are separate for each example and last until the page reloads. Download main.c to keep your work.
+A browser-based C teaching environment. The workspace provides an editable CodeMirror 6 workspace, eleven examples, light and dark themes, and source downloads. Drafts and undo histories are separate for each example and last until the page reloads. Download each edited file to keep your work.
 
 ## Milestone 2 · Inspecting syntax
 
@@ -10,7 +10,7 @@ The custom lexer and parser in `src/language` are independent of React and CodeM
 
 Supported syntax includes function definitions, named parameters, globals, blocks, scalar and pointer declarations, fixed-size and inferred arrays, initializer lists, if/else, while, do…while, switch, for, break, continue and return. Expressions include calls, subscripts, grouping, arithmetic, comparisons, logical operators, assignments, prefix and postfix updates, address-of and dereferencing.
 
-- Multiple declarators, function prototypes, casts, function-like and object-like macros, conditional preprocessing and selected standard headers are supported. Structs are outside the interpreter subset.
+- Multiple declarators, `extern` declarations, function prototypes, casts, function-like and object-like macros, conditional preprocessing and selected standard headers are supported. Structs are outside the interpreter subset.
 - The parser limits nested expressions and statements to 128 levels. The inspector accepts up to 50,000 source characters and displays up to 1,000 expanded rows at a time.
 
 ## Milestone 3 · Stepping through a program
@@ -96,9 +96,11 @@ Open **Strings**. Step to initialization of `word` and select **Memory**. Compar
 
 ## Milestone 10.3 · Reversible console
 
+Open **Headers** and choose **Preprocess** on `main.c`. Step through insertion of `score.h`, its include guard and the declarations left behind. Select `score.c` to see the definition of `score` and the implementation of `add_points`. Try editing `BONUS` in the header, then select **Simulate** to run the whole project. Use **Add file** to create a header or C source in any example. **Reset example** restores all its original files.
+
 Open **Macros** and choose **# Preprocess**. Step through the definitions or use **Jump to expansion** to compare the two pastes. In `JOIN_RAW(score, N)`, `##` joins the literal tokens to make `scoreN`. The wrapper `JOIN(score, N)` expands `N` to `2` before calling `JOIN_RAW`, producing `score2`. Try changing `N` in the definition and watch how the stringified name changes. Update the two explicit uses of `score2` before running the modified program.
 
-Use **Output** to see the entire translation unit. **Run expanded** opens a read-only copy for simulation. Close it to return to the original source. **Headers** loads up to 32 local files (250 KB total) by filename for the current example. With headers loaded, Simulate and Inspect AST open expanded code automatically. Switching examples clears loaded headers. See [C preprocessing](docs/preprocessor.md) for supported directives, fixed date and time, and limits.
+Use **Output** to see the entire translation unit. **Run expanded** opens a read-only copy for simulation. Close it to return to the original source. **Headers** loads up to 32 local files (250 KB total) by filename for the current example. With headers loaded, Simulate and Inspect AST open expanded code automatically. Each example keeps its own files until reload. See [C preprocessing](docs/preprocessor.md) for supported directives, fixed date and time, and limits.
 
 In **Console**, expand the console before stepping to set predefined input, or run until `scanf` waits for a line. Try entering 7, then rewind to the waiting step and enter 11. The new output replaces the old future. [Console and reversible input](docs/console.md) covers EOF, reset, format specifiers and limits.
 

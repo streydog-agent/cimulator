@@ -24,17 +24,22 @@ export const macroOverlay = StateField.define<DecorationSet>({
       const { steps, index, preview, duration = 0 } = effect.value
       const doc = transaction.newDoc
       const marks: Range<Decoration>[] = []
-      for (let i = 0; i < Math.min(steps.length, index); i++) {
+      // Keep the inserted header on screen while its directives are processed.
+      const included = new Set<number>()
+      for (let i = Math.min(steps.length, index) - 1; i >= 0; i--) {
         const { range: { start, end }, commit, after, before, reduction } = steps[i]
         if (start < 0 || end <= start || end > doc.length) continue
+        if (included.has(start)) continue
+        if (steps[i].kind === 'included') included.add(start)
+        const inserting = steps[i].kind === 'insert'
         const active = i === index - 1
-        if (commit || active && reduction) {
+        if (inserting || commit || active && reduction) {
           const text = active && preview ? before : after
           const animate = active && !preview && duration > 0
           const widget = new ReductionWidget(i, text || '∅', active, doc.sliceString(start, end),
             animate ? before : undefined, animate ? duration : 0)
           marks.push(Decoration.replace({ widget }).range(start, end))
-        } else if (active) {
+        } else if (active && !steps[i].depth) {
           marks.push(Decoration.mark({ class: 'execution-active' }).range(start, end))
         }
       }

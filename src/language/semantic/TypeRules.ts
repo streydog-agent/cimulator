@@ -154,6 +154,17 @@ export function checkTypes(
       }
       case 'Declaration':
       case 'Parameter': {
+        if (node.kind === 'Declaration' && node.extern && !node.initializer) {
+          const target = symbols.get(node.id)
+          const expected = target && dimensions.get(target.id)
+          node.dimensions?.forEach((size, i) => {
+            if (!size) return
+            const extent = Number(constant(size).value)
+            if (extent <= 0 || expected && extent !== expected[i])
+              fail(node, 'Conflicting array dimensions for ' + node.name + '.')
+          })
+          continue
+        }
         const layout = arrayLayout(node, expr => Number(constant(expr).value), fail)
         if (layout.dimensions.length) {
           dimensions.set(node.id, layout.dimensions)

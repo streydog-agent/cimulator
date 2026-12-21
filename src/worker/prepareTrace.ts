@@ -4,16 +4,39 @@ import { SyntaxDiagnostic, type SourceRange } from '../language/lexer/Token'
 export interface TraceRequest {
   source: string
   headers?: Record<string, string>
+  files?: Record<string, string>
+  filename?: string
 }
 
-export type TraceResult = ReturnType<typeof tracePreprocess> | { error: string; range?: SourceRange }
+type Trace = ReturnType<typeof tracePreprocess>
+export type TraceResult = (Trace & { program: string; projectError?: string }) | { error: string; range?: SourceRange }
 
-export function prepareTrace({ source, headers }: TraceRequest): TraceResult {
-  if (source.length > 50_000) return { error: 'Source exceeds 50,000 characters.' }
+export function prepareTrace({ source, headers, files, filename = 'main.c' }: TraceRequest): TraceResult {
+  const inputs = { ...files, [filename]: source }
+  const available = { ...headers, ...inputs }
+  let current = filename
+  let trace: Trace | undefined
   try {
-    return tracePreprocess(source, { headers }, 'reductions')
+    function expand(name: string) {
+      current = name
+      if (inputs[name].length > 50_000) throw Error('Source exceeds 50,000 characters.')
+      return tracePreprocess(inputs[name], { headers: available, filename: name }, 'reductions')
+    }
+    trace = expand(filename)
+    // Macros and include guards belong to one translation unit. Only combine
+    // the emitted code, giving the debugger a single immutable source map.
+    const units = Object.keys(inputs).filter(name => name.endsWith('.c'))
+    let program = ''
+    for (const name of units) {
+      if (units.length > 1) program += '// ' + name + '\n'
+      program += name === filename ? trace.output : expand(name).output
+      if (units.length > 1) program += '\n\n'
+      if (program.length > 1_000_000) throw Error('Expanded project exceeds one million characters.')
+    }
+    return { ...trace, program }
   } catch (error) {
-    if (error instanceof SyntaxDiagnostic) return { error: error.message, range: error.range }
-    return { error: error instanceof Error ? error.message : 'Unable to preprocess this source.' }
+    const message = error instanceof Error ? error.message : 'Unable to preprocess this source.'
+    if (trace) return { ...trace, program: '', projectError: current + ' — ' + message }
+    return { error: message, range: error instanceof SyntaxDiagnostic ? error.range : undefined }
   }
 }

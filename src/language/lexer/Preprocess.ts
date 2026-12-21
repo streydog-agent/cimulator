@@ -151,10 +151,23 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
         const spelling = render(target)
         if (!/^(?:<[^>\n]+>|"[^"\n]+")$/.test(spelling)) fail('Expected a header name after #include.')
         const header = spelling.slice(1, -1)
-        if (once.has(header)) record('include', 'Already included with #pragma once.')
+        if (once.has(header)) {
+          if (compact && !origin) macros.record({ range, depth, kind: 'included', title: 'Skip ' + header,
+            detail: '#pragma once already included this file.', before: render(line), after: '', reduction: true, commit: true })
+          else record('include', 'Already included with #pragma once.')
+        }
         else if (options.headers && Object.hasOwn(options.headers, header)) {
-          record('include', 'Read ' + header + ' in the current macro environment.', header)
-          file(options.headers[header], header, depth + 1, range)
+          const contents = options.headers[header]
+          const insert = compact && !origin
+          const start = output.length
+          if (insert) macros.record({ range, depth, kind: 'insert', title: 'Insert ' + header,
+            detail: 'Process the header here, sharing the macros already defined in ' + filename + '.',
+            before: render(line), after: contents.trimEnd(), reduction: true })
+          else record('include', 'Read ' + header + ' in the current macro environment.', header)
+          file(contents, header, depth + 1, range)
+          if (insert) macros.record({ range, depth, kind: 'included', title: 'Resume ' + filename,
+            detail: 'Keep the emitted tokens. Macros defined in ' + header + ' are available below.',
+            before: contents.trimEnd(), after: render(output.slice(start)).trimEnd(), reduction: true, commit: true })
         } else {
           if (spelling.startsWith('"') && !Object.hasOwn(constants, header))
             fail('Missing header "' + header + '". Load it with Headers before preprocessing.')

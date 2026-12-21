@@ -65,10 +65,14 @@ class Parser {
         items.push({ kind: 'Include', text, header, ...this.info(start) })
         continue
       }
+      const external = this.match('extern')
       const base = this.baseType()
       const decl = this.declarator(base)
+      if (external) decl.extern = true
       if (!this.match('(')) {
-        items.push(...this.declarations(start, base, decl))
+        const declarations = this.declarations(start, base, decl)
+        if (external) for (const item of declarations) item.extern = true
+        items.push(...declarations)
         continue
       }
       const parameters: Parameter[] = []
@@ -197,7 +201,12 @@ class Parser {
     const statements: Stmt[] = []
     while (!this.match('}')) {
       if (this.current.kind === 'eof') this.fail("Expected '}' to close the block.")
-      if (this.startsType()) statements.push(...this.declarations())
+      const position = this.current.range
+      if (this.match('extern')) {
+        const declarations = this.declarations(position)
+        for (const item of declarations) item.extern = true
+        statements.push(...declarations)
+      } else if (this.startsType()) statements.push(...this.declarations())
       else statements.push(this.statement())
     }
     return { kind: 'Block', statements, ...this.info(start) }

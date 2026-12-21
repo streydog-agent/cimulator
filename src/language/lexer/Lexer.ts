@@ -3,7 +3,7 @@ import { SyntaxDiagnostic, type SourceRange, type Token, type TokenKind } from '
 const keywords = new Set([
   'int', 'unsigned', 'short', 'long', 'char', 'float', 'double', 'void',
   'true', 'false', 'NULL', 'EOF',
-  'const', 'signed', 'bool', '_Bool', 'size_t', 'sizeof', 'do', 'switch', 'case', 'default',
+  'extern', 'const', 'signed', 'bool', '_Bool', 'size_t', 'sizeof', 'do', 'switch', 'case', 'default',
   'if', 'else', 'while', 'for', 'return', 'break', 'continue',
 ])
 

@@ -321,7 +321,7 @@ export class ExecutionMachine {
           top.scopeDepth = scopes.length
           // A jump over a declaration skips its initializer, not its storage.
           if (target >= 0) for (const stmt of statements.slice(0, target)) {
-            if (stmt.kind === 'Declaration') this.allocate(stmt, this.checked.dimensions.get(stmt.id))
+            if (stmt.kind === 'Declaration' && !stmt.extern) this.allocate(stmt, this.checked.dimensions.get(stmt.id))
           }
           return { type: 'ScopeEntered', scopeId: node.body.id }
         }
@@ -498,6 +498,10 @@ export class ExecutionMachine {
         this.leaveScope()
         return { type: 'ScopeExited', scopeId: node.id }
       case 'Declaration': {
+        if (node.extern && scopes.length) {
+          stack.pop()
+          return
+        }
         const init = node.initializer
         if (top.phase === 'start') {
           if (!scopes.length) this.state.expression = beginStatement(node)
@@ -542,7 +546,9 @@ export class ExecutionMachine {
         }
         return deliver(literal(node.raw))
       case 'Identifier': {
-        const block = this.lookup(node.name)
+        const block = this.checked.globalUses.has(node.id)
+          ? memory.allocations.get(this.state.globals.variables.get(node.name)!)!
+          : this.lookup(node.name)
         if (block.array) {
           if (top.reference) throw new Error('Use a specific array element as the target.')
           return deliver(decay(block))

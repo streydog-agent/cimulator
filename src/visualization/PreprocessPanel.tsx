@@ -18,12 +18,13 @@ interface Props {
 }
 
 interface PanelProps extends Props {
-  headers: Record<string, string>
-  setHeaders: (headers: Record<string, string>) => void
+  files: Record<string, string>
+  filename: string
+  addFiles: (headers: Record<string, string>) => void
 }
 
 export function PreprocessPanel(props: PanelProps) {
-  const { headers, setHeaders } = props
+  const { addFiles } = props
   const [error, setError] = useState('')
   const [expanded, expand] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -35,13 +36,12 @@ export function PreprocessPanel(props: PanelProps) {
       const entries = await Promise.all(files.map(async file => [file.name, await file.text()]))
       const next = Object.fromEntries(entries)
       if (Object.keys(next).length !== files.length) throw Error('Header filenames must be unique.')
-      setHeaders(next)
+      addFiles(next)
       setError('')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to read headers.')
     }
   }
-  const names = Object.keys(headers)
   return <section className="inspector execution preprocess" data-expanded={expanded} aria-label="Preprocessor">
     <div className="toolbar">
       Preprocess
@@ -54,15 +54,11 @@ export function PreprocessPanel(props: PanelProps) {
       <button title="Close preprocessor" onClick={props.close}><X/></button>
     </div>
     {error && <div role="alert" className="fault">{error}</div>}
-    {names.length > 0 && <div className="pp-headers">
-      <span>{names.join(', ')}</span>
-      <button title="Clear local headers" onClick={() => setHeaders({})}><X/></button>
-    </div>}
     <Walkthrough key={props.source} {...props}/>
   </section>
 }
 
-function Walkthrough({ source, editor, headers, run, autoOpen, animate, timing }: Props & TraceRequest) {
+function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, timing }: Props & TraceRequest) {
   const [result, setResult] = useState<TraceResult>()
   const [index, setIndex] = useState(0)
   const [playing, play] = useState(false)
@@ -80,7 +76,7 @@ function Walkthrough({ source, editor, headers, run, autoOpen, animate, timing }
   const finished = !!trace && index === end
 
   useEffect(() => {
-    if (autoOpen && trace) run(trace.output)
+    if (autoOpen && trace && !trace.projectError) run(trace.program)
   }, [autoOpen, trace, run])
 
   useEffect(() => {
@@ -95,14 +91,14 @@ function Walkthrough({ source, editor, headers, run, autoOpen, animate, timing }
     }
     worker.onmessage = (event: MessageEvent<TraceResult>) => finish(event.data)
     worker.onerror = worker.onmessageerror = () => finish({ error: 'Preprocessor worker unavailable.' })
-    const start = window.setTimeout(() => worker.postMessage({ source, headers }), 150)
+    const start = window.setTimeout(() => worker.postMessage({ source, files, filename }), 150)
     const timeout = window.setTimeout(() => finish({ error: 'Preprocessing exceeded five seconds.' }), 5150)
     return () => {
       window.clearTimeout(start)
       window.clearTimeout(timeout)
       worker.terminate()
     }
-  }, [source, headers])
+  }, [source, files, filename])
 
   useEffect(() => {
     if (!playing || index >= end) return
@@ -154,12 +150,15 @@ function Walkthrough({ source, editor, headers, run, autoOpen, animate, timing }
       {error && <div role="alert" className="fault">
         {error.range && <>Line {error.range.line} · Column {error.range.column}<br/></>}{error.error}
       </div>}
+      {trace?.projectError && <div className="fault" role="alert">Cannot run project. {trace.projectError}</div>}
       {trace && !index && <>
         <div className="operation">{trace.steps.length ? 'Ready to preprocess' : 'No macro steps in this file'}</div>
         <p>{trace.steps.length ? 'Step through directives and macro expansions. Each step highlights its source in the editor.' :
           'Try the Macros example to see how ## joins tokens and # creates a string.'}</p>
         <button className="pp-action" onClick={() => seek(end)}>View expanded code</button>
-        <p>Use Headers to load local include files for this walkthrough.</p>
+        <p>{files && Object.keys(files).length > 1
+          ? 'Stepping through ' + filename + '. Select another file tab to start its walkthrough.'
+          : 'Use Headers to load local include files for this walkthrough.'}</p>
       </>}
       {step && <div key={index}>
         <div className="operation" role="status">{step.title}</div>
@@ -184,12 +183,13 @@ function Walkthrough({ source, editor, headers, run, autoOpen, animate, timing }
       {finished && <div>
         <div className="operation" role="status">Expanded code</div>
         <div className="pp-actions">
-          <button className="pp-action" onClick={() => run(trace.output)}><Play/>Run expanded</button>
+          <button className="pp-action" disabled={!!trace.projectError} onClick={() => run(trace.program)}><Play/>{trace.program === trace.output ? 'Run expanded' : 'Run project'}</button>
           <button title="Copy expanded code" onClick={async () => {
             try { await navigator.clipboard.writeText(trace.output); notify('Copied') }
             catch { notify('Clipboard unavailable') }
           }}><Copy/>{notice || 'Copy'}</button>
         </div>
+        {trace.program !== trace.output && <p>Showing {filename} after preprocessing. Run project combines the independently expanded .c files.</p>}
         <pre>{trace.output.trim() || 'No code remains after preprocessing.'}</pre>
       </div>}
     </div>

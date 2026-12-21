@@ -106,3 +106,16 @@ main > section:first-of-type { container-type: inline-size }
   .pp-toggle { margin-left: auto }
   .pp-toggle + .execute { margin-left: 0 }
 }
+.filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 12em }
+.file-tabs, .file-tab { display: flex; align-items: stretch; flex: none }
+.file-tabs { overflow-x: auto; overscroll-behavior-x: contain; border-bottom: 1px solid var(--line); scrollbar-width: thin }
+.file-tab { border-right: 1px solid var(--line); white-space: nowrap; font: 14px monospace }
+.file-tab button { padding: 9px 11px; border-radius: 0 }
+.file-tab button + button { padding: 0 7px }
+.file-tab svg { width: 14px; height: 14px }
+.file-tab[data-selected=true] { background: var(--surface); box-shadow: inset 0 -2px var(--accent) }
+.file-tab[data-selected=true] button:first-child { color: var(--accent) }
+@container (max-width: 420px) {
+  .file-tab button { padding: 8px 6px; font-size: 13px }
+  .file-tab button + button { padding: 0 3px }
+}

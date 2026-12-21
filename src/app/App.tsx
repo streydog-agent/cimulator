@@ -6,15 +6,16 @@ import type { EditorView } from '@codemirror/view'
 import { useEffect, useRef, useState } from 'react'
 import type { EditorState } from '@codemirror/state'
 import {
-  Hash, Terminal, TextQuote, ListTree, ArrowUpRight, Brackets, Calculator, Check, Copy, Download, GitBranch,
+  Files, FilePlus2, Hash, Terminal, TextQuote, ListTree, ArrowUpRight, Brackets, Calculator, Check, Copy, Download, GitBranch,
   Keyboard, Moon, Network, PanelLeft, Play, Repeat2, RotateCcw, SquareFunction, Sun, X,
 } from 'lucide-react'
 import { CodeEditor } from '../editor/CodeEditor'
 import { createDocument, cursorPosition } from '../editor/EditorExtensions'
-import { examples, type Example } from '../examples/examples'
+import type { Project } from '../examples/projects'
+import { projectNames, useFiles } from './useFiles'
 
 const icons = {
-  Macros: Hash, Strings: TextQuote, Console: Terminal, Switch: ListTree,
+  Headers: Files, Macros: Hash, Strings: TextQuote, Console: Terminal, Switch: ListTree,
   Arithmetic: Calculator, Functions: SquareFunction, Conditionals: GitBranch,
   Loops: Repeat2, Arrays: Brackets, Pointers: ArrowUpRight,
 }
@@ -30,12 +31,12 @@ function download(source: string, filename: string) {
 export function App() {
   const editor = useRef<EditorView | null>(null)
   const [panel, changePanel] = useState<'ast' | 'execution' | 'preprocess' | null>(null)
-  const [headers, setHeaders] = useState<Record<string, string>>({})
+
   const [generated, setGenerated] = useState<EditorState>()
   const [target, setTarget] = useState<'ast' | 'execution'>()
   function setPanel(next: typeof panel) {
     const needsCode = next === 'execution' || next === 'ast'
-    if (needsCode && !generated && Object.keys(headers).length) {
+    if (needsCode && !generated && docs.size > 1) {
       // Use the same expansion as the walkthrough so included code has inspectable ranges.
       setTarget(next)
       changePanel('preprocess')
@@ -46,7 +47,7 @@ export function App() {
     changePanel(next)
   }
   const inspect = panel === 'ast'
-  const [active, select] = useState<Example>('Arithmetic')
+  const [active, select] = useState<Project>('Arithmetic')
   const [timing, setTiming] = useState(defaults)
   const [animate, setAnimate] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   useEffect(() => {
@@ -60,15 +61,19 @@ export function App() {
   const [notice, notify] = useState('')
   const timer = useRef<number | undefined>(undefined)
   const help = useRef<HTMLDialogElement>(null)
-  const [docs, setDocs] = useState(() => {
-    const documents = new Map<Example, EditorState>()
-    for (const name of Object.keys(examples) as Example[]) {
-      documents.set(name, createDocument(examples[name], state =>
-        setDocs(previous => new Map(previous).set(name, state))))
+  const { docs, files, current, addFiles, removeFile, selectFile, edited, reset } = useFiles(active)
+  const state = generated ?? docs.get(current)!
+  const filename = generated ? 'expanded.c' : current
+  function add() {
+    const name = window.prompt('New file name (.h or .c)', 'example.h')?.trim()
+    if (!name) return
+    try {
+      addFiles({ [name]: '' }, true)
+      if (panel !== 'preprocess') setPanel(null)
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to add file.')
     }
-    return documents
-  })
-  const state = generated ?? docs.get(active)!
+  }
   const source = state.doc.toString()
   const { line, column } = cursorPosition(state)
 
@@ -83,14 +88,6 @@ export function App() {
     timer.current = window.setTimeout(() => notify(''), 2000)
   }
 
-  function reset() {
-    if (!window.confirm('Discard your changes to ' + active + '?')) return
-    setDocs(new Map(docs).set(active, state.update({
-      changes: { from: 0, to: state.doc.length, insert: examples[active] },
-      selection: { anchor: 0 },
-    }).state))
-  }
-
   return <div className={light ? 'app light' : 'app'}>
     <header>
       <svg width="36" height="38" viewBox="0 0 36 38" aria-hidden="true">
@@ -100,20 +97,19 @@ export function App() {
       <strong>Cimulator</strong>
       <span className="subtitle">C Playground</span>
       <button className="push" title="Toggle color theme" onClick={() => toggleLight(!light)}>{light ? <Moon/> : <Sun/>}</button>
-      <button className="download" onClick={() => download(source, generated ? 'expanded.c' : 'main.c')}><Download/>Download<span> .c</span></button>
+      <button className="download" onClick={() => download(source, filename)}><Download/>Download<span> .{filename.split('.').at(-1)}</span></button>
     </header>
     <main>
       {!collapsed && <aside>
         <h2>Examples</h2>
         <nav aria-label="Examples">
-          {Array.from(docs.keys(), name => {
+          {projectNames.map(name => {
             const Icon = icons[name]
             return <button key={name} aria-pressed={name === active} onClick={() => {
-              if (generated || target) setPanel(null)
-              if (name !== active) setHeaders({})
+              if (generated || target || (name !== active && panel !== 'preprocess')) setPanel(null)
               select(name)
             }}>
-              <Icon/>{name}{docs.get(name)!.doc.toString() !== examples[name] && <i title="Edited"/>}
+              <Icon/>{name}{edited(name) && <i title="Edited"/>}
             </button>
           })}
         </nav>
@@ -140,17 +136,28 @@ export function App() {
               collapse(false)
             } else collapse(!collapsed)
           }}><PanelLeft/></button>
-          <b>C</b>{generated ? 'expanded.c' : 'main.c'}
+          <b>C</b><span className="filename" title={filename}>{filename}</span>
+          {!generated && docs.size === 1 && <button title="Add file" onClick={add}><FilePlus2/></button>}
           <small className="push" role="status">{notice}</small>
-          <button className="inspect pp-toggle" data-example={active === 'Macros' && !generated} title="Preprocess" aria-label="Preprocess" aria-pressed={panel === 'preprocess'}
+          <button className="inspect pp-toggle" data-example={(active === 'Macros' || active === 'Headers') && !generated} title="Preprocess" aria-label="Preprocess" aria-pressed={panel === 'preprocess'}
             onClick={() => setPanel(panel === 'preprocess' ? null : 'preprocess')}><Hash/><span>Preprocess</span></button>
           <button className="inspect execute" title="Simulate" aria-pressed={panel === 'execution'}
             onClick={() => setPanel(panel === 'execution' ? null : 'execution')}><Play/><span>Simulate</span></button>
           <button className="inspect" title="Inspect AST" aria-pressed={inspect}
             onClick={() => setPanel(inspect ? null : 'ast')}><Network/><span>Inspect AST</span></button>
           <button title="Copy source" onClick={copy}>{notice === 'Copied' ? <Check/> : <Copy/>}</button>
-          <button title="Reset example" disabled={!!generated || source === examples[active]} onClick={reset}><RotateCcw/></button>
+          <button title="Reset example" disabled={!!generated || !edited(active)} onClick={reset}><RotateCcw/></button>
         </div>
+        {!generated && docs.size > 1 && <div className="file-tabs" role="group" aria-label="Example files">
+          {Array.from(docs.keys(), name => <div key={name} className="file-tab" data-selected={name === current}>
+            <button aria-pressed={name === current} onClick={() => {
+              if (panel !== 'preprocess') setPanel(null)
+              selectFile(name)
+            }}>{name}</button>
+            {name !== 'main.c' && <button title={'Remove ' + name} onClick={() => removeFile(name)}><X/></button>}
+          </div>)}
+          <button title="Add file" onClick={add}><FilePlus2/></button>
+        </div>}
         <CodeEditor state={state} editor={editor}/>
         <footer>
           <button onClick={() => help.current?.showModal()} title="Keyboard shortcuts"><Keyboard/><span>Shortcuts</span></button>
@@ -158,8 +165,8 @@ export function App() {
           <span className="push">Ln {line}, Col {column}</span><span>Spaces: 4</span><span>UTF-8</span>
         </footer>
       </section>
-      {panel === 'preprocess' && <PreprocessPanel key={active} source={source} editor={editor}
-        animate={animate} timing={timing} autoOpen={!!target} headers={headers} setHeaders={setHeaders} close={() => setPanel(null)}
+      {panel === 'preprocess' && <PreprocessPanel key={active + current} source={source} editor={editor}
+        animate={animate} timing={timing} autoOpen={!!target} filename={current} files={files} addFiles={addFiles} close={() => setPanel(null)}
         run={output => {
           setGenerated(createDocument(output, setGenerated, true))
           changePanel(target ?? 'execution')

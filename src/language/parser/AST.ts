@@ -28,6 +28,7 @@ export interface TypeRef {
   constLevels?: number[]
 }
 export interface Declarator extends TypeRef {
+  extern?: boolean
   name: string
   /** Outermost dimension first. Only the first extent may be omitted. */
   dimensions?: (Expr | null)[]
