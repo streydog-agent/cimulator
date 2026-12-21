@@ -75,7 +75,14 @@ class Parser {
       } else if (this.current.text !== ')') {
         do {
           const position = this.current.range
-          parameters.push({ kind: 'Parameter', ...this.declarator(), ...this.info(position) })
+          const parameter = this.declarator()
+          // A one-dimensional array parameter is adjusted to pointer type in C.
+          if (this.match('[')) {
+            if (this.current.kind === 'integer') this.take()
+            this.expect(']')
+            parameter.pointers++
+          }
+          parameters.push({ kind: 'Parameter', ...parameter, ...this.info(position) })
         } while (this.match(','))
       }
       this.expect(')')

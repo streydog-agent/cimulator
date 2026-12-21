@@ -9,7 +9,7 @@ import { addressOf, locate, operate, shift } from './Pointers'
 import { character, convert, declaredType, int, numeric, ResourceLimit, unary, UndefinedBehavior, type RuntimeValue } from './Values'
 
 interface EvaluationFrame {
-  reference?: boolean
+  reference?: 'address' | 'write'
   nodeId: number
   phase: 'start' | 'children' | 'finish' | 'init' | 'test' | 'decide' | 'body' | 'update' | 'exit'
   scopeDepth?: number
@@ -121,17 +121,14 @@ export class ExecutionMachine {
         state.expression = undefined
       }
       if (state.expression && (change.type === 'ExpressionEvaluated' || change.type === 'VariableRead')) {
-        // Assignment targets must remain names even when a compound update reads them.
-        const parent = this.nodes.get(state.stack.at(-1)!.nodeId)
-        const target = (parent?.kind === 'Assignment' && parent.left.id === node.id)
-          || (parent?.kind === 'Unary' && ['++', '--'].includes(parent.operator))
-        if (!target) reduceNode(state.expression, node, change.value)
+        reduceNode(state.expression, node, change.value)
       }
       if (state.expression && change.type === 'FunctionReturned' && change.value) {
         reduceNode(state.expression, this.nodes.get(change.callId)!, change.value)
       }
       if ('message' in change) state.status = 'error'
-      state.event = { ...change, step, eventId: step, nodeId: node.id, range: 'focus' in change ? change.focus : node.range }
+      state.event = { ...change, step, eventId: step, nodeId: change.type === 'ParameterBound' ? change.parameterId : node.id,
+        range: 'focus' in change ? change.focus : node.range }
       return structuredClone(state.event)
     }
   }
@@ -158,7 +155,7 @@ export class ExecutionMachine {
   private advance(top: EvaluationFrame, node: ASTNode): Change | undefined {
     const { stack, scopes, memory } = this.state
     const values = top.temporaries
-    const evaluate = (child: ASTNode, reference = false) => {
+    const evaluate = (child: ASTNode, reference?: EvaluationFrame['reference']) => {
       stack.push({ ...frame(child), reference })
       return undefined
     }
@@ -198,7 +195,7 @@ export class ExecutionMachine {
         }
         if (top.phase === 'decide') {
           top.phase = 'body'
-          return { type: 'BranchSelected', taken: values[0].value !== 0, focus: node.test.range }
+          return { type: 'BranchSelected', hasElse: !!node.alternate, taken: values[0].value !== 0, focus: node.test.range }
         }
         const branch = values[0].value !== 0 ? node.consequent : node.alternate
         stack.pop()
@@ -264,9 +261,10 @@ export class ExecutionMachine {
       case 'Break':
       case 'Continue': {
         // Discard nested blocks up to the nearest loop, retaining the for initializer scope.
-        while (stack.at(-1)!.scopeDepth === undefined) stack.pop()
-        const loop = stack.at(-1)!
-        while (scopes.length > loop.scopeDepth!) this.leaveScope()
+        while (stack.length > this.state.calls.at(-1)!.stackBase && stack.at(-1)!.scopeDepth === undefined) stack.pop()
+        const loop = stack.at(-1)
+        if (loop?.scopeDepth === undefined) throw new Error('No enclosing loop.')
+        while (scopes.length > loop.scopeDepth) this.leaveScope()
         loop.phase = node.kind === 'Continue' ? 'update' : 'exit'
         this.state.expression = undefined
         return { type: node.kind, iteration: loop.cursor, focus: node.range }
@@ -288,8 +286,11 @@ export class ExecutionMachine {
         }
         if (top.cursor < fn.parameters.length) {
           const parameter = fn.parameters[top.cursor]
-          const value = write(this.allocate(parameter), values[top.cursor++])
-          return { type: 'ParameterBound', name: parameter.name, value }
+          const block = this.allocate(parameter)
+          const value = write(block, values[top.cursor])
+          values[top.cursor++] = value
+          return { type: 'ParameterBound', name: parameter.name, value, address: block.address,
+            parameterId: parameter.id, focus: parameter.range }
         }
         this.state.expression = undefined
         stack.push({ ...frame(fn.body), phase: 'children' })
@@ -319,13 +320,13 @@ export class ExecutionMachine {
         const init = node.initializer
         if (top.phase === 'start') {
           if (!scopes.length) this.state.expression = beginStatement(node)
-          this.allocate(node, node.arraySize?.kind === 'Literal' ? literalNumber(node.arraySize.raw) : undefined)
+          const allocated = this.allocate(node, node.arraySize?.kind === 'Literal' ? literalNumber(node.arraySize.raw) : undefined)
           if (!init) stack.pop()
           else {
             top.phase = 'finish'
             if (init.kind !== 'InitializerList') evaluate(init)
           }
-          return { type: 'VariableDeclared', name: node.name }
+          return { type: 'VariableDeclared', name: node.name, address: allocated.address }
         }
         const block = this.lookup(node.name)
         if (init?.kind === 'InitializerList') {
@@ -371,13 +372,24 @@ export class ExecutionMachine {
         if (!values.length) return evaluate(node.base)
         if (values.length === 1) return evaluate(node.index)
         if (values[1].type.endsWith('*') || ['float', 'double'].includes(values[1].type)) throw new Error('Expected an integer index.')
-        return access(shift(memory, values[0], values[1].value, false), true)
+        const pointer = shift(memory, values[0], values[1].value, top.reference === 'address')
+        if (top.reference === 'address') {
+          deliver(pointer)
+          return
+        }
+        return access(pointer, true)
       }
       case 'Unary': {
         const update = ['++', '--'].includes(node.operator)
-        if (!values.length) return evaluate(node.operand, update || node.operator === '&')
+        if (!values.length) return evaluate(node.operand, update ? 'write' : node.operator === '&' ? 'address' : undefined)
         if (node.operator === '&') return deliver(values[0])
-        if (node.operator === '*') return access(values[0], true)
+        if (node.operator === '*') {
+          if (top.reference === 'address') {
+            deliver(values[0])
+            return
+          }
+          return access(values[0], true)
+        }
         if (update) {
           const { block, index } = locate(memory, values[0])
           return store(values[0], operate(memory, node.operator[0], read(block, index), int(1)))
@@ -385,7 +397,7 @@ export class ExecutionMachine {
         return deliver(unary(node.operator, values[0]))
       }
       case 'Assignment': {
-        if (!values.length) return evaluate(node.left, true)
+        if (!values.length) return evaluate(node.left, 'write')
         if (values.length === 1) return evaluate(node.right)
         if (node.operator === '=') return store(values[0], values[1])
         const { block, index } = locate(memory, values[0])

@@ -4,7 +4,7 @@ import { CallStackView } from './CallStackView'
 import { ExpressionRenderer } from './ExpressionRenderer'
 import { EditorView } from '@codemirror/view'
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { RotateCcw, StepForward, X } from 'lucide-react'
+import { Maximize2, Minimize2, RotateCcw, StepForward, X } from 'lucide-react'
 import { highlightOperation } from '../editor/SourceDecorations'
 import type { ExecutionEvent } from '../execution/ExecutionEvent'
 import { WorkerClient } from '../worker/WorkerClient'
@@ -13,7 +13,7 @@ import './execution.css'
 
 function describe(event: ExecutionEvent) {
   switch (event.type) {
-    case 'BranchSelected': return event.taken ? 'True · enter the if branch' : 'False · skip the if branch'
+    case 'BranchSelected': return event.taken ? 'True · enter the if branch' : event.hasElse ? 'False · enter the else branch' : 'False · skip the if branch'
     case 'LoopIteration': return 'Begin iteration ' + event.iteration
     case 'LoopExited': return 'Loop finished · ' + event.iteration + ' iterations'
     case 'Break': return 'Break · leave the loop'
@@ -44,6 +44,7 @@ interface Props {
 }
 
 export function ExecutionPanel({ source, editor, animate, setAnimate, close }: Props) {
+  const [expanded, expand] = useState(false)
   const [selected, select] = useState<number>()
   const [response, setResponse] = useState<Response>()
   const [generation, restart] = useState(0)
@@ -77,12 +78,15 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
   const error = response?.type === 'ERROR' || state?.status === 'error'
   const range = response?.type === 'ERROR' ? response.range : event?.type === 'FunctionReturned' ? event.callSite : event?.range
   const frame = state?.calls.find(c => c.id === selected) ?? state?.calls.at(-1)
-  return <section className="inspector execution" aria-label="Execution">
+  return <section className="inspector execution" data-expanded={expanded} aria-label="Execution">
     <div className="toolbar">
       Execution <small>Step {event?.step ?? 0}</small>
       <label className="push motion-toggle">
         <input type="checkbox" checked={animate} onChange={event => setAnimate(event.target.checked)}/>Motion
       </label>
+      <button className="expand" title={expanded ? 'Show editor' : 'Expand execution'} onClick={() => expand(!expanded)}>
+        {expanded ? <Minimize2/> : <Maximize2/>}
+      </button>
       <button title="Close execution" onClick={close}><X/></button>
     </div>
     <div className="execution-body">

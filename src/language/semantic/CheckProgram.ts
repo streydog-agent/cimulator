@@ -1,4 +1,5 @@
-import { children, type ASTNode, type Declaration, type Expr, type FunctionDefinition, type Program } from '../parser/AST'
+import { checkTypes } from './TypeRules'
+import { children, type ASTNode, type Declaration, type Declarator, type Expr, type FunctionDefinition, type Program } from '../parser/AST'
 
 export class ProgramDiagnostic extends Error {
   readonly node: ASTNode
@@ -33,26 +34,29 @@ export function checkProgram(program: Program) {
 }
 
 function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDefinition>, globals: Declaration[]) {
-  const parameters = new Set<string>()
+  const symbols = new Map<number, Declarator>()
+  const order: ASTNode[] = []
+  const parameters = new Map<string, Declarator>()
   for (const p of fn.parameters) {
     if (p.type === 'void') throw new ProgramDiagnostic(p, 'Expected a non-void parameter.')
     if (parameters.has(p.name)) throw new ProgramDiagnostic(p, 'Duplicate parameter ' + p.name)
-    parameters.add(p.name)
+    parameters.set(p.name, p)
   }
-  const scopes: Set<string>[] = [new Set()]
+  const scopes: Map<string, Declarator>[] = [new Map()]
   const pending: { node: ASTNode; exit?: boolean; standalone?: boolean; loops?: number }[] = [{ node: fn.body }]
   if (fn.name === 'main') {
     for (const node of [...globals].reverse()) pending.push({ node })
-  } else for (const global of globals) scopes[0].add(global.name)
+  } else for (const global of globals) scopes[0].set(global.name, global)
   while (pending.length) {
     const { node, exit, standalone, loops = 0 } = pending.pop()!
     if (exit) {
       scopes.pop()
       continue
     }
+    order.push(node)
     switch (node.kind) {
       case 'Block':
-        scopes.push(node === fn.body ? parameters : new Set())
+        scopes.push(node === fn.body ? parameters : new Map())
         pending.push({ node, exit: true })
         break
       case 'Declaration': {
@@ -67,14 +71,17 @@ function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDe
         } else if (node.initializer?.kind === 'InitializerList') throw new ProgramDiagnostic(node, 'Expected a scalar initializer.')
         const local = scopes.at(-1)!
         if (local.has(node.name)) throw new ProgramDiagnostic(node, node.name + ' is already declared in this block.')
-        local.add(node.name)
+        local.set(node.name, node)
         break
       }
-      case 'Identifier':
-        if (!scopes.some(scope => scope.has(node.name))) {
+      case 'Identifier': {
+        const symbol = scopes.slice().reverse().find(scope => scope.has(node.name))?.get(node.name)
+        if (!symbol) {
           throw new ProgramDiagnostic(node, node.name + ' has not been declared.')
         }
+        symbols.set(node.id, symbol)
         break
+      }
       case 'Literal':
         if (node.type === 'float' || node.type === 'character') break
         if (node.type !== 'integer' || /[ul]$/i.test(node.raw) || literalNumber(node.raw) > 2147483647) {
@@ -109,7 +116,7 @@ function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDe
         if (!!node.value === (fn.type === 'void')) throw new ProgramDiagnostic(node, 'Expected a ' + fn.type + ' return in ' + fn.name + '.')
         break
       case 'For':
-        scopes.push(new Set())
+        scopes.push(new Map())
         pending.push({ node, exit: true })
         break
       case 'Break':
@@ -133,6 +140,7 @@ function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDe
       pending.push({ node: child, standalone, loops: loops + Number(body) })
     }
   }
+  checkTypes(order, symbols, functions, fn, (node, message) => { throw new ProgramDiagnostic(node, message) })
 }
 
 export function literalNumber(raw: string) {

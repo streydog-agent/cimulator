@@ -23,7 +23,7 @@ export function PointerView({ view, animate, inspect }: Props) {
         const { block, index } = locate(view, pointer, true)
         if (index === block.count) target = 'one past ' + block.name
         else {
-          address = block.address
+          address = pointer.value
           target = block.name + (block.array ? '[' + index + ']' : '') + ' = '
             + (block.initialized[index] ? display(read(block, index)) : 'uninitialized')
         }
@@ -35,7 +35,7 @@ export function PointerView({ view, animate, inspect }: Props) {
     const event = view.event
     const active = event && 'address' in event && event.address === pointer?.value
     return <div className="connection" data-active={!!active} key={source}>
-      <button onClick={() => inspect(owner.address)}>
+      <button onClick={() => inspect(source)}>
         {owner.name}{owner.array && '[' + i + ']'}<small>{hex(source)}</small>
       </button>
       <motion.span key={String(pointer?.value) + active} initial={animate ? { x: -10 } : false}

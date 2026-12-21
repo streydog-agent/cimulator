@@ -1,6 +1,6 @@
 import { PointerView } from './PointerView'
 import { display, hex } from './format'
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { motion } from 'motion/react'
 import { read, sizeOf, type Allocation } from '../runtime/Memory'
 import type { View } from '../worker/WorkerMessages'
@@ -17,15 +17,33 @@ function show(block: Allocation, index = 0) {
   return display(value)
 }
 
-function Cells({ block, bytes, animate }: { block: Allocation; bytes: boolean; animate: boolean }) {
+interface CellProps {
+  block: Allocation
+  bytes: boolean
+  animate: boolean
+  focus?: number
+  inspect: (address: number) => void
+}
+
+function Cells({ block, bytes, animate, focus, inspect }: CellProps) {
+  const active = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const row = active.current
+    const list = row?.parentElement
+    if (row && list) list.scrollTop = Math.max(0, row.offsetTop - list.clientHeight / 2)
+  }, [focus, bytes])
   const width = sizeOf(block.type)
   return <div className="cells">
     {Array.from({ length: block.count }, (_, index) => {
       const start = index * width
       const data = block.bytes.slice(start, start + width)
       const initialized = block.initialized[index]
-      return <div key={index}>
-        <code>{hex(block.address + start)} {block.array && '[' + index + ']'}</code>
+      const address = block.address + start
+      const current = focus === address
+      return <div key={index} data-focused={current} ref={current ? active : null}>
+        <button onClick={() => inspect(address)} title={block.name + ' = ' + show(block, index)}>
+          {hex(address)} {block.array && '[' + index + ']'}
+        </button>
         {bytes ? <div className="byte-row">
           {Array.from(data, (byte, offset) => {
             const address = block.address + start + offset
@@ -38,6 +56,7 @@ function Cells({ block, bytes, animate }: { block: Allocation; bytes: boolean; a
             </motion.code>
           })}
         </div> : <code>{show(block, index)}</code>}
+        {bytes && current && <small>{block.type} · {show(block, index)} · {width} B</small>}
       </div>
     })}
   </div>
@@ -53,6 +72,10 @@ export function MemoryView({ view, frameId, animate }: Props) {
   const [tab, setTab] = useState('Variables')
   const [bytes, setBytes] = useState(true)
   const [selected, select] = useState<number>()
+  const target = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (tab === 'Memory') target.current?.scrollIntoView({ block: 'nearest' })
+  }, [selected, tab])
   const blocks = Array.from(view.allocations.values())
   const variables = blocks.filter(b => !b.frameId || b.frameId === frameId)
   const items = tab === 'Memory' ? [...blocks, ...view.released] : tab === 'Variables' ? variables : []
@@ -74,13 +97,14 @@ export function MemoryView({ view, frameId, animate }: Props) {
     {tab !== 'Pointers' && !items.length && <p>No variables in scope.</p>}
     {items.map(block => {
       const released = !view.allocations.has(block.address)
-      const active = tab === 'Memory' && selected === block.address
+      const active = tab === 'Memory' && selected !== undefined &&
+        selected >= block.address && selected < block.address + block.bytes.length
       const changed = touched !== undefined && touched >= block.address && touched < block.address + block.bytes.length
       const value = block.array ? hex(block.address) : show(block)
       return <motion.div className="allocation" key={block.address} data-active={active || changed}
         initial={animate ? { opacity: 0, y: -4 } : false}
         animate={{ opacity: released ? 0.65 : 1, y: 0 }} transition={{ duration: animate ? 0.18 : 0 }}>
-        <button ref={button => { if (active) button?.scrollIntoView({ block: 'nearest' }) }}
+        <button ref={active ? target : null}
           onClick={() => active ? select(undefined) : inspect(block.address)}>
           <code>{label(block)}</code>
           <motion.code key={value} initial={animate ? { opacity: 0.25 } : false}
@@ -91,7 +115,7 @@ export function MemoryView({ view, frameId, animate }: Props) {
           </small>
         </button>
         {(tab === 'Memory' || block.array) &&
-          <Cells block={block} bytes={tab === 'Memory' && bytes} animate={animate}/>}
+          <Cells block={block} inspect={inspect} focus={active ? selected : touched} bytes={tab === 'Memory' && bytes} animate={animate}/>}
       </motion.div>
     })}
   </div>

@@ -16,3 +16,7 @@
 .connection { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; color: var(--accent); border-radius: 6px }
 .connection button { flex-direction: column; gap: 3px; color: var(--blue); font: 14px monospace; overflow-wrap: anywhere }
 .connection[data-active=true] { background: var(--active) }
+.cells { position: relative }
+.cells > div > button { font: 13px monospace; padding: 3px 0; color: var(--blue) }
+.cells > div[data-focused=true] { box-shadow: inset 3px 0 var(--accent); padding-left: 8px }
+.cells > div > small { flex-basis: 100%; overflow-wrap: anywhere }

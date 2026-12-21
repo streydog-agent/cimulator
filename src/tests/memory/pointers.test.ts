@@ -52,3 +52,14 @@ test('contiguous elements and a pointer stored in eight real bytes', () => {
   }
   expect(checked).toBe(true)
 })
+
+test.each([
+  'int main(){int x; double *p=&x;}',
+  'int main(){int a[2]; a=0;}',
+  'int main(){int *p=3;}',
+  'int main(){int a[3]; return a[1.5];}',
+  'int f(int *x){return *x;} int main(){return f(4);}',
+  'int *f(){return 1;} int main(){}',
+])('diagnoses incompatible types before stepping: %s', source => {
+  expect(() => new ExecutionMachine(source)).toThrow()
+})

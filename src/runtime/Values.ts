@@ -1,3 +1,4 @@
+import { typeName } from '../language/semantic/TypeRules'
 import type { Declarator, TypeName } from '../language/parser/AST'
 
 export type Scalar = Exclude<TypeName, 'void'>
@@ -8,7 +9,7 @@ export class UndefinedBehavior extends Error {}
 export class ResourceLimit extends Error {}
 
 export function declaredType(decl: Declarator): CType {
-  return (decl.type + '*'.repeat(decl.pointers)) as CType
+  return typeName(decl) as CType
 }
 
 export function int(value: number): RuntimeValue {

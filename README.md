@@ -17,18 +17,54 @@ Supported syntax includes function definitions, named parameters, globals, block
 
 Open **Arithmetic**, click **Simulate** (the triangle), then **Step forward**. Watch `b * 2` evaluate to 20 before addition produces 25. The highlighted source, event description, and variables update together. Reset starts over with the current draft. Editing, switching examples or closing the panel ends the session.
 
-Execution currently supports one parameterless `int main`, nested blocks, local signed 32-bit integers, unsuffixed in-range integer literals, arithmetic, comparisons, short-circuit logic, standalone assignments and updates, and integer returns. Falling off the end returns zero. Operands evaluate left to right. Writes inside expressions are rejected. Division truncates toward zero. Uninitialized reads, division by zero and signed overflow stop execution. Other examples are available for syntax inspection only.
+All six examples can be stepped through.
 
 - The semantic pass in `src/language/semantic` checks this subset and lexical scopes before stepping.
 - `ExecutionMachine.stepForward()` emits one located event or null at rest after completion or failure. Pending frames hold AST IDs, statement cursors and intermediate typed values. `snapshot()` deep-copies the session. `ExecutionMachine.resume(snapshot)` rebuilds the syntax index from the original source and restores the entire continuation.
-- The browser sends typed requests to a dedicated worker. Only the current event, scopes and status travel back. Limits are 50,000 source characters, 10,000 steps by default (configurable in the constructor), and five seconds per worker request.
-- Variable storage uses scoped bindings until the virtual memory milestone. Function calls, control flow, pointer execution and reverse playback are still pending.
+- The browser sends typed requests to a dedicated worker. The worker returns the current event and inspector data, keeping pending evaluation frames off the UI thread. Limits are 50,000 source characters, 10,000 steps by default (configurable in the constructor), and five seconds per worker request.
 
 ## Milestone 4 · Expression reduction
 
 In **Arithmetic → Simulate**, step to the multiplication. The editor highlights `b * 2`. The execution panel shows `int result = 5 + 10 * 2;` reducing to `int result = 5 + 20;`. The next step produces `int result = 25;`. Toggle **Motion** to disable animation. The default follows the browser’s reduced-motion setting.
 
 The worker tracks the current statement, evaluated node IDs, source ranges and typed results in each snapshot. The renderer interleaves untouched source slices with those values. Only the evaluated span changes, including when identical expressions occur more than once. Animation never controls execution.
+
+## Milestone 5 · Functions and the call stack
+
+Open **Functions** and step into `square(5)`. Select the paused `main` frame to inspect its still-uninitialized `result`. Select `square` to see the parameter `x`. The returned value replaces the call in the suspended expression. Calls, parameter binding and returns produce distinct events.
+
+Functions take named parameters by value and may return a scalar, a pointer or void. Execution starts in parameterless `int main` after global initialization. Falling off the end of main returns zero. The simulator also permits forward calls to definitions in the same file. The explicit call stack supports recursion up to 64 active frames. Every snapshot captures caller continuations, argument values and the suspended expression for each invocation.
+
+## Milestone 6 · Scopes and virtual memory
+
+Select a variable to find its allocation in **Memory**. Switch between interpreted values and hexadecimal bytes with printable ASCII. Select an element address to inspect its type and value. `??` represents uninitialized bytes. Released allocations appear for one step in Memory. On narrow screens, expand the execution panel for more space.
+
+Bindings store addresses. All reads and writes use a simulated little-endian byte store with these teaching-platform sizes.
+
+| Type | Bytes |
+| --- | ---: |
+| signed char (plain char) | 1 |
+| short | 2 |
+| int, unsigned int, float | 4 |
+| long, double, pointer | 8 |
+
+Globals start at 0x1000 and default to zero. Automatic storage starts at 0x20000. Each region has a 64 KiB allocation budget per session. Addresses advance by object size plus a guard byte, rounded up to the next natural alignment. Array elements have no gaps. Retiring an object invalidates its storage. Addresses remain reserved until reset so dangling pointers cannot silently alias new objects. Heap allocation is future work.
+
+## Milestone 7 · Pointers and arrays
+
+In **Pointers**, switch to the Pointers tab. Follow the arrow from `p` to `x`, then watch `*p = 20` change the target. Click either endpoint to inspect its storage. Address zero represents NULL. The simulator diagnoses invalid, expired, uninitialized and out-of-bounds accesses.
+
+In **Arrays**, compare the addresses of the three integers. Adding one to `numbers` advances four bytes. One-past pointers may be formed and compared but cannot be dereferenced. Array parameters adjust to pointers. Use a positive integer literal for a declared array length, up to 1,024 elements. Brace initializers fill remaining elements with zero. Array objects, scalar pointers and multiple levels of indirection are supported. Pointers to whole arrays, void pointers and multidimensional arrays are outside the subset.
+
+## Milestone 8 · Control flow
+
+**Conditionals** shows the result of a branch test. **Loops** tracks each iteration and returns 15. Try inserting `if (i == 3) continue;` before the addition. The result changes to 12. The simulator supports nested if/else, while and for statements, break, continue and early return. Loop jumps unwind block scopes. A continue in a for loop runs its update before retesting.
+
+### Teaching conventions and limits
+
+- Operands and function arguments evaluate left to right. Logical AND and OR short-circuit. Assignments and increments are standalone operations, including for-loop initialization and updates. Avoid expressions with unsequenced side effects. The simulator does not detect all undefined C behavior.
+- Use unsuffixed integer literals within signed 32-bit range. Integer division truncates toward zero. Signed overflow, uninitialized reads and division by zero stop execution. Unsigned 32-bit arithmetic wraps. Out-of-range signed narrowing is diagnosed. Long values are limited to the exact integer range of JavaScript numbers, despite eight-byte storage. Floating-point operations use IEEE-754 binary32 or binary64 with non-finite results rejected.
+- Use numeric global initializers, addresses or brace lists. The simulator initializes globals in source order and does not enforce every C constant-expression constraint. Library calls, string execution and reverse playback are pending. All six examples return a result directly.
 
 ## Development
 
@@ -43,7 +79,7 @@ npm run dev
 - `npm run build` checks TypeScript and builds static assets in `dist/`.
 - `npm run preview` serves the production build locally.
 
-React components live in `src/app`, CodeMirror integration in `src/editor`, starter programs in `src/examples`, and tests in `src/tests`. Keep future language, runtime, execution history and worker modules independent of React.
+React components live in `src/app`, CodeMirror integration in `src/editor`, starter programs in `src/examples`, and tests in `src/tests`. The language frontend, execution machine and worker are independent of React.
 
 ## GitHub Pages
 
