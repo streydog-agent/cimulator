@@ -5,7 +5,7 @@ import type { EvaluatedNode, ExpressionState } from '../runtime/ExpressionState'
 import { expressionSegments, reducedText } from '../visualization/ExpressionSegments'
 import { ReductionWidget } from './ReductionWidget'
 import type { ExecutionEvent } from '../execution/ExecutionEvent'
-import { branchDecorations, focusExpression } from './BranchDecorations'
+import { branchDecorations, focusExpression, skippedMark } from './BranchDecorations'
 import { originalSource } from './OriginalSource'
 
 interface Operation {
@@ -30,6 +30,7 @@ function decorations(doc: Text, operation: Operation) {
   const source = doc.toString()
   // Earlier statements stay inspectable without replaying highlights or motion.
   for (const node of operation.retained ?? []) {
+    if (node.skippedBranch) cues.push(skippedMark(node.skippedBranch))
     const { start, end } = node.range
     const widget = new ReductionWidget(node.id, reducedText(source, node), false, source.slice(start, end))
     cues.push(Decoration.replace({ widget }).range(start, end))

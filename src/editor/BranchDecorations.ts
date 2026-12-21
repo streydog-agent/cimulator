@@ -20,6 +20,11 @@ export function focusExpression(state: ExpressionState | undefined, event: Event
   return { statement, frontier: [...frontier.slice(0, -1), ...transition.operands] }
 }
 
+export function skippedMark({ start, end }: NonNullable<ExecutionEvent['skipped']>) {
+  return Decoration.mark({ class: 'cm-skipped', attributes: { title: 'Skipped during execution' } })
+    .range(start, end)
+}
+
 export function branchDecorations(event: Event, preview?: boolean) {
   const marks: Range<Decoration>[] = []
   if (!event) return marks
@@ -31,9 +36,6 @@ export function branchDecorations(event: Event, preview?: boolean) {
   if (event.grouped && expose(event, preview)) {
     marks.push(operator.range(range.start, range.start + 1), operator.range(range.end - 1, range.end))
   }
-  if (skipped) {
-    marks.push(Decoration.mark({ class: 'cm-skipped', attributes: { title: 'Skipped this step' } })
-      .range(skipped.start, skipped.end))
-  }
+  if (skipped) marks.push(skippedMark(skipped))
   return marks
 }

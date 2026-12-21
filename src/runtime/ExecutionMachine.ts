@@ -241,8 +241,11 @@ export class ExecutionMachine {
         if (top.phase === 'decide') {
           top.phase = 'body'
           const taken = values[0].value !== 0
-          return { type: 'BranchSelected', hasElse: !!node.alternate, taken, focus: node.test.range,
-            skipped: (taken ? node.alternate : node.consequent)?.range }
+          const skipped = (taken ? node.alternate : node.consequent)?.range
+          // The decision belongs to the condition's scope, outside either branch.
+          const condition = this.state.expression?.frontier.at(-1)
+          if (condition && skipped) condition.skippedBranch = skipped
+          return { type: 'BranchSelected', hasElse: !!node.alternate, taken, focus: node.test.range, skipped }
         }
         const branch = values[0].value !== 0 ? node.consequent : node.alternate
         stack.pop()

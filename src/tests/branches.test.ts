@@ -58,18 +58,52 @@ test('nested branches and side effects track each iteration on replay', () => {
   expect(marks(0)).toEqual([])
 })
 
-test('the short-circuit cue gives way to the branch cue, then clears', () => {
-  const source = 'int main(){if(0 && (1/0)) return 1; else return 2;}'
+function skippedTrace(source: string) {
   const vm = new ExecutionMachine(source)
+  const history = new ExecutionHistory(vm, 1)
   let state = createDocument(source, () => {})
-  const skipped: string[] = []
+  const events = []
   for (let event = vm.stepForward(); event; event = vm.stepForward()) {
-    const { expression } = vm.currentView()
-    const effects = highlightOperation.of({ event, expression, range: event.range, error: false, animate: false })
+    history.record(vm, event)
+    events.push(event)
+  }
+  function at(step: number) {
+    const event = history.restore(vm, step)!
+    const { expression, retained } = vm.currentView()
+    const effects = highlightOperation.of({ event, expression, retained, range: event.range, error: false, animate: false })
     state = state.update({ effects }).state
+    const skipped: string[] = []
     state.field(executionDecorations).between(0, source.length, (from, to, deco) => {
       if (deco.spec.class === 'cm-skipped') skipped.push(state.sliceDoc(from, to))
     })
+    return skipped
   }
-  expect(skipped).toEqual(['(1/0)', 'return 1;'])
+  return { events, at }
+}
+
+test('a short circuit gives way to a persistent branch mark through main return and rewind', () => {
+  const { events, at } = skippedTrace('int main(){if(0 && (1/0)) return 1; else return 2;}')
+  const decision = events.find(e => e.type === 'BranchSelected')!
+  for (const event of events.slice(decision.step - 1)) expect(at(event.step)).toEqual(['return 1;'])
+  expect(at(decision.step - 1)).toEqual(['(1/0)'])
+  expect(at(decision.step - 2)).toEqual([])
+  expect(at(events.length)).toEqual(['return 1;'])
+})
+
+test('the containing scope owns the mark, including across calls and alternating loop passes', () => {
+  const { events, at } = skippedTrace(`int f(){return 3;} int main(){int x=0;
+    for(int i=0;i<2;i++) if(i){x=f();}else{x=f()+1;}
+    return x;}`)
+  const calls = events.filter(e => e.type === 'FunctionEntered')
+  expect(calls.map(e => at(e.step))).toEqual([['{x=f();}'], ['{x=f()+1;}']])
+  for (const e of events.filter(e => e.type === 'LoopIteration' || e.type === 'LoopExited')) {
+    expect(at(e.step)).toEqual([])
+  }
+})
+
+test('nested marks clear independently on block exit', () => {
+  const { events, at } = skippedTrace('int main(){int x=0;if(1){if(0)x=1;x=2;}else x=3;return x;}')
+  const write = events.find(e => e.type === 'VariableAssigned' && e.value.value === 2)!
+  expect(at(write.step)).toEqual(['x=1;', 'x=3;'])
+  expect(at(events.length)).toEqual(['x=3;'])
 })

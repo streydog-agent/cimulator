@@ -3,6 +3,7 @@ import type { RuntimeValue } from './Values'
 
 export interface EvaluatedNode extends NodeInfo {
   value: RuntimeValue
+  skippedBranch?: NodeInfo['range']
 }
 
 // Evaluation visits operands in source order. The frontier contains only the
