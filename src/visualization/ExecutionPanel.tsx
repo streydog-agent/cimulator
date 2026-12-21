@@ -1,3 +1,4 @@
+import type { ProjectFiles } from '../language/parser/Project'
 import { hasTransition, timingAt, RevealTimer, type Timing } from './Timing'
 import { Console } from './Console'
 import { TimingSettings } from './TimingSettings'
@@ -58,6 +59,7 @@ function describe(event: ExecutionEvent, source: string) {
 }
 
 interface Props {
+  files?: ProjectFiles
   source: string
   editor: RefObject<EditorView | null>
   timing: Timing
@@ -67,7 +69,7 @@ interface Props {
   close: () => void
 }
 
-export function ExecutionPanel({ source, editor, animate, setAnimate, timing, setTiming, close }: Props) {
+export function ExecutionPanel({ source, files, editor, animate, setAnimate, timing, setTiming, close }: Props) {
   const [expanded, expand] = useState(false)
   const [selected, select] = useState<number>()
   const [response, setResponse] = useState<Response>()
@@ -154,14 +156,14 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
       if (data.type === 'STATE' && ['FunctionEntered', 'FunctionReturned'].includes(data.event?.type ?? '')) select(undefined)
       setBusy(false)
       beginPreview(data)
-    })
+    }, files)
     worker.current = client
     return () => {
       worker.current = null
       client.dispose()
       if (view && editor.current === view) view.dispatch({ effects: highlightOperation.of(null) })
     }
-  }, [source, editor, generation])
+  }, [source, files, editor, generation])
 
   const state = response?.type === 'STATE' ? response : undefined
   const event = state?.event
@@ -206,7 +208,7 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
           ? <mark key={part.nodeId} data-result={reverse.result}><span>{part.text}</span></mark>
           : part.text)}</code>
       </div> : state?.expression && <ExpressionRenderer preview={preview} source={source} expression={state.expression}/>}
-      {state && <ExpressionTree source={source} view={reverse?.from ?? state} frameId={reverse ? undefined : frame?.id}
+      {state && <ExpressionTree files={files} source={source} view={reverse?.from ?? state} frameId={reverse ? undefined : frame?.id}
         preview={preview || !!reverse} animate={animate}/>}
       {state && <CallStackView preview={preview} view={state} selected={frame?.id} select={select} animate={animate}/>}
       {state && <MemoryView key={resetCount} view={state} frameId={frame?.id} animate={animate}/>}

@@ -5,6 +5,7 @@ import type { ExecutionEvent } from './ExecutionEvent'
 // This is a retention estimate, independent of the browser's heap representation.
 function weight(state: ExecutionSnapshot) {
   let bytes = 1024 + state.source.length * 2 + state.scopes.length * 256
+  if (state.files) for (const text of Object.values(state.files)) bytes += 2 * text.length
   for (const entry of state.reductions) bytes += 128 + entry.frontier.length * 256
   for (const frame of state.stack) bytes += 256 + frame.temporaries.length * 64
   for (const call of state.calls) bytes += 512 + (call.suspended?.frontier.length ?? 0) * 256

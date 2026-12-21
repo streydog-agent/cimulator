@@ -6,7 +6,8 @@ import { typeName } from '../language/Types'
 import { beginStatement, reduceNode, type ExpressionState } from './ExpressionState'
 import type { Change, ConversionDetail, ExecutionEvent } from '../execution/ExecutionEvent'
 import { children, type ASTNode, type FunctionDefinition, type NodeInfo, type Declarator } from '../language/parser/AST'
-import { parse } from '../language/parser/Parser'
+import type { ProjectFiles } from '../language/parser/Project'
+import { parseProgram } from '../language/parser/Parser'
 import { checkProgram } from '../language/semantic/CheckProgram'
 import { type Allocation, allocate, initialize, memory, read, release, write, type Memory } from './Memory'
 import { resolve, type Scope } from './Environment'
@@ -44,6 +45,7 @@ export interface ExecutionSnapshot {
   reductions: { depth: number; frameId: number; frontier: ExpressionState['frontier'] }[]
   expression?: ExpressionState
   source: string
+  files?: ProjectFiles
   maxSteps: number
   stack: EvaluationFrame[]
   scopes: Scope[]
@@ -65,10 +67,10 @@ export class ExecutionMachine {
   private readonly checked: ReturnType<typeof checkProgram>
   private state: ExecutionSnapshot
 
-  constructor(source: string, maxSteps = 10000) {
+  constructor(source: string, maxSteps = 10000, files?: ProjectFiles) {
     if (source.length > 50000) throw new RangeError('Source exceeds 50,000 characters.')
     if (!Number.isSafeInteger(maxSteps) || maxSteps < 1) throw new RangeError('Invalid step limit.')
-    this.checked = checkProgram(parse(source))
+    this.checked = checkProgram(parseProgram(source, files))
     const { main, functions, globals } = this.checked
     for (const entries of this.checked.initializers.values()) {
       for (const expr of entries) if (expr) this.nodes.set(expr.id, expr)
@@ -80,21 +82,22 @@ export class ExecutionMachine {
       this.nodes.set(node.id, node)
       pending.push(...children(node))
     }
-    this.state = { source, maxSteps, reductions: [], stack: [frame(main.body), ...globals.reverse().map(frame)], scopes: [],
+    this.state = { source, files: files && { ...files }, maxSteps, reductions: [], stack: [frame(main.body), ...globals.reverse().map(frame)], scopes: [],
       io: consoleState(), memory: memory(), globals: { id: 0, variables: new Map() },
       calls: [{ id: 1, name: 'main', stackBase: 0, scopeBase: 0, args: [] }], nextCall: 2, status: 'ready', event: null }
   }
 
   // Stable node IDs allow the immutable program to be rebuilt from source.
   static resume(snapshot: ExecutionSnapshot) {
-    const machine = new ExecutionMachine(snapshot.source, snapshot.maxSteps)
+    const machine = new ExecutionMachine(snapshot.source, snapshot.maxSteps, snapshot.files)
     machine.restore(snapshot)
     return machine
   }
 
   // Keep the parsed program and its stable node index when navigating within a session.
   restore(snapshot: ExecutionSnapshot) {
-    if (snapshot.source !== this.state.source || snapshot.maxSteps !== this.state.maxSteps) {
+    if (snapshot.source !== this.state.source || JSON.stringify(snapshot.files) !== JSON.stringify(this.state.files) ||
+        snapshot.maxSteps !== this.state.maxSteps) {
       throw new Error('Snapshot belongs to another program or execution configuration.')
     }
     this.state = structuredClone(snapshot)

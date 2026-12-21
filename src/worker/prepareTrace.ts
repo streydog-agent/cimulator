@@ -28,9 +28,8 @@ export function prepareTrace({ source, headers, files, filename = 'main.c' }: Tr
     const units = Object.keys(inputs).filter(name => name.endsWith('.c'))
     let program = ''
     for (const name of units) {
-      if (units.length > 1) program += '// ' + name + '\n'
+      if (units.length > 1) program += (program ? '\n\n' : '') + '// ' + name + '\n'
       program += name === filename ? trace.output : expand(name).output
-      if (units.length > 1) program += '\n\n'
       if (program.length > 1_000_000) throw Error('Expanded project exceeds one million characters.')
     }
     return { ...trace, program }

@@ -1,3 +1,4 @@
+import type { ProjectFiles } from '../language/parser/Project'
 import type { PlaybackRequest, Request, Response } from './WorkerMessages'
 
 // One outstanding operation per client. Discard responses from retired sessions.
@@ -8,7 +9,7 @@ export class WorkerClient {
   private timer?: number
   private readonly receive: (data: Response) => void
 
-  constructor(source: string, receive: (data: Response) => void) {
+  constructor(source: string, receive: (data: Response) => void, files?: ProjectFiles) {
     this.receive = receive
     // Let bursts of edits settle before starting another parser and VM.
     this.timer = window.setTimeout(() => {
@@ -25,7 +26,7 @@ export class WorkerClient {
           if (queued && data.type === 'STATE') this.send(queued)
           else receive(data)
         }
-        this.send({ type: 'LOAD_PROGRAM', source })
+        this.send({ type: 'LOAD_PROGRAM', source, files })
       } catch {
         this.fail('Worker unavailable.')
       }

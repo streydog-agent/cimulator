@@ -1,3 +1,4 @@
+import type { ProjectFiles } from '../language/parser/Project'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, CircleAlert, X } from 'lucide-react'
 import type { SourceRange } from '../language/lexer/Token'
@@ -6,6 +7,7 @@ import { inspect, label } from './inspect'
 import './inspector.css'
 
 interface Props {
+  files?: ProjectFiles
   source: string
   from: number
   to: number
@@ -13,8 +15,8 @@ interface Props {
   close: () => void
 }
 
-export function AstInspector({ source, from, to, select, close }: Props) {
-  const { tree, error, range } = useMemo(() => inspect(source), [source])
+export function AstInspector({ source, files, from, to, select, close }: Props) {
+  const { tree, error, range } = useMemo(() => inspect(source, files), [source, files])
   return <section className="inspector" aria-label="Syntax tree">
     <div className="toolbar">
       Syntax tree

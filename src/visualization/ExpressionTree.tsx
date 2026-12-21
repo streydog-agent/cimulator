@@ -1,3 +1,4 @@
+import type { ProjectFiles } from '../language/parser/Project'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Network } from 'lucide-react'
 import type { View } from '../worker/WorkerMessages'
@@ -5,6 +6,7 @@ import { indexProgram, projectTree, type TreeNode } from './LiveTree'
 import './expressionTree.css'
 
 interface Props {
+  files?: ProjectFiles
   source: string
   view: View
   frameId?: number
@@ -27,8 +29,8 @@ function Branch({ node, select, inspected }: {
   </li>
 }
 
-function Diagram({ source, view, preview, frameId, animate }: Props) {
-  const index = useMemo(() => indexProgram(source), [source])
+function Diagram({ source, files, view, preview, frameId, animate }: Props) {
+  const index = useMemo(() => indexProgram(source, files), [source, files])
   const selected = view.calls.findIndex(c => c.id === frameId)
   const child = selected < 0 ? undefined : view.calls[selected + 1]
   // A callee holds its caller's suspended expression. Use frame IDs so

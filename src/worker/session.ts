@@ -9,7 +9,7 @@ export function createSession() {
     try {
       if (request.type === 'LOAD_PROGRAM') {
         controller = undefined
-        controller = new ExecutionController(request.source)
+        controller = new ExecutionController(request.source, undefined, undefined, request.files)
         if (request.input !== undefined) controller.supplyInput(request.input, true)
       } else {
         switch (request.type) {

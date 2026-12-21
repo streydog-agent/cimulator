@@ -1,3 +1,4 @@
+import { projectTokens, type ProjectFiles } from './Project'
 import { preprocess, type PreprocessOptions } from '../lexer/Preprocess'
 import { SyntaxDiagnostic, type SourceRange, type Token } from '../lexer/Token'
 import type {
@@ -15,6 +16,10 @@ const prefix = ['+', '-', '!', '~', '*', '&', '++', '--']
 
 export function parse(source: string, options?: PreprocessOptions): Program {
   return new Parser(preprocess(source, options)).program(source)
+}
+
+export function parseProgram(source: string, files?: ProjectFiles) {
+  return files ? new Parser(projectTokens(source, files)).program(source) : parse(source)
 }
 
 class Parser {

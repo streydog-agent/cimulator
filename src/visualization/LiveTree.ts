@@ -1,3 +1,4 @@
+import type { ProjectFiles } from '../language/parser/Project'
 import type { ExecutionEvent } from '../execution/ExecutionEvent'
 import { children, type ASTNode } from '../language/parser/AST'
 import type { ExpressionState } from '../runtime/ExpressionState'
@@ -15,9 +16,9 @@ export interface TreeNode {
 
 // Parse the immutable source once per open tree. The same parser and source
 // produce the same node IDs as the worker, even for repeated subexpressions.
-export function indexProgram(source: string) {
+export function indexProgram(source: string, files?: ProjectFiles) {
   const nodes = new Map<number, ASTNode>()
-  const { tree } = inspect(source)
+  const { tree } = inspect(source, files)
   const stack: ASTNode[] = tree ? [tree] : []
   while (stack.length) {
     const node = stack.pop()!

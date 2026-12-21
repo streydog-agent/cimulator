@@ -1,12 +1,13 @@
 import { SyntaxDiagnostic, type SourceRange } from '../language/lexer/Token'
 import { typeName } from '../language/Types'
 import type { ASTNode } from '../language/parser/AST'
-import { parse } from '../language/parser/Parser'
+import type { ProjectFiles } from '../language/parser/Project'
+import { parseProgram } from '../language/parser/Parser'
 
-export function inspect(source: string) {
+export function inspect(source: string, files?: ProjectFiles) {
   try {
     if (source.length > 50000) return { error: 'Inspector limited to 50,000 characters.' }
-    return { tree: parse(source) }
+    return { tree: parseProgram(source, files) }
   } catch (error) {
     if (error instanceof SyntaxDiagnostic) return { error: error.message, range: error.range }
     return { error: 'Unable to inspect this source.' }

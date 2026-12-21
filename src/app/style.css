@@ -119,3 +119,18 @@ main > section:first-of-type { container-type: inline-size }
   .file-tab button { padding: 8px 6px; font-size: 13px }
   .file-tab button + button { padding: 0 3px }
 }
+.source-mode {
+  display: flex; align-items: center; flex: none; gap: 4px; padding: 5px 12px;
+  font-size: 13px; border-bottom: 1px solid var(--line); color: var(--muted);
+}
+.source-mode span { margin-right: 6px }
+.source-mode button { padding: 6px 10px; font-weight: 500 }
+.source-mode button[aria-pressed=true] { background: var(--active); color: var(--accent) }
+@container (max-width: 365px) {
+  .source-mode { padding: 4px 6px; gap: 2px }
+  .source-mode button { padding-inline: 7px }
+}
+.source-mode small { margin-left: auto; white-space: nowrap }
+@container (max-width: 340px) {
+  .source-mode:has(small) span { display: none }
+}

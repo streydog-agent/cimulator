@@ -210,6 +210,19 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
 
 export function tracePreprocess(source: string, options: PreprocessOptions = {}, mode: 'detailed' | 'reductions' = 'detailed') {
   const { tokens, steps, gap } = process(source, options, true, mode === 'reductions')
+  if (mode === 'reductions') {
+    // Remove empty directive lines in the display only. Token spellings,
+    // physical source ranges and __LINE__ have already been resolved.
+    for (const [i, token] of tokens.entries()) {
+      const lastBreak = token.gap.lastIndexOf('\n')
+      if (lastBreak < 0) continue
+      const indent = token.gap.slice(lastBreak + 1)
+      const previous = tokens[i - 1]
+      const separate = previous && previous.text !== '{' && !token.include && token.gap.indexOf('\n') < lastBreak
+      token.gap = (i === 0 ? '' : separate ? '\n\n' : '\n') + indent
+    }
+    return { steps, output: render(tokens, true) }
+  }
   return { steps, output: render(tokens, true) + gap }
 }
 

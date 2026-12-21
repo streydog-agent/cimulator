@@ -12,6 +12,7 @@ import {
 import { CodeEditor } from '../editor/CodeEditor'
 import { createDocument, cursorPosition } from '../editor/EditorExtensions'
 import type { Project } from '../examples/projects'
+import { originalSource } from '../language/parser/Project'
 import { projectNames, useFiles } from './useFiles'
 
 const icons = {
@@ -34,18 +35,6 @@ export function App() {
 
   const [generated, setGenerated] = useState<EditorState>()
   const [target, setTarget] = useState<'ast' | 'execution'>()
-  function setPanel(next: typeof panel) {
-    const needsCode = next === 'execution' || next === 'ast'
-    if (needsCode && !generated && docs.size > 1) {
-      // Use the same expansion as the walkthrough so included code has inspectable ranges.
-      setTarget(next)
-      changePanel('preprocess')
-      return
-    }
-    setTarget(undefined)
-    if (!needsCode) setGenerated(undefined)
-    changePanel(next)
-  }
   const inspect = panel === 'ast'
   const [active, select] = useState<Project>('Arithmetic')
   const [timing, setTiming] = useState(defaults)
@@ -62,8 +51,34 @@ export function App() {
   const timer = useRef<number | undefined>(undefined)
   const help = useRef<HTMLDialogElement>(null)
   const { docs, files, current, addFiles, removeFile, selectFile, edited, reset } = useFiles(active)
+  const [preferences, setPreferences] = useState<Partial<Record<Project, boolean>>>({})
+  const hasDirectives = docs.size > 1 || /^\s*#(?!\s*include\s*<)/m.test(files['main.c'])
+  const expanded = preferences[active] ?? hasDirectives
+  const rawProject = generated && !expanded ? files : undefined
   const state = generated ?? docs.get(current)!
-  const filename = generated ? 'expanded.c' : current
+  const filename = generated ? expanded ? 'expanded.c' : 'project.c' : current
+
+  function setPanel(next: typeof panel, expand = expanded) {
+    setTarget(undefined)
+    setGenerated(undefined)
+    if (next === 'execution' || next === 'ast') {
+      setPreferences(old => ({ ...old, [active]: expand }))
+      if (expand) {
+        setTarget(next)
+        changePanel('preprocess')
+        return
+      }
+      if (docs.size > 1) setGenerated(createDocument(originalSource(files), setGenerated, true))
+    }
+    changePanel(next)
+  }
+
+  function chooseSource(expand: boolean) {
+    if (expand === expanded) return
+    setPreferences(old => ({ ...old, [active]: expand }))
+    if (panel === 'execution' || panel === 'ast' || target) setPanel(target ?? panel, expand)
+  }
+
   function add() {
     const name = window.prompt('New file name (.h or .c)', 'example.h')?.trim()
     if (!name) return
@@ -158,6 +173,13 @@ export function App() {
           </div>)}
           <button title="Add file" onClick={add}><FilePlus2/></button>
         </div>}
+        {panel !== 'preprocess' && <div className="source-mode" role="group" aria-label="Simulation source">
+          <span>{panel === 'execution' ? 'Source' : 'Simulate'}</span>
+          {[true, false].map(value => <button key={String(value)} aria-pressed={expanded === value}
+            title={(panel === 'execution' ? 'Restart simulation with ' : 'Simulate with ') + (value ? 'expanded macros' : 'original source')}
+            onClick={() => chooseSource(value)}>{value ? 'Expanded' : 'Unexpanded'}</button>)}
+          {panel === 'execution' && <small>Restarts run</small>}
+        </div>}
         <CodeEditor state={state} editor={editor}/>
         <footer>
           <button onClick={() => help.current?.showModal()} title="Keyboard shortcuts"><Keyboard/><span>Shortcuts</span></button>
@@ -168,13 +190,14 @@ export function App() {
       {panel === 'preprocess' && <PreprocessPanel key={active + current} source={source} editor={editor}
         animate={animate} timing={timing} autoOpen={!!target} filename={current} files={files} addFiles={addFiles} close={() => setPanel(null)}
         run={output => {
+          setPreferences(old => ({ ...old, [active]: true }))
           setGenerated(createDocument(output, setGenerated, true))
           changePanel(target ?? 'execution')
           setTarget(undefined)
         }}/>}
-      {panel === 'execution' && <ExecutionPanel key={active + ':' + source} source={source}
+      {panel === 'execution' && <ExecutionPanel files={rawProject} key={active + ':' + expanded + ':' + source} source={source}
         editor={editor} timing={timing} setTiming={setTiming} animate={animate} setAnimate={setAnimate} close={() => setPanel(null)}/>}
-      {inspect && <AstInspector source={source} from={state.selection.main.from} to={state.selection.main.to}
+      {inspect && <AstInspector files={rawProject} source={source} from={state.selection.main.from} to={state.selection.main.to}
         close={() => setPanel(null)}
         select={({ start, end }) => {
           editor.current?.dispatch({ selection: { anchor: start, head: end }, scrollIntoView: true })
