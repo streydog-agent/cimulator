@@ -8,7 +8,10 @@
 `)<n;t.gap=(e===0?``:o?`
 
 `:`
-`)+i}return{steps:i,output:f(r,!0)}}return{steps:i,output:f(r,!0)+a}}function E({source:t,headers:n,files:r,filename:i=`main.c`}){let a={...r,[i]:t},o={...n,...a},s=i,c;try{function l(e){if(s=e,a[e].length>5e4)throw Error(`Source exceeds 50,000 characters.`);return T(a[e],{headers:o,filename:e},`reductions`)}c=l(i);let e=Object.keys(a).filter(e=>e.endsWith(`.c`)),t=``;for(let n of e)if(e.length>1&&(t+=(t?`
+`)+i}return{steps:i,output:f(r,!0)}}return{steps:i,output:f(r,!0)+a}}function E(e){let t=Object.keys(e),n=``,r=0,i=t.map(i=>{if(t.length>1){let e=n?n.endsWith(`
+`)?`
+`:`
 
-`:``)+`// `+n+`
-`),(t+=n===i?c.output:l(n).output).length>1e6)throw Error(`Expanded project exceeds one million characters.`);return{...c,program:t}}catch(t){let n=t instanceof Error?t.message:`Unable to preprocess this source.`;return c?{...c,program:``,projectError:s+` — `+n}:{error:n,range:t instanceof e?t.range:void 0}}}self.onmessage=({data:e})=>self.postMessage(E(e))})();
+`:``;n+=e+`// `+i+`
+`,r+=e.length+1}let a={name:i,offset:n.length,lines:r};return n+=e[i],r+=e[i].split(`
+`).length-1,a});return{source:n,units:i}}function D(e){return E(e).source}function O({source:t,headers:n,files:r,filename:i=`main.c`}){let a={...r,[i]:t},o={...n,...a},s=i,c;try{function l(e){if(s=e,a[e].length>5e4)throw Error(`Source exceeds 50,000 characters.`);return T(a[e],{headers:o,filename:e},`reductions`)}c=l(i);let e=Object.keys(a).filter(e=>e.endsWith(`.c`)),t={},n=0;for(let r of e)if(t[r]=r===i?c.output:l(r).output,(n+=t[r].length)>1e6)throw Error(`Expanded project exceeds one million characters.`);return{...c,program:D(t),units:t}}catch(t){let n=t instanceof Error?t.message:`Unable to preprocess this source.`;return c?{...c,program:``,projectError:s+` — `+n}:{error:n,range:t instanceof e?t.range:void 0}}}self.onmessage=({data:e})=>self.postMessage(O(e))})();
