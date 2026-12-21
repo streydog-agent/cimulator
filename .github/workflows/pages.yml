@@ -1,6 +1,7 @@
 name: Static site
 on:
   push:
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
 
@@ -24,6 +25,8 @@ jobs:
       - run: npx playwright install --only-shell chromium firefox webkit
         timeout-minutes: 5
       - run: npm run test:browser
+      - run: npm run build:offline
+      - run: npm run test:offline
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'workflow_dispatch'
         with:

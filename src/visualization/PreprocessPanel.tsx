@@ -1,3 +1,4 @@
+import { preprocessWorker } from '../worker/constructors'
 import { AboutContext } from '../app/AboutContext'
 import { useContext } from 'react'
 import { ProblemView } from './ProblemView'
@@ -94,7 +95,7 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
     play(false)
     let worker: Worker
     try {
-      worker = new Worker(new URL('../worker/preprocess.worker.ts', import.meta.url), { type: 'module' })
+      worker = preprocessWorker()
     } catch {
       setResult({ error: 'Preprocessor worker unavailable.' })
       return

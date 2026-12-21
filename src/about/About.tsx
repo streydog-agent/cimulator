@@ -24,6 +24,11 @@ function Intro() {
       <li>Open Console to set input before starting or send a line when the program asks for it. Use EOF to end input.</li>
       <li>For macros and headers, choose Preprocess to follow each expansion. Expanded shows the resulting code. Unexpanded keeps the original spelling.</li>
     </ol>
+    {location.protocol !== "file:" && <>
+      <h2>Run offline</h2>
+      <p>Extract the ZIP and open <code>Cimulator.html</code> in a modern browser. No installation or internet connection is required. External documentation links still need internet access.</p>
+      <a href="https://github.com/streydog-agent/cimulator/releases/latest/download/Cimulator-offline.zip">Download offline version (ZIP)</a>
+    </>}
     <h2>Keeping your work</h2>
     <p>Drafts and preferences stay in this browser when local storage is available. Use Download in the editor for each file you want to keep. Reloading clears execution history and undo. Returning from this page keeps your session.</p>
     <a href="https://github.com/streydog-agent/cimulator">Source code and contributor guide ↗</a>

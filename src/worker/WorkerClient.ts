@@ -1,3 +1,4 @@
+import { interpreterWorker } from './constructors'
 import type { Limits } from '../execution/Limits'
 import type { ProjectFiles } from '../language/parser/Project'
 import type { PlaybackRequest, Request, Response } from './WorkerMessages'
@@ -22,7 +23,7 @@ export class WorkerClient {
 
   private start() {
     try {
-      const worker = new Worker(new URL('./interpreter.worker.ts', import.meta.url), { type: 'module' })
+      const worker = interpreterWorker()
       this.worker = worker
       worker.onerror = worker.onmessageerror = () => {
         if (worker === this.worker) this.fail('Worker unavailable.')

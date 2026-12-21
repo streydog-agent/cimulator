@@ -4,6 +4,12 @@
 
 Cimulator is a browser-based C teaching environment. Step into a call, see an expression reduce in place, follow a pointer to the bytes it changes, then rewind to check what happened. Student programs run in a custom TypeScript interpreter inside a Web Worker. The site needs only static hosting.
 
+## Run offline
+
+[Download the latest offline ZIP](https://github.com/streydog-agent/cimulator/releases/latest/download/Cimulator-offline.zip). Extract it and open **Cimulator.html** in a modern browser. No web server, Node.js or Python is needed. The two workers run from embedded code. External documentation links require internet access. Local browser storage for files varies, so download copies of any work you want to keep.
+
+To build from source, use Node.js 24, run `npm ci`, then `npm run build:offline`. The result is `offline/Cimulator.html`. The regular `npm run build` still produces the multi-file site in `dist/`.
+
 ## Try a first program
 
 Open **Browse** (Browse examples), choose **Nested calls**, then **Open example**. Select **Simulate** and **Step forward**. Watch the initializer change in the editor.

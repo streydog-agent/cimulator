@@ -1,0 +1,42 @@
+name: Offline release
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Verify release version
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:offline
+      - name: Package and extract the single HTML file
+        run: |
+          zip -j -9 -X Cimulator-offline.zip offline/Cimulator.html
+          unzip Cimulator-offline.zip -d extracted
+      - run: npx playwright install --with-deps --only-shell chromium
+        timeout-minutes: 5
+      - run: npm run test:offline -- extracted/Cimulator.html
+      - name: Publish the verified ZIP on GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" Cimulator-offline.zip \
+            --verify-tag --title "Cimulator ${GITHUB_REF_NAME#v}" \
+            --notes "Download **Cimulator-offline.zip**, extract it, and double-click **Cimulator.html** in a modern browser. No installation or local server is needed. The editor, interpreter, preprocessor, examples and interactive guide work offline. External reference links require internet access.
+
+          [Open the online simulator](https://streydog-agent.github.io/cimulator/) · [Getting started](https://streydog-agent.github.io/cimulator/#about)" \
+            --generate-notes

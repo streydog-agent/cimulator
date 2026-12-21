@@ -49,3 +49,11 @@ Link the issue and summarize the behavior change, verification, branch, commit a
 The [Static site workflow](.github/workflows/) runs on pushes and pull requests. The production site publishes static assets from the root of `gh-pages`. For an authorized deployment, build the tested main commit, publish the contents of `dist/` with `.nojekyll` preserved, and remove obsolete hashed assets. The workflow's manual Pages job is for repositories configured to deploy via Actions.
 
 Verify the [project URL](https://streydog-agent.github.io/cimulator/) and [direct About link](https://streydog-agent.github.io/cimulator/#about) after deployment. Reload both, check the worker starts and step through an example. Vite uses a relative base so scripts, lazy chunks and worker modules must resolve under `/cimulator/`. Serving from a domain root alone can hide broken project paths.
+
+## Publishing an offline release
+
+Run `npm run build:offline` to generate `offline/Cimulator.html`. This target bundles the same application, styles, lazy pages and both workers in one file. It leaves the Pages output in `dist/` untouched. Run `npm run test:offline` after installing Playwright Chromium to check direct file access with networking disabled.
+
+1. Update the package and lockfile with `npm version X.Y.Z --no-git-tag-version`, replacing X.Y.Z with the new stable version. Commit and merge the change to main.
+2. After the Static site checks pass, tag the tested commit with `git tag -a vX.Y.Z -m "Cimulator X.Y.Z"` and push it with `git push origin vX.Y.Z`.
+3. The [release workflow](.github/workflows/release.yml) checks that the tag matches the package, runs tests, builds the offline app, creates the ZIP, tests its extracted contents and publishes the GitHub Release. Keep the asset name `Cimulator-offline.zip` stable for the About page. If the workflow fails, inspect its logs before retrying. Published releases are never overwritten by the workflow.
