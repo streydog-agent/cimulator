@@ -52,6 +52,8 @@ Verify the [project URL](https://streydog-agent.github.io/cimulator/) and [direc
 
 ## Publishing an offline release
 
+A Pages deployment is independent of a GitHub Release. Keep the previous release and download available while the owner reviews live changes. Wait for explicit release approval before bumping the version, pushing a version tag or publishing a release. A release can cover several milestones.
+
 Run `npm run build:offline` to generate `offline/Cimulator.html`. This target bundles the same application, styles, lazy pages and both workers in one file. It leaves the Pages output in `dist/` untouched. Run `npm run test:offline` after installing Playwright Chromium to check direct file access with networking disabled.
 
 1. Update the package and lockfile with `npm version X.Y.Z --no-git-tag-version`, replacing X.Y.Z with the new stable version. Commit and merge the change to main.

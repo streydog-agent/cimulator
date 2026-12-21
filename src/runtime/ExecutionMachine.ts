@@ -7,7 +7,7 @@ import { appendInput, consoleState, WaitingForInput, type ConsoleState } from '.
 import { stdio } from './Stdio'
 import { builtin, runBuiltin } from './Builtins'
 import { initializeString, stringLiteral } from './Strings'
-import { isPointer, typeName } from '../language/Types'
+import { isInteger, isPointer, typeName } from '../language/Types'
 import { beginStatement, reduceNode, type ExpressionState } from './ExpressionState'
 import type { Change, ConversionDetail, ExecutionEvent } from '../execution/ExecutionEvent'
 import { children, type ASTNode, type FunctionDefinition, type NodeInfo, type Declaration, type Parameter } from '../language/parser/AST'
@@ -182,6 +182,11 @@ export class ExecutionMachine {
       leaving: this.leavingStorage(), status, event, scopes, expression, calls, allocations, released, loops, retained, io: this.state.io })
   }
 
+  activeCall() {
+    const { name, id } = this.state.calls.at(-1) ?? { name:'main', id: 1 }
+    return { name, id }
+  }
+
   isLiteral(event: ExecutionEvent) {
     return event.type === 'ExpressionEvaluated' && this.nodes.get(event.nodeId)?.kind === 'Literal'
   }
@@ -205,7 +210,14 @@ export class ExecutionMachine {
     return structuredClone(state.event)
   }
 
-  stepForward(): ExecutionEvent | null {
+  stepForward(trace?: import('./Access').Touch[]): ExecutionEvent | null {
+    if (!trace) return this.nextEvent()
+    this.state.memory.trace = trace
+    try { return this.nextEvent() }
+    finally { delete this.state.memory.trace }
+  }
+
+  private nextEvent(): ExecutionEvent | null {
     const state = this.state
     if (state.status === 'waiting' || state.status === 'completed' || state.status === 'error') return null
     state.status = 'running'
@@ -338,10 +350,28 @@ export class ExecutionMachine {
       stack.at(-1)!.temporaries.push(value)
       return { type: 'ExpressionEvaluated', value, ...(pointerBase && { pointerBase }) }
     }
+    // Capture the actual operands after promotions. Compound assignments
+    // may convert the result again for storage, so retain it separately.
+    const bits = (change: Change, operator: string, result: RuntimeValue,
+      left: RuntimeValue, right?: RuntimeValue): Change => {
+      if (operator !== '&' && operator !== '|' && operator !== '^' && operator !== '~' &&
+        operator !== '<<' && operator !== '>>') return change
+      if (node.kind !== 'Binary' && node.kind !== 'Assignment' && node.kind !== 'Unary') return change
+      const promoted = (value: RuntimeValue, id: number) => {
+        for (const item of conversions) {
+          if (item.context === 'Arithmetic' && item.id === id && item.after) value = item.after
+        }
+        return value
+      }
+      change.bitOperation = node.kind === 'Unary'
+        ? { operator, left: promoted(left, node.operand.id), result }
+        : { operator, left: promoted(left, node.left.id), right: promoted(right!, node.right.id), result }
+      return change
+    }
     const store = (pointer: RuntimeValue, input: RuntimeValue, observe: ObserveConversion, previous?: RuntimeValue): Change => {
       const { block, index } = locate(memory, pointer)
       const beforeWrite = block.initialized[index] ? read(block, index) : undefined
-      const value = (node.kind === 'Declaration' ? initialize : write)(block, input, index, observe)
+      const value = (node.kind === 'Declaration' ? initialize : write)(block, input, index, observe, memory.trace)
       stack.pop()
       // Only enclosing expressions consume the result of a side effect.
       const parent = stack.at(-1)
@@ -366,7 +396,7 @@ export class ExecutionMachine {
         top.phase = 'finish'
         return { type: 'PointerDereferenced', name, address }
       }
-      const loaded = read(block, index)
+      const loaded = read(block, index, memory.trace)
       const dimensions = this.checked.dimensions.get(node.id)
       const value = dimensions?.length && dimensions[0] === 0
         ? { ...loaded, dimensions: dimensions.slice(1) } : loaded
@@ -590,7 +620,7 @@ export class ExecutionMachine {
           const argIndex = top.cursor
           const parameter = fn.parameters[argIndex]
           const block = this.allocate(parameter)
-          const value = initialize(block, values[top.cursor], 0, record(top.callback ? node : node.args[top.cursor], 'Parameter'))
+          const value = initialize(block, values[top.cursor], 0, record(top.callback ? node : node.args[top.cursor], 'Parameter'), memory.trace)
           // Keep the caller’s evaluated arguments intact. Only parameter storage receives the converted value.
           top.cursor++
           return { type: 'ParameterBound', argIndex, name: parameter.name, value, address: block.address,
@@ -652,14 +682,14 @@ export class ExecutionMachine {
           if (field.expr && !values.length) return evaluate(field.expr)
           const view = typedView(block, field.type, field.offset, [])
           const previous = view.initialized[0] ? read(view) : undefined
-          const value = initialize(view, values.pop() ?? int(0), 0, field.expr && record(field.expr, 'Initialization'))
+          const value = initialize(view, values.pop() ?? int(0), 0, field.expr && record(field.expr, 'Initialization'), memory.trace)
           markUnions(block, field.unions)
           if (++top.cursor >= fields.length) stack.pop()
           return { type: 'VariableAssigned', previous, sourceRange: field.expr?.range,
             name: block.name + field.name, value, address: view.address }
         }
         if (block.array && init?.kind === 'Literal' && init.type === 'string') {
-          initializeString(block, init.raw)
+          initializeString(block, init.raw, memory.trace)
           stack.pop()
           return { type: 'StringInitialized', name: block.name, address: block.address }
         }
@@ -668,7 +698,7 @@ export class ExecutionMachine {
           if (child && !values.length) return evaluate(child)
           const index = top.cursor++
           const previous = block.initialized[index] ? read(block, index) : undefined
-          const value = initialize(block, values.pop() ?? int(0), index, child && record(child, 'Initialization'))
+          const value = initialize(block, values.pop() ?? int(0), index, child && record(child, 'Initialization'), memory.trace)
           if (top.cursor === block.count) stack.pop()
           return { type: 'VariableAssigned', previous, sourceRange: child?.range, name: elementName(block, index), value, address: addressOf(block, index).value }
         }
@@ -718,12 +748,19 @@ export class ExecutionMachine {
         }
         return access(addressOf(block), false)
       }
-      case 'Cast':
+      case 'Cast': {
         if (top.phase === 'start') {
           top.phase = 'finish'
           return evaluate(node.operand)
         }
-        return deliver(cast(typeName(node.target), values[0] ?? int(0)))
+        const before = values[0] ?? int(0)
+        const after = cast(typeName(node.target), before)
+        const number = (type: string) => isInteger(type) || type === 'float' || type === 'double'
+        if (before.type !== after.type && number(before.type) && number(after.type)) {
+          record(node.operand, 'Cast')({ before, after, target: after.type })
+        }
+        return deliver(after)
+      }
       case 'Sizeof':
         return deliver(numeric('size_t', this.checked.sizes.get(node.id)!))
       case 'Conditional': {
@@ -789,19 +826,23 @@ export class ExecutionMachine {
         }
         if (update) {
           const { block, index } = locate(memory, values[0])
-          const previous = read(block, index)
+          const previous = read(block, index, memory.trace)
           return store(values[0], operate(memory, node.operator[0], previous, int(1),
             record(node.operand, 'Arithmetic')), record(node, 'Assignment'), node.postfix ? previous : undefined)
         }
-        return deliver(unary(node.operator, values[0], record(node.operand, 'Arithmetic')))
+        const result = unary(node.operator, values[0], record(node.operand, 'Arithmetic'))
+        return bits(deliver(result), node.operator, result, values[0])
       }
       case 'Assignment': {
         if (!values.length) return evaluate(node.left, 'write')
         if (values.length === 1) return evaluate(node.right)
         if (node.operator === '=') return store(values[0], values[1], record(node.right, 'Assignment'))
         const { block, index } = locate(memory, values[0])
-        return store(values[0], operate(memory, node.operator.slice(0, -1), read(block, index), values[1],
-          record(node.left, 'Arithmetic'), record(node.right, 'Arithmetic')), record(node, 'Assignment'))
+        const operator = node.operator.slice(0, -1)
+        const left = read(block, index, memory.trace)
+        const result = operate(memory, operator, left, values[1],
+          record(node.left, 'Arithmetic'), record(node.right, 'Arithmetic'))
+        return bits(store(values[0], result, record(node, 'Assignment')), operator, result, left, values[1])
       }
       case 'Binary': {
         if (!values.length) return evaluate(node.left)
@@ -814,7 +855,8 @@ export class ExecutionMachine {
         }
         const context = ['<', '>', '<=', '>=', '==', '!='].includes(node.operator) ? 'Comparison' : 'Arithmetic'
         const result = operate(memory, node.operator, values[0], values[1], record(node.left, context), record(node.right, context))
-        return deliver(result, isPointer(result.type) ? values.find(value => isPointer(value.type)) : undefined)
+        const change = deliver(result, isPointer(result.type) ? values.find(value => isPointer(value.type)) : undefined)
+        return bits(change, node.operator, result, values[0], values[1])
       }
       default:
         throw new Error('Unsupported node ' + node.kind)

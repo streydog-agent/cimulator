@@ -15,7 +15,7 @@ export function display(value: RuntimeValue, enums?: Program['enums']) {
       .filter(([, n]) => n === value.value).map(([name]) => name)
     if (names.length) return names.join(' / ') + ' (' + value.value + ')'
   }
-  return String(value.value)
+  return Object.is(value.value, -0) ? '-0' : String(value.value)
 }
 
 export function declarationLabel(type: string, name: string, shape = '') {

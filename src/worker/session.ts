@@ -33,7 +33,7 @@ export function createSession() {
         }
       }
       if (!controller) throw new Error('Load a program first.')
-      return { type: 'STATE', ...controller.currentView() }
+      return { type: 'STATE', ...controller.currentView(), ...controller.variableData }
     } catch (error) {
       if (error instanceof SyntaxDiagnostic) return {
         type: 'ERROR', message: 'Syntax error · ' + error.message, range: error.range,

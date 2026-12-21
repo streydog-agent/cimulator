@@ -1,0 +1,13 @@
+.access-history { background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:8px; margin:6px 0; color:var(--text); overflow-wrap:anywhere }
+.access-history > div:not(.access-rows) { display:flex; align-items:center; gap:3px; flex-wrap:wrap }
+.access-history h4 { margin:0; flex:1; font-size:14px }
+.access-history button { padding:6px; font-size:12px; gap:3px }
+.access-history button[aria-pressed=true], .access-history button[aria-current] { background:var(--active); color:var(--accent) }
+.access-nav { margin-block:6px; border-block:1px solid var(--line) }
+.access-nav button { flex:1 0 auto; color:var(--blue) }
+.access-rows { max-height:210px; position:relative; overflow:auto; margin-top:4px }
+.access-rows button { display:grid; width:100%; grid-template-columns:auto 1fr; text-align:left; border-top:1px solid var(--line); border-radius:0 }
+.access-rows code { justify-self:end; font-size:13px }
+.access-rows small { grid-column:1 / -1 }
+.access-rows button[data-future=true] b:after { content:' · replay'; font-weight:400 }
+@media (max-width:760px) { .access-history button { min-height:36px } }

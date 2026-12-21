@@ -11,7 +11,8 @@ export interface Segment {
 export function reducedText(source: string, node: EvaluatedNode) {
   // Keep adjacent minus signs from looking like a decrement.
   const number = node.value.value
-  return number < 0 && source[node.range.start - 1] === '-' ? '(' + number + ')' : display(node.value)
+  const text = display(node.value)
+  return (number < 0 || Object.is(number, -0)) && source[node.range.start - 1] === '-' ? '(' + text + ')' : text
 }
 
 function segments(source: string, range: SourceRange, nodes: EvaluatedNode[], active?: number) {

@@ -1,0 +1,16 @@
+.cells:has(.float-inspector) { max-height: min(660px, 75dvh) }
+.float-inspector {
+  color: var(--text); line-height: 1.45; min-width: 0; border-top: 1px solid var(--line);
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; padding-top: 8px; overflow-wrap: anywhere;
+}
+.float-inspector b { margin: 0 }
+.float-inspector > button {
+  display: grid; grid-template-columns: 5em minmax(0, 1fr) auto; padding: 6px;
+  gap: 6px; text-align: left; color: var(--text); background: var(--surface); min-height: 34px;
+  border: 1px solid var(--line);
+}
+.float-inspector > button[aria-pressed=true], .float-inspector > button[data-byte=true] {
+  border-color: var(--accent); background: var(--active); color: var(--accent)
+}
+.float-inspector > button small { grid-column: 3; text-align: right }
+.float-conversion { display: block; color: var(--muted); font-size: 12px }

@@ -1,3 +1,4 @@
+import { touch, summary, preview, type Touch } from './Access'
 import { markUnions, readRecord, writeRecord } from './Records'
 import type { HeapSite, HeapState } from './Heap'
 import { alignOf, isEnum, isRecord, maxArrayElements, isConst, isPointer, sizeOf, unqualified, unsigned } from '../language/Types'
@@ -36,6 +37,7 @@ export interface Allocation {
 }
 
 export interface Memory {
+  trace?: Touch[]
   heap?: HeapState
   limitKiB: number
   allocations: Map<number, Allocation>
@@ -66,11 +68,14 @@ export function allocate(mem: Memory, name: string, type: CType, scopeId: number
     bytes: new Uint8Array(size), initialized: new Uint8Array(isRecord(type) ? size : count).fill(frameId ? 0 : 1),
   }
   mem.allocations.set(address, allocation)
+  mem.trace?.push(touch(allocation, 'declare'))
   return allocation
 }
 
 export function release(mem: Memory, address: number) {
-  mem.released.push(mem.allocations.get(address)!)
+  const block = mem.allocations.get(address)!
+  mem.trace?.push(touch(block, 'end'))
+  mem.released.push(block)
   mem.allocations.delete(address)
 }
 
@@ -126,14 +131,28 @@ function offsetOf(block: Allocation, index: number) {
   return index * sizeOf(block.type)
 }
 
-export function read(block: Allocation, index = 0): RuntimeValue {
+export function read(block: Allocation, index = 0, trace?: Touch[]): RuntimeValue {
+  const value = load(block, index)
+  if (trace) {
+    const size = sizeOf(block.type)
+    const item = touch(block, 'read', index * size, size)
+    item.after = value.record ? preview(block, index * size, size) : summary(value)
+    trace.push(item)
+  }
+  return value
+}
+
+// An earlier typed view may now see bytes initialized through a second alias.
+function initializedAt(block: Allocation, index: number, offset: number) {
+  if (!block.root) return !!block.initialized[index]
+  const start = (block.byteOffset ?? 0) + offset
+  return !block.root.initialized.subarray(start, start + sizeOf(block.type)).includes(0)
+}
+
+function load(block: Allocation, index: number): RuntimeValue {
   const offset = offsetOf(block, index)
   if (isRecord(block.type)) return readRecord(block, index)
-  // An earlier typed view may now see bytes initialized through a second alias.
-  const start = (block.byteOffset ?? 0) + offset
-  const ready = block.root
-    ? !block.root.initialized.subarray(start, start + sizeOf(block.type)).includes(0)
-    : block.initialized[index]
+  const ready = initializedAt(block, index, offset)
   if (block.region === 'heap' && !ready) {
     throw new UndefinedBehavior('Uninitialized bytes in ' + block.name + '. Write the value before reading it.')
   }
@@ -157,13 +176,28 @@ export function read(block: Allocation, index = 0): RuntimeValue {
   return info ? { ...info, type, value } : { type, value }
 }
 
-export function write(block: Allocation, input: RuntimeValue, index = 0, observe?: ObserveConversion) {
+export function write(block: Allocation, input: RuntimeValue, index = 0, observe?: ObserveConversion, trace?: Touch[]) {
   if (block.readOnly) throw new UndefinedBehavior('Cannot write to read-only storage ' + block.name + '.')
-  return initialize(block, input, index, observe)
+  return initialize(block, input, index, observe, trace, 'write')
 }
 
 // Declaration and static literal initialization are permitted even for const storage.
-export function initialize(block: Allocation, input: RuntimeValue, index = 0, observe?: ObserveConversion) {
+export function initialize(block: Allocation, input: RuntimeValue, index = 0, observe?: ObserveConversion,
+  trace?: Touch[], kind: 'init' | 'write' = 'init') {
+  if (!trace) return store(block, input, index, observe)
+  const size = sizeOf(block.type)
+  const offset = offsetOf(block, index)
+  const item = touch(block, kind, offset, size)
+  if (isRecord(block.type)) item.before = preview(block, offset, size)
+  else if (initializedAt(block, index, offset)) item.before = summary(load(block, index))
+  const result = store(block, input, index, observe)
+  item.after = result.record ? preview(block, offset, size) : summary(result)
+  if (!result.record && input.type !== result.type) item.convertedFrom = { type: input.type, value: input.value }
+  trace.push(item)
+  return result
+}
+
+function store(block: Allocation, input: RuntimeValue, index: number, observe?: ObserveConversion) {
   const offset = offsetOf(block, index)
   if (isRecord(block.type)) {
     const value = writeRecord(block, input, index)

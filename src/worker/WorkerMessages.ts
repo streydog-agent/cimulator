@@ -18,7 +18,7 @@ export type PlaybackRequest =
   | { type: 'SEEK'; step: number }
 
 export type Request = { type: 'LOAD_PROGRAM'; source: string; files?: ProjectFiles; input?: string; limits?: Limits } | PlaybackRequest
-export type View = ReturnType<ExecutionController['currentView']>
+export type View = ReturnType<ExecutionController['currentView']> & import('../execution/VariableHistory').VariableData
 export type Response =
   | ({ type: 'STATE' } & View)
   | { type: 'ERROR'; message: string; range?: SourceRange; diagnostics?: CompileDiagnostic[] }

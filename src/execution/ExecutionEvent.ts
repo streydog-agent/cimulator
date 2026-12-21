@@ -2,6 +2,13 @@ import type { SourceRange } from '../language/lexer/Token'
 import type { NodeInfo } from '../language/parser/AST'
 import type { Conversion, RuntimeValue } from '../runtime/Values'
 
+export interface BitOperationDetail {
+  operator: '&' | '|' | '^' | '~' | '<<' | '>>'
+  left: RuntimeValue
+  right?: RuntimeValue
+  result: RuntimeValue
+}
+
 type Change = (
   | import('../runtime/Heap').HeapChange
   | { type: 'FunctionResolved'; name: string; focus: SourceRange; value: RuntimeValue }
@@ -24,10 +31,10 @@ type Change = (
   | { type: 'VariableAssigned' | 'VariableRead'; previous?: RuntimeValue; result?: RuntimeValue; sourceRange?: SourceRange; address: number; name: string; value: RuntimeValue }
   | { type: 'ExpressionEvaluated' | 'ProgramReturned'; pointerBase?: RuntimeValue; value: RuntimeValue }
   | { type: 'RuntimeError' | 'UndefinedBehavior' | 'ResourceLimit'; message: string }
-) & { skipped?: SourceRange }
+) & { skipped?: SourceRange; bitOperation?: BitOperationDetail }
 
 export type ConversionDetail = Conversion & NodeInfo & {
-  context: 'Arithmetic' | 'Initialization' | 'Assignment' | 'Parameter' | 'Return' | 'Comparison'
+  context: 'Arithmetic' | 'Initialization' | 'Assignment' | 'Parameter' | 'Return' | 'Comparison' | 'Cast'
 }
 
 export type ExecutionEvent = Change & {

@@ -30,7 +30,7 @@ try {
   await page.getByTitle('Simulate', { exact: true }).click()
   await button('Play').click()
   await expect(page.locator('.operation')).toContainText('main returned 3')
-  for (const [name, result] of [['Malloc and free', 20], ['Function pointers', 4], ['Struct padding', 20]]) {
+  for (const [name, result] of [['Malloc and free', 20], ['Function pointers', 4], ['Struct padding', 20], ['Bit masks', 2], ['Float precision', 0]]) {
     await page.getByTitle('Close execution').click()
     await page.locator('nav').getByText(name, { exact: true }).click()
     await page.getByTitle('Simulate', { exact: true }).click()
@@ -43,6 +43,8 @@ try {
   await page.getByRole('link', { name: 'About', exact: true }).click()
   await button('Next').click()
   await expect(page.locator('.demo-title')).toContainText('Step 1')
+  await page.getByRole('link', { name: 'Inspecting values', exact: true }).first().click()
+  await expect(page.getByRole('heading', { name: 'Inspecting values', exact: true })).toBeVisible()
   expect(workers.length).toBeGreaterThanOrEqual(3)
   expect(workers.every(url => url.startsWith('blob:') || url.startsWith('data:'))).toBeTruthy()
   expect(errors).toEqual([])

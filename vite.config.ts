@@ -8,6 +8,7 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
+            { name: "react", test: /node_modules\/(react|react-dom|scheduler)\// },
             { name: "highlighting", test: /node_modules\/(@lezer|@codemirror\/lang-cpp)\// },
             { name: "editor", test: /node_modules\/(@codemirror|codemirror)\// },
           ],

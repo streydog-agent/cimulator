@@ -14,6 +14,7 @@ import { MemoryView as Storage } from './MemoryView'
 import { setHoverValues } from '../editor/EditorTools'
 import { pausedOperation } from './CallFrames'
 import { CallStackView } from './CallStackView'
+import { BitOperation } from './BitInspector'
 import { ConversionView } from './ConversionView'
 import { ValueTransfer } from './ValueTransfer'
 import { ExpressionTree } from './ExpressionTree'
@@ -93,8 +94,8 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
   const [selected, select] = useState<number>()
   const [response, setResponse] = useState<Response>()
   const [generation, restart] = useState(0)
-  const seekFromHeap = useRef<((step: number) => void) | null>(null)
-  const seek = useCallback((step: number) => seekFromHeap.current?.(step), [])
+  const timelineSeek = useRef<((step: number) => void) | null>(null)
+  const seek = useCallback((step: number) => timelineSeek.current?.(step), [])
   const [resetCount, setResetCount] = useState(0)
   const [busy, setBusy] = useState(true)
   const worker = useRef<WorkerClient | null>(null)
@@ -283,6 +284,7 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
       {state && <Console key={'console-' + resetCount} view={state} send={send} disabled={busy}/>}
       {state && <ValueTransfer editor={editor} view={state} busy={busy || !!paused} preview={preview || !!reverse}
         duration={animate ? transferDuration : 0}/>}
+      {!error && !paused && <BitOperation event={reverse?.from.event ?? event} preview={preview || !!reverse} animate={animate && !fast}/>}
       {event && !paused && !preview && !reverse && <ConversionView event={event} source={source}/>}
       {!error && !paused && !reverse && (operator || event?.grouped) && <details className="operator-cue">
         <summary><strong>{operator ?? '( )'}</strong> {event?.grouped ? 'Parenthesized expression' : 'Active operator'}</summary>
@@ -304,7 +306,7 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
         select={inspect} jump={id => inspect(id, true)} animate={animate && !fast}/>}
       {state && <MemoryView seek={busy ? undefined : seek} revealFunction={revealFunction} key={resetCount} view={state} frameId={frame?.id} animate={animate && !fast}/>}
     </div>
-    <ExecutionTimeline seekRef={seekFromHeap} key={resetCount} timing={timing} animate={animate} state={state} busy={busy} send={send} reset={() => {
+    <ExecutionTimeline seekRef={timelineSeek} key={resetCount} timing={timing} animate={animate} state={state} busy={busy} send={send} reset={() => {
       setResetCount(n => n + 1)
       if (state) send({ type: 'RESET' })
       else {

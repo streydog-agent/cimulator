@@ -1,7 +1,7 @@
 import type { View } from '../worker/WorkerMessages'
 
 export function hasTransition(view?: View) {
-  return !!view?.expression?.transition || (view?.event?.type === 'BranchSelected' && !!view.event.skippedElse)
+  return !!view?.expression?.transition || !!view?.event?.bitOperation || (view?.event?.type === 'BranchSelected' && !!view.event.skippedElse)
 }
 
 export const defaults = { preview: 480, reduction: 260, transfer: 720 }

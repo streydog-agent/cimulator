@@ -1,20 +1,34 @@
+import { VariableHistory } from './VariableHistory'
+import type { Touch } from '../runtime/Access'
 import type { Limits } from './Limits'
 import type { ProjectFiles } from '../language/parser/Project'
 import { ExecutionMachine } from '../runtime/ExecutionMachine'
 import { ExecutionHistory } from './ExecutionHistory'
 
 export class ExecutionController {
+  private readonly variables: VariableHistory
   private readonly machine: ExecutionMachine
   private readonly history: ExecutionHistory
   // Visible positions index the full VM history. Literal loads still count
   // toward execution limits and remain available for deterministic replay.
   private readonly stops = [0]
   private cursor = 0
+  private forkInfo?: { revision: number; step: number }
+
+  private fork() {
+    if (this.cursor < this.position.lastStep) {
+      this.variables.truncate(this.cursor)
+      this.forkInfo = { revision: (this.forkInfo?.revision ?? 0) + 1, step: this.cursor }
+    }
+  }
 
   constructor(source: string, maxSteps = 10000, historyBudget?: number, files?: ProjectFiles, limits?: Limits) {
     this.machine = new ExecutionMachine(source, maxSteps, files, limits)
+    this.variables = new VariableHistory(source, historyBudget)
     this.history = new ExecutionHistory(this.machine, historyBudget)
   }
+
+  get variableData() { return this.variables.data }
 
   get position() {
     return { step: this.cursor, lastStep: this.stops.length - 1 }
@@ -41,7 +55,7 @@ export class ExecutionController {
         if (block.lastReachable !== undefined) block.lastReachable = visible(block.lastReachable)
       }
     }
-    return { ...view, history: this.position }
+    return { ...view, branch: this.forkInfo && { ...this.forkInfo }, history: this.position }
   }
 
   seek(step: number) {
@@ -58,8 +72,11 @@ export class ExecutionController {
   stepForward() {
     if (this.cursor < this.position.lastStep) return this.seek(this.cursor + 1)
     while (true) {
-      const event = this.machine.stepForward()
+      const trace: Touch[] = []
+      const frame = this.machine.activeCall()
+      const event = this.machine.stepForward(trace)
       if (!event) return null
+      this.variables.append(trace, event, this.cursor + 1, frame)
       this.history.record(this.machine, event)
       if (this.machine.isLiteral(event)) continue
       this.stops.push(event.step)
@@ -70,6 +87,7 @@ export class ExecutionController {
 
   supplyInput(text: string, eof = false) {
     const event = this.machine.supplyInput(text, eof)
+    this.fork()
     if (!event) {
       // Predefined stdin belongs to the initial snapshot and survives reset.
       this.stops.length = 1
@@ -85,6 +103,7 @@ export class ExecutionController {
 
   // Explicitly resume live execution instead of following the recorded future.
   branch() {
+    this.fork()
     this.history.truncate(this.stops[this.cursor])
     this.stops.length = this.cursor + 1
     return this.stepForward()
@@ -92,6 +111,8 @@ export class ExecutionController {
 
   reset() {
     this.seek(0)
+    this.forkInfo = undefined
+    this.variables.truncate(0)
     this.stops.length = 1
     this.history.reset(this.machine)
   }

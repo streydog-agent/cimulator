@@ -1,0 +1,34 @@
+.bit-operation, .int-bits {
+  display: grid; gap: 5px; grid-template-columns: minmax(0, 1fr);
+  font: 13px/1.45 system-ui, sans-serif; color: var(--text); overflow-wrap: anywhere;
+}
+.bit-operation { margin-block: 9px; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 9px }
+.int-bits { border-top: 1px solid var(--line); padding-top: 6px; min-width: 0 }
+.bit-operation b { margin: 0; font-size: 14px }
+.bit-operation small, .bit-row small, .byte-order small { color: var(--muted); font-size: 12px }
+.int-bits code, .bit-operation code { font-size: 14px }
+.byte-order, .bit-choices { display: flex; flex-wrap: wrap; gap: 3px }
+.byte-order > *, .bit-choices button {
+  flex: auto; display: grid; gap: 0; justify-content: center; text-align: center;
+  min-width: 29px; padding: 3px; background: var(--surface); border-radius: 5px;
+}
+.bit-choices button { min-width: 46px; padding: 5px 3px; font-size: 12px }
+.bit-line { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: center; text-align: center }
+.bit-row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); text-align: center; gap: 3px }
+.bit-row > :is(code,button) {
+  padding: 4px 0; justify-content: center; font: 14px monospace; border-radius: 4px;
+  color: var(--muted); background: var(--surface);
+}
+.bit-row code[data-set=true] { color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, var(--panel)) }
+.bit-row[data-result=true] { border-top: 1px solid var(--line); padding-top: 5px }
+.bit-row[data-result=true] code[data-set=true], .byte-order > [data-active=true], .byte-order > [aria-pressed=true],
+.bit-row button[aria-pressed=true], .bit-choices button[aria-pressed=true] { background: var(--active); color: var(--accent) }
+.byte-order [aria-pressed=true], .bit-row [aria-pressed=true], .bit-choices [aria-pressed=true],
+.byte-order [data-active=true] { box-shadow: inset 0 0 0 1px var(--accent) }
+.bit-conversion { font-size: 13px; color: var(--text) }
+.bit-conversion summary { cursor: pointer; color: var(--blue); padding-block: 5px }
+.bit-conversion code { display: block; font-size: 14px; color: var(--accent) }
+.cells:has(.int-bits) { max-height: 440px }
+@media (max-width: 760px) {
+  .bit-choices button, .bit-row button { min-height: 32px }
+}

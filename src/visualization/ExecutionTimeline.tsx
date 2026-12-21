@@ -6,6 +6,7 @@ import { useEffect, useState, useContext, useRef, useImperativeHandle, type Ref 
 import { hasTransition, timingAt, type Timing } from './Timing'
 import type { PlaybackRequest, View } from '../worker/WorkerMessages'
 import './timeline.css'
+import { BookmarkTrack } from './BookmarkTrack'
 
 interface Props {
   seekRef?: Ref<(step: number) => void>
@@ -66,9 +67,11 @@ export function ExecutionTimeline({ seekRef, state, busy, send, reset, animate, 
 
   return <footer className="timeline">
     <div className="track">
-      <input aria-label="Execution history" type="range" min={0} max={lastStep || 1}
-        value={destination ?? step} disabled={!lastStep} aria-valuetext={'Step ' + (destination ?? step) + ' of ' + lastStep}
-        onChange={event => seek(event.target.valueAsNumber)}/>
+      <BookmarkTrack view={state} busy={busy} pause={() => { cancelSeek(); play(false) }} seek={seek}>
+        <input aria-label="Execution history" type="range" min={0} max={lastStep || 1}
+          value={destination ?? step} disabled={!lastStep} aria-valuetext={'Step ' + (destination ?? step) + ' of ' + lastStep}
+          onChange={event => seek(event.target.valueAsNumber)}/>
+      </BookmarkTrack>
       <output>{destination ?? step} / {lastStep}</output>
       {rewound && state?.status !== 'waiting' && <button title="Branch here · discard later steps and execute one new step"
         aria-label="Branch here" disabled={busy} onClick={() => move({ type: 'BRANCH' })}>

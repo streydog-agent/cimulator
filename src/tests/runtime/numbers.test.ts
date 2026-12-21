@@ -94,3 +94,18 @@ test('unsigned arithmetic wraps at each width and floating conversions check the
   expect(binary('==', int(-1), literal('0xffffffffffffffffUL'))).toEqual(int(1))
   expect(binary('<', int(-1), literal('0xffffffffL'))).toEqual(int(1))
 })
+
+test('convert wide integers to binary32 with one nearest-even rounding', () => {
+  // At 2^62 binary32 spacing is 2^39. Binary64 cannot distinguish
+  // the integers immediately on either side of the halfway point.
+  const start = 1n << 62n
+  const gap = 1n << 39n
+  const half = start + gap / 2n
+  for (const sign of [1n, -1n]) {
+    const toFloat = (n: bigint) => convert('float', numeric('long', sign * n)).value
+    expect(toFloat(half - 1n)).toBe(Number(sign * start))
+    expect(toFloat(half)).toBe(Number(sign * start))
+    expect(toFloat(half + 1n)).toBe(Number(sign * (start + gap)))
+    expect(toFloat(half + gap)).toBe(Number(sign * (start + 2n * gap)))
+  }
+})

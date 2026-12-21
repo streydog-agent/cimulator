@@ -1,3 +1,5 @@
+import { labSources } from './ubLab'
+import { inspectionLessons } from './inspection'
 import { advanced } from './advanced'
 import { heapLessons } from './heapLessons'
 // Keep each program small enough to follow one expression at a time.
@@ -6,6 +8,7 @@ function main(body: string) {
 }
 
 export const lessons = {
+  ...inspectionLessons, ...labSources,
   ...heapLessons, ...advanced,
   'Nested calls': `#include <stdio.h>
 

@@ -16,7 +16,7 @@ interface Props {
   animate: boolean
   focus?: number
   selected?: number
-  inspect?: (address: number) => void
+  inspect?: (address: number, byte?: number, field?: {name:string; size:number}) => void
   revealFunction?: RevealFunction
 }
 
@@ -112,7 +112,7 @@ function Field({ options, entry }: { options: Props; entry: Entry }) {
   return <>
     <button className="record-field" title={title} data-focused={current}
       aria-expanded={group ? expanded : undefined} data-address={group || alternate ? undefined : address}
-      onClick={() => group ? toggle() : inspect?.(address)}>
+      onClick={() => group ? toggle() : inspect?.(address, undefined, {name,size})}>
       <code>{name}</code>
       {group ? expanded ? <ChevronDown/> : <ChevronRight/> :
         <motion.code key={shown} data-unset={!value} initial={animate ? { backgroundColor: '#46cbaa88' } : false}

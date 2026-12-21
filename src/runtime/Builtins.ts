@@ -100,7 +100,7 @@ register('stdlib.h', 'strtol', 'long', { s: string, endptr: 'char**', base: 'int
   const { value, consumed } = parseInteger(readString(mem, s), Number(base.value))
   if (end.value) {
     const { block, index } = locate(mem, end)
-    write(block, { ...s, type: 'char*', value: Number(s.value) + consumed }, index)
+    write(block, { ...s, type: 'char*', value: Number(s.value) + consumed }, index, undefined, mem.trace)
   }
   const [min, max] = bounds('long')
   return value < min ? min : value > max ? max : value

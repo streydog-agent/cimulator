@@ -71,3 +71,9 @@ test('worker sends the evaluated node and clears it on reset', () => {
   expect(view.expression?.transition?.result.id).toBe(view.event?.nodeId)
   expect(send(load)).toMatchObject({ expression: undefined })
 })
+
+test('show negative zero without forming an apparent decrement', () => {
+  const states = reductions('float n=-0.0f; return 1-n;').map(row => row.current)
+  expect(states).toContain('float n=-0;')
+  expect(states).toContain('return 1-(-0);')
+})

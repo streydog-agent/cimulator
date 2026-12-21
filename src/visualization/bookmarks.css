@@ -1,0 +1,30 @@
+.bookmark-track { flex: 1; min-width: 0 }
+.bookmark-track > input { display: block; width: 100% }
+.bookmark-ticks { position: relative; margin: 0 8px; height: 19px }
+.bookmark-ticks button { position: absolute; top: -3px; transform: translateX(-50%); min-height: 24px }
+.bookmark-ticks button svg { width: 13px; height: 13px }
+.bookmark-ticks button[aria-current], .bookmark-ticks button:hover, .bookmark-ticks button:focus-visible {
+  z-index: 1;
+  color: var(--orange);
+}
+.track .bookmark-open { min-width: 32px; min-height: 30px; justify-content: center }
+.bookmarks { width: min(410px, 94%); padding: 16px; font-size: 14px; max-height: 90dvh; text-align: left }
+.bookmarks h3 { margin: 0; font-size: 18px }
+.bookmarks p { color: var(--muted); line-height: 1.45; margin: 8px 0 14px }
+.bookmarks button { float: none; padding: 9px; font: inherit }
+.bookmarks button:not(.next) { color: var(--text) }
+.bookmarks .next { color: var(--bg); font-weight: 600 }
+.bookmark-heading, .bookmark-actions { display: flex; align-items: center; gap: 8px; justify-content: space-between }
+.bookmark-actions { justify-content: end }
+.bookmarks label { display: grid; gap: 5px; margin-bottom: 12px; font-weight: 600 }
+.bookmarks input, .bookmarks textarea {
+  color: var(--text); background: var(--surface); font: 16px system-ui;
+  border: 1px solid var(--line); border-radius: 6px; padding: 8px;
+  min-width: 0; width: 100%; cursor: text; resize: vertical;
+}
+.bookmarks ol { list-style: none; padding: 0; margin: 12px 0 0 }
+.bookmarks li { border-top: 1px solid var(--line); display: flex; gap: 3px; align-items: start; padding-block: 4px }
+.bookmarks .bookmark-jump { flex: 1; display: grid; text-align: left; gap: 3px; min-width: 0; overflow-wrap: anywhere }
+.bookmark-jump[aria-current] { background: var(--active) }
+.bookmark-jump small { color: var(--muted) }
+.bookmark-jump div { white-space: pre-wrap }

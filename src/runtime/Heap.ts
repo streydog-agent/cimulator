@@ -1,3 +1,4 @@
+import { touch, preview } from './Access'
 import type { SourceRange } from '../language/lexer/Token'
 import { release, type Allocation, type Memory } from './Memory'
 import { UndefinedBehavior, type RuntimeValue } from './Values'
@@ -87,6 +88,11 @@ export function allocateHeap(mem: Memory, bytes: bigint, zero: boolean, site?: H
     discard(mem, old, site)
   }
   mem.allocations.set(address, block)
+  if (mem.trace) {
+    mem.trace.push(touch(block, 'declare'))
+    const copied = old ? Math.min(old.bytes.length, size) : zero ? size : 0
+    if (copied) mem.trace.push({ ...touch(block, 'init', 0, copied), after: preview(block, 0, copied) })
+  }
   heap.allocated += size
   heap.change = old
     ? { type: 'HeapResized', address, heapId, size, previousAddress: old.address, previousSize: old.bytes.length }

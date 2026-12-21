@@ -1,5 +1,7 @@
 import { lazy, Suspense } from 'react'
-import { BookOpen } from 'lucide-react'
+import { LabContext } from '../examples/LabContext'
+import { labFor } from '../examples/ubLab'
+import { Binary, FlaskConical, ChartNoAxesColumn, BookOpen } from 'lucide-react'
 import { AboutContext } from './AboutContext'
 import '../about/about.css'
 import { PreprocessPanel } from '../visualization/PreprocessPanel'
@@ -25,6 +27,7 @@ import { projectNames, useFiles } from './useFiles'
 import { ExampleLibrary } from '../examples/ExampleLibrary'
 
 const icons: Partial<Record<Project, typeof FileCode>> = {
+  'Bit masks': Binary, 'Float precision': ChartNoAxesColumn, 'Signed overflow': FlaskConical,
   'Function pointers': SquareFunction, 'Malloc and free': Layers, 'Struct padding': Brackets,
   Workspace: FileCode, Statics: Layers, Headers: Files, Macros: Hash, Strings: TextQuote, Console: Terminal, Switch: ListTree,
   Arithmetic: Calculator, Functions: SquareFunction, Conditionals: GitBranch,
@@ -161,6 +164,15 @@ export function App() {
       window.alert(error instanceof Error ? error.message : 'Unable to add file.')
     }
   }
+  const pair = labFor(active)
+  const lab = pair && {
+    pair,
+    hasDraft: edited(pair.other),
+    switchVersion() {
+      setPanel(null)
+      select(pair.other)
+    },
+  }
   const source = state.doc.toString()
   const { line, column } = cursorPosition(state)
 
@@ -263,6 +275,13 @@ export function App() {
             onClick={() => chooseSource(value)}>{value ? 'Expanded' : 'Unexpanded'}</button>)}
           {panel === 'execution' && <small>Restarts run</small>}
         </div>}
+        {!panel && lab && <div className="lab-version">
+          <FlaskConical size={15} aria-hidden/>
+          {lab.pair.fixed ? 'Correction' : 'UB lab'}{edited(active) && ' · Draft'}
+          <button onClick={lab.switchVersion}>
+            {lab.pair.fixed ? 'Back to fault' : 'Open correction'}{lab.hasDraft && ' · Draft'}
+          </button>
+        </div>}
         <CodeEditor state={state} editor={editor}/>
         <footer>
           <button onClick={() => help.current?.showModal()} title="Keyboard shortcuts"><Keyboard/><span>Shortcuts</span></button>
@@ -281,8 +300,10 @@ export function App() {
           changePanel(target ?? 'execution')
           setTarget(undefined)
         }}/>}
-      {panel === 'execution' && <ExecutionPanel files={simulationFiles} key={active + ':' + expanded + ':' + source} source={source}
-        editor={editor} timing={timing} setTiming={setTiming} animate={animate} setAnimate={setAnimate} close={() => setPanel(null)}/>}
+      {panel === 'execution' && <LabContext.Provider value={lab}>
+        <ExecutionPanel files={simulationFiles} key={active + ':' + expanded + ':' + source} source={source}
+          editor={editor} timing={timing} setTiming={setTiming} animate={animate} setAnimate={setAnimate} close={() => setPanel(null)}/>
+      </LabContext.Provider>}
       {inspect && <AstInspector editor={editor} files={simulationFiles} source={source} from={state.selection.main.from} to={state.selection.main.to}
         close={() => setPanel(null)}
         select={({ start, end }) => {

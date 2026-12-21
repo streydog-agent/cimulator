@@ -1,3 +1,4 @@
+import { touch, preview, type Touch } from './Access'
 import { decodeLiteral } from '../language/lexer/Lexer'
 import { unqualified } from '../language/Types'
 import { allocate, markWritten, type Allocation, type Memory } from './Memory'
@@ -5,19 +6,21 @@ import { addressOf, locate } from './Pointers'
 import { UndefinedBehavior, type RuntimeValue } from './Values'
 
 // One JS code unit per simulated byte. Keep embedded zeroes during initialization.
-function store(block: Allocation, index: number, text: string, count: number) {
+function store(block: Allocation, index: number, text: string, count: number, trace?: Touch[], init = false) {
+  const before = trace && preview(block, index, count)
   for (let i = 0; i < count; i++) block.bytes[index + i] = i < text.length ? text.charCodeAt(i) : 0
   markWritten(block, index, count)
   block.initialized.fill(1, index, index + count)
+  if (count) trace?.push({ ...touch(block, init ? 'init' : 'write', index, count), before, after: preview(block,index,count) })
 }
 
-export function initializeString(block: Allocation, raw: string) {
+export function initializeString(block: Allocation, raw: string, trace?: Touch[]) {
   const text = decodeLiteral(raw)
   if (!['char', 'signed char', 'unsigned char'].includes(unqualified(block.type)) || !block.array) {
     throw new Error('String initialization requires a character array.')
   }
   if (text.length > block.count) throw new Error('String initializer is too long for ' + block.name + '.')
-  store(block, 0, text, block.count)
+  store(block, 0, text, block.count, trace, true)
   return addressOf(block)
 }
 
@@ -29,7 +32,7 @@ export function stringLiteral(mem: Memory, raw: string): RuntimeValue {
   }
   const text = decodeLiteral(raw)
   const block = allocate(mem, raw, 'char', 0, 0, text.length + 1)
-  store(block, 0, text, block.count)
+  store(block, 0, text, block.count, mem.trace, true)
   block.readOnly = true
   return addressOf(block)
 }
@@ -51,6 +54,8 @@ export function readString(mem: Memory, pointer: RuntimeValue, limit = Infinity)
     if (byte === 0) break
     text += String.fromCharCode(byte)
   }
+  const count = Math.min(limit,text.length + 1)
+  if (count) mem.trace?.push({ ...touch(block,'read',index,count), after: preview(block,index,count) })
   return text
 }
 
@@ -64,7 +69,7 @@ function writable(mem: Memory, pointer: RuntimeValue, count: number) {
 export function writeString(mem: Memory, pointer: RuntimeValue, text: string, terminate = true) {
   const count = text.length + Number(terminate)
   const { block, index } = writable(mem, pointer, count)
-  store(block, index, text, count)
+  store(block, index, text, count, mem.trace)
 }
 
 export function copyString(mem: Memory, dest: RuntimeValue, source: RuntimeValue, append: boolean, limit?: number) {
@@ -79,6 +84,6 @@ export function copyString(mem: Memory, dest: RuntimeValue, source: RuntimeValue
   }
   // Check the bounded count before padding, even if a large size_t was passed.
   const { block, index } = writable(mem, dest, prefix.length + count)
-  store(block, index + prefix.length, text, count)
+  store(block, index + prefix.length, text, count, mem.trace)
   return dest
 }

@@ -20,3 +20,8 @@
 .problems > details { border-top: 1px solid var(--line); margin-top: 8px }
 .problems > button { padding-inline: 10px; background: var(--active); color: var(--accent); margin: 3px 6px 3px 0 }
 .problems > details > summary { color: var(--muted) }
+.lab-diagnosis { margin-top: 9px; border-top: 1px solid var(--line); padding-top: 12px }
+.lab-diagnosis b { color: var(--text) }
+.lab-diagnosis p { margin: 6px 0; color: var(--muted) }
+.lab-diagnosis button, .lab-diagnosis a { display: inline-block; font-size: 13px; color: var(--blue) }
+.lab-diagnosis button { margin-right: 10px; color: var(--accent); background: var(--active); padding-inline: 10px }

@@ -167,7 +167,7 @@ function scanf(format: string, args: RuntimeValue[], memory: Memory, io: Console
         stores.push(() => writeString(memory, ptr, raw, code === 's'))
       } else {
         const value = float ? numeric(type, Number(raw)) : parseInteger(raw, type, code)
-        stores.push(() => write(target.block, value, target.index))
+        stores.push(() => write(target.block, value, target.index, undefined, memory.trace))
       }
     }
   }

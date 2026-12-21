@@ -1,4 +1,8 @@
-import { Eye, ChevronDown, ChevronRight } from 'lucide-react'
+import { identity } from '../runtime/Access'
+import { AccessHistory, type HistoryTarget } from './AccessHistory'
+import { IntegerInspector } from './BitInspector'
+import { FloatInspector } from './FloatInspector'
+import { History, Eye, ChevronDown, ChevronRight } from 'lucide-react'
 import { indexLabel, offsetLabel, representations } from './StorageDetails'
 import { displayType, isFunctionPointer, isRecord, unqualified } from '../language/Types'
 import { PointerView } from './PointerView'
@@ -32,7 +36,7 @@ function show(view: View, block: Allocation, index = 0) {
   return display(value, view.enums)
 }
 
-function Details({ block, index, byte }: { block: Allocation; index: number; byte?: number }) {
+function Details({ block, index, byte, view }: { view: View; block: Allocation; index: number; byte?: number }) {
   const data = representations(block, index, byte)
   const name = indexLabel(block, index)
   return <div className="storage-detail">
@@ -41,7 +45,8 @@ function Details({ block, index, byte }: { block: Allocation; index: number; byt
       <div>Decimal <code>{data.decimal}</code> · Hex <code>{data.hex}</code>
         {data.character && <> · ASCII <code>{data.character}</code></>}</div>
       <div>Binary <code>{data.binary}</code></div>
-      {data.ieee && <div>IEEE 754 · Sign | Exponent | Fraction<br/><code>{data.ieee}</code></div>}
+      <IntegerInspector block={block} index={index} byte={byte}/>
+      <FloatInspector block={block} index={index} byte={byte} view={view}/>
     </> : 'Uninitialized · no value to read'}
   </div>
 }
@@ -109,7 +114,7 @@ function Cells({ view, revealFunction, block, bytes, animate, focus, selected, p
           {block.array && initialized && isFunctionPointer(block.type) &&
             <FunctionTarget view={view} type={block.type} address={Number(read(block, index).value)} revealFunction={revealFunction}/>}
           {current && <small>{name} · {displayType(block.type)} · {address === focus && previous}{show(view, block, index)} · {width} B</small>}
-          {selected === address && <Details block={block} index={index} byte={bytes ? byte : undefined}/>}
+          {selected === address && <Details view={view} block={block} index={index} byte={bytes ? byte : undefined}/>}
         </div>
       })}
     </div>
@@ -133,7 +138,8 @@ export function MemoryView({ revealFunction, seek, view, frameId, animate }: Pro
   const tab = tabs.includes(requested) ? requested : 'Variables'
   const [open, setOpen] = useState(true)
   const [bytes, setBytes] = useState(true)
-  const [selection, select] = useState<{ address: number; byte?: number }>()
+  const [history, showHistory] = useState<HistoryTarget>()
+  const [selection, select] = useState<{ address: number; byte?: number; field?: { name:string; size:number } }>()
   const [watch, setWatch] = useState<number[]>([])
   const [collapsed, setCollapsed] = useState<number[]>([])
   const touch = useRef<React.Touch | undefined>(undefined)
@@ -153,8 +159,8 @@ export function MemoryView({ revealFunction, seek, view, frameId, animate }: Pro
   const previous = event?.type === 'VariableAssigned' && event.previous && event.previous.value !== event.value.value
     ? display(event.previous) + ' → ' : undefined
 
-  function inspect(address: number, byte?: number) {
-    select({ address, byte })
+  function inspect(address: number, byte?: number, field?: { name:string; size:number }) {
+    select({ address, byte, field })
     setTab('Memory')
   }
   return <div className="storage"
@@ -180,6 +186,8 @@ export function MemoryView({ revealFunction, seek, view, frameId, animate }: Pro
     {open && <>
       {event?.type === 'ExpressionEvaluated' && event.pointerBase &&
         <code className="pointer-offset">{offsetLabel(event.pointerBase, event.value)}</code>}
+      {history && (tab === 'Memory' || tab === 'Variables') &&
+        <AccessHistory target={history} view={view} seek={seek} close={() => showHistory(undefined)}/>}
       {tab === 'Memory' && <>
         <div className="storage-usage">{(['global', 'stack'] as const).map(region =>
           <small key={region}>{region === 'global' ? 'Static' : 'Stack'} · {blocks.reduce((n, b) =>
@@ -217,6 +225,16 @@ export function MemoryView({ revealFunction, seek, view, frameId, animate }: Pro
         const visible = !(block.array || record) || !collapsed.includes(block.address) || active
         const role = block.region === 'heap' ? 'heap #' + block.heapId : block.static ? (block.owner ? 'local static' : 'file static') :
           block.parameter ? 'parameter' : block.region === 'stack' ? 'local' : 'global'
+        const offset = active && selected !== undefined ? selected - block.address : 0
+        const width = sizeOf(block.type)
+        const byte = active && bytes ? selection?.byte : undefined
+        const targetName = active ? selection?.field?.name ?? (record ? block.name : indexLabel(block, Math.floor(offset / width))) : block.name
+        const location: HistoryTarget = {
+          allocation: identity(block), frame: block.frameId, address: block.address + offset + (byte ?? 0),
+          size: byte !== undefined ? 1 : active ? selection?.field?.size ?? width : block.bytes.length,
+          name: targetName + (byte !== undefined ? ' byte +' + byte : ''),
+        }
+        const showing = history?.allocation === location.allocation && history.address === location.address && history.size === location.size
         const watchTitle = 'Watch ' + block.name + ' at ' + hex(block.address)
         return <motion.div className="allocation" key={block.heapId === undefined ? block.address : 'heap-' + block.heapId} data-active={active || changed}
           initial={animate ? { opacity: 0, y: -4 } : false}
@@ -248,6 +266,8 @@ export function MemoryView({ revealFunction, seek, view, frameId, animate }: Pro
                 {block.initialized[0] ? Array.from(block.bytes, b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ') : '??'}
               </small>}
             </button>
+            <button aria-label={'History of ' + location.name} title={'History of ' + location.name} aria-pressed={showing}
+              onClick={() => showHistory(showing ? undefined : location)}><History size={16}/></button>
             {tab === 'Variables' && <button title={watchTitle} aria-label={watchTitle}
               aria-pressed={watch.includes(block.address)} onClick={() => setWatch(toggle(watch, block.address))}><Eye/></button>}
           </div>

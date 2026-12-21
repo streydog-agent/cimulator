@@ -43,10 +43,10 @@ export function algorithmStep(name: 'qsort' | 'bsearch', memory: Memory,
     } else {
       const swap = order > 0
       if (swap) {
-        const left = read(block, index + i - 1)
-        const right = read(block, index + i)
-        write(block, right, index + i - 1)
-        write(block, left, index + i)
+        const left = read(block, index + i - 1, memory.trace)
+        const right = read(block, index + i, memory.trace)
+        write(block, right, index + i - 1, undefined, memory.trace)
+        write(block, left, index + i, undefined, memory.trace)
       }
       state.index = swap && i > 1 ? i - 1 : ++state.outer
       if (swap) return { type: 'ElementsSwapped', left: i - 1, right: i }

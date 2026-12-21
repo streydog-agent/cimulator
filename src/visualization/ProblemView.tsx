@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { LabContext } from '../examples/LabContext'
+import { useContext, useEffect, useRef } from 'react'
 import { CircleAlert, Info, MapPin } from 'lucide-react'
 import type { SourceRange } from '../language/lexer/Token'
 import type { Response } from '../worker/WorkerMessages'
@@ -39,6 +40,13 @@ interface Props {
 }
 
 export function ProblemView({issues, source, jump, rewind, edit}: Props) {
+  const context = useContext(LabContext)
+  const lab = context?.pair.lab
+  const first = issues[0]
+  // A draft may have a different error. Teach only the operation diagnosed here.
+  const matches = lab && !context?.pair.fixed && first.kind === lab.stage &&
+    first.message.includes(lab.diagnostic) && first.range &&
+    source.slice(first.range.start, first.range.end) === lab.focus
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const body = root.current?.closest('.execution-body')
@@ -65,6 +73,15 @@ export function ProblemView({issues, source, jump, rewind, edit}: Props) {
   return <div className="problems" ref={root}>
     {card(issues[0], 0)}
     {rewind && <button onClick={rewind}>Go back one step</button>}
+    {context && !context.pair.fixed && <div className="lab-diagnosis">
+      {matches && <>
+        <b>{first.kind === 'semantic' ? 'Compiler check · execution never started' : 'Runtime check · undefined behavior'}</b>
+        <p>{lab.rule}</p>
+        <p>{lab.fix}</p>
+      </>}
+      <button onClick={context.switchVersion}>Open correction{context.hasDraft && ' · Draft'}</button>
+      <a href="#about/errors">Error reference</a>
+    </div>}
     {edit && <button onClick={edit}>Return to editable source</button>}
     {issues.length > 1 && <details>
       <summary>{issues.length - 1} more {issues.length === 2 ? 'problem' : 'problems'}</summary>

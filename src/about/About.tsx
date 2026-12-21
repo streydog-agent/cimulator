@@ -8,7 +8,7 @@ import { filterEntries } from './reference'
 const docs = 'https://github.com/streydog-agent/cimulator/blob/main/docs/'
 const topics = [
   ['#about', 'Get started'], ['#about/language', 'C language'],
-  ['#about/functions', 'Functions'], ['#about/errors', 'Errors'],
+  ['#about/inspecting', 'Inspecting values'], ['#about/functions', 'Functions'], ['#about/errors', 'Errors'],
 ]
 
 function Intro() {
@@ -24,14 +24,43 @@ function Intro() {
       <li>Open Console to set input before starting or send a line when the program asks for it. Use EOF to end input.</li>
       <li>For macros and headers, choose Preprocess to follow each expansion. Expanded shows the resulting code. Unexpanded keeps the original spelling.</li>
     </ol>
+    <p>To trace a write, decode a number or investigate a failing program, see <a href="#about/inspecting">Inspecting values</a>.</p>
     {location.protocol !== "file:" && <>
       <h2>Run offline</h2>
-      <p>Extract the ZIP and open <code>Cimulator.html</code> in a modern browser. No installation or internet connection is required. External documentation links still need internet access.</p>
+      <p>The ZIP contains the latest reviewed release. The live site may include newer examples and features. Extract the ZIP and open <code>Cimulator.html</code> in a modern browser. No installation or internet connection is required. External documentation links still need internet access.</p>
       <a href="https://github.com/streydog-agent/cimulator/releases/latest/download/Cimulator-offline.zip">Download offline version (ZIP)</a>
     </>}
     <h2>Keeping your work</h2>
     <p>Drafts and preferences stay in this browser when local storage is available. Use Download in the editor for each file you want to keep. Reloading clears execution history and undo. Returning from this page keeps your session.</p>
     <a href="https://github.com/streydog-agent/cimulator">Source code and contributor guide ↗</a>
+  </>
+}
+
+function Inspecting() {
+  return <>
+    <h1>Inspecting values</h1>
+    <p>Open <em>Browse</em>, choose the Inspecting values topic and select an example. Pause before main returns to inspect local variables. If the run has finished, step back once.</p>
+    <h2>Which line changed this value?</h2>
+    <p>In <em>Variable history</em>, the loop updates <code>total</code> through <code>*alias</code>. Open the history for total and find the write from 3 to 6. Jump there and check <code>i</code>. The previous write takes you to another visit to the same line.</p>
+    <p>Rewinding preserves recorded steps. Branching or supplying different input replaces the later steps. Another variable with the same name in a different call has its own history.</p>
+    <h2>What does a mask keep?</h2>
+    <p>In <em>Bit masks</em>, pause at <code>flags &amp; mask</code>. A result bit is 1 only where both operands have a 1. The low byte changes as shown below.</p>
+    <pre>{'  00101010   42\n& 00001111   15\n  ────────\n  00001010   10'}</pre>
+    <p>In <em>Integer widths</em>, select <code>top</code> in Variables. Its highest bit is set. In Memory the byte <code>80</code> appears at offset +7 because the least significant byte comes first. Compare the signed and unsigned readings of those same bits.</p>
+    <h2>Why does one tenth compare unequal?</h2>
+    <p>In <em>Float precision</em>, inspect <code>small</code> and <code>precise</code>. Neither can store one tenth exactly. The float rounds it to 32 bits and the double rounds it to 64 bits. Converting the float to double preserves the earlier rounding.</p>
+    <p>Inspect <code>sample</code> and select each IEEE 754 field to locate it in memory. For 5.75 the exponent is 129. Subtract the bias of 127 to get 2. The leading 1 and fraction give 1.4375, so the value is 1.4375 × 2². Try <em>Rounding and cancellation</em> to see an addition disappear.</p>
+    <h2>Investigate a fault</h2>
+    <p>Choose the <em>Undefined behavior lab</em> topic in Browse. Run the broken example and read the rule at the highlighted operation. For a runtime fault, step back to the last valid state. A compiler rejection happens before any execution history exists. The corrected program has its own draft.</p>
+    <h2>Return to a step</h2>
+    <p>Use <em>Bookmarks</em> beside the timeline to name a step and add a note. Choose a marker or list entry to return. Branching discards later bookmarks. Notes belong to this run and disappear when you reset or leave the simulation.</p>
+    <div className="references">
+      <a href={docs + 'variable-history.md'}>Variable history ↗</a>
+      <a href={docs + 'bits.md'}>Integer bits ↗</a>
+      <a href={docs + 'floats.md'}>Floating-point values ↗</a>
+      <a href={docs + 'ub-lab.md'}>Undefined behavior lab ↗</a>
+      <a href={docs + 'bookmarks.md'}>Bookmarks ↗</a>
+    </div>
   </>
 }
 
@@ -134,7 +163,7 @@ export default function About({ route }: {route: string}) {
         {topics.map(([path,label]) => <a key={path} href={path} aria-current={route === path ? 'page' : undefined}>{label}</a>)}
       </div>
       {route === '#about/errors' ? <Errors/> : route === '#about/functions' ? <Functions/> :
-        route === '#about/language' ? <Language/> : <Intro/>}
+        route === '#about/language' ? <Language/> : route === '#about/inspecting' ? <Inspecting/> : <Intro/>}
     </div>
   </article>
 }

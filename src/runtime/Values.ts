@@ -32,9 +32,24 @@ export function compact(value: bigint) {
   return value >= Number.MIN_SAFE_INTEGER && value <= Number.MAX_SAFE_INTEGER ? Number(value) : value
 }
 
+// Converting through a JS Number can turn an integer just above or below
+// a binary32 midpoint into an exact tie. Round the magnitude just once.
+function toBinary32(value: number | bigint) {
+  if (typeof value === 'number') return Math.fround(value)
+  const magnitude = value < 0n ? -value : value
+  const discarded = magnitude.toString(2).length - 24
+  if (discarded <= 0) return Number(value)
+  const unit = 1n << BigInt(discarded)
+  const high = magnitude / unit
+  const low = magnitude % unit
+  const up = low > unit / 2n || (low === unit / 2n && high % 2n === 1n)
+  const rounded = (up ? high + 1n : high) * unit
+  return Number(value < 0n ? -rounded : rounded)
+}
+
 export function numeric(type: CType, value: number | bigint): RuntimeValue {
   type = unqualified(type)
-  if (type === 'float') value = Math.fround(Number(value))
+  if (type === 'float') value = toBinary32(value)
   if (type === 'double') value = Number(value)
   if (typeof value === 'number' && !Number.isFinite(value)) throw new UndefinedBehavior('Non-finite numeric result.')
   if (type === 'bool') return { type, value: Number(Boolean(value)) }

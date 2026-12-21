@@ -1,13 +1,15 @@
+import { labCatalog, labTopic } from './ubLab'
+import { inspectionCatalog } from './inspection'
 import { advancedCatalog } from './advanced'
 import { heapCatalog } from './heapLessons'
 import type { Project } from './projects'
 
 export const topics = ['Getting started', 'Operators', 'Conditionals', 'Loops', 'Functions', 'Recursion',
   'Scope', 'Arrays', 'Strings', 'Pointers', 'Algorithms', 'Common mistakes', 'Preprocessing and files',
-  'Dynamic memory', 'Function pointers', 'Structs and types', 'Lists and trees'] as const
+  'Dynamic memory', 'Function pointers', 'Structs and types', 'Lists and trees', 'Inspecting values', labTopic] as const
 export const levels = ['Beginner', 'Intermediate', 'Advanced'] as const
 
-type Result = number | { exit: number; output: string; input?: string } | { diagnostic: string }
+type Result = number | { exit: number; output: string; input?: string } | { diagnostic: string; stage?: 'semantic' | 'runtime' }
 export function lesson(topic: typeof topics[number], level: typeof levels[number], goal: string, watch: string, result: Result, challenge: string) {
   return { topic, level, goal, watch, result: typeof result === 'number' ? { exit: result } : result, challenge }
 }
@@ -18,7 +20,7 @@ export const alsoIn: Partial<Record<Project, typeof topics[number]>> = {
 }
 
 export const catalog = {
-  ...heapCatalog(lesson), ...advancedCatalog(lesson),
+  ...heapCatalog(lesson), ...advancedCatalog(lesson), ...inspectionCatalog(lesson), ...labCatalog(lesson),
   'Nested calls': lesson('Functions', 'Beginner', 'Follow a nested expression from text to a number.',
     'Step through max(stoi("8") + 2, 4). The inner call returns 8, the sum becomes 10, and max returns 10. Both functions are Cimulator teaching extensions.',
     { exit: 0, output: '10\n' }, 'Change 4 to 12. Which steps stay the same?'),

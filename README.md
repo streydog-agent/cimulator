@@ -6,6 +6,8 @@ Cimulator is a browser-based C teaching environment. Step into a call, see an ex
 
 ## Run offline
 
+The offline ZIP follows reviewed releases and may lag behind the live site.
+
 [Download the latest offline ZIP](https://github.com/streydog-agent/cimulator/releases/latest/download/Cimulator-offline.zip). Extract it and open **Cimulator.html** in a modern browser. No web server, Node.js or Python is needed. The two workers run from embedded code. External documentation links require internet access. Local browser storage for files varies, so download copies of any work you want to keep.
 
 To build from source, use Node.js 24, run `npm ci`, then `npm run build:offline`. The result is `offline/Cimulator.html`. The regular `npm run build` still produces the multi-file site in `dist/`.
@@ -32,6 +34,10 @@ int i = 10;
 | Arrays and Pointers | Select a variable in **Variables**, then inspect a byte in **Memory**. In **Pointers**, follow the target of `p` before and after a write. |
 | Console | Send a number when prompted. Rewind to the input request and enter a different value to replace the recorded future. |
 | Macros and Headers | Choose **Preprocess** to inspect definitions and expansions. Compare **Expanded** and **Unexpanded** when running. |
+| Variable history | Follow a write through an alias. Jump to an earlier change and bookmark it. |
+| Bit masks and Integer widths | Compare bits, signed and unsigned interpretations and the bytes in Memory. |
+| Float precision and Rounding and cancellation | Select the IEEE 754 fields and compare the exact stored values. |
+| Undefined behavior lab | Investigate the failing line, rewind runtime faults and switch to a separate corrected draft. |
 | Statics | Compare two file-private functions with the same name, a shared `extern` object and a persistent local variable. |
 | Malloc and free, Memory leak | Open Heap to follow aliases or jump to the last reachable step. |
 | Function pointers | Resolve an indirect call, reassign the pointer and rewind. Try the callback, dispatch, sorting and search examples in Browse. |
@@ -41,6 +47,8 @@ int i = 10;
 
 ## References
 
+- [Inspecting values](https://streydog-agent.github.io/cimulator/#about/inspecting) · [Variable history](docs/variable-history.md) · [Bookmarks](docs/bookmarks.md)
+- [Integer bits](docs/bits.md) · [Floating-point values](docs/floats.md) · [Undefined behavior lab](docs/ub-lab.md)
 - [Using the editor, playback and inspectors](docs/walkthrough.md)
 - [Supported C language, data model and limits](docs/language.md)
 - [Heap storage](docs/heap.md) and [leak inspection](docs/heap-inspector.md)

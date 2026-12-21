@@ -9,6 +9,10 @@ test.each(Object.keys(projects) as Project[])('%s lesson runs to its stated resu
   const files = projects[name]
   const source = originalSource(files)
   const { result } = catalog[name]
+  if ('diagnostic' in result && result.stage === 'semantic') {
+    expect(() => new ExecutionController(source, 10000, undefined, files)).toThrow(result.diagnostic)
+    return
+  }
   const controller = new ExecutionController(source, 10000, undefined, files)
   if ('input' in result && result.input) controller.supplyInput(result.input, true)
   const original = controller.getCurrentState()
