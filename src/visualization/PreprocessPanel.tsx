@@ -1,3 +1,5 @@
+import { ProblemView } from './ProblemView'
+import { reveal } from '../editor/Problems'
 import { useSetting } from '../app/preferences'
 import { DefineInspector } from './DefineInspector'
 import { ArrowDown, Copy, FilePlus2, Maximize2, Minimize2, Pause, Play, RotateCcw, StepBack, StepForward, X } from 'lucide-react'
@@ -56,11 +58,12 @@ export function PreprocessPanel(props: PanelProps) {
       <button title="Close preprocessor" onClick={props.close}><X/></button>
     </div>
     {error && <div role="alert" className="fault">{error}</div>}
-    <Walkthrough key={props.source} {...props}/>
+    <Walkthrough key={props.source} {...props} show={() => expand(false)}/>
   </section>
 }
 
-function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, timing }: Props & TraceRequest) {
+function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, timing, show }: Props & TraceRequest & {show: () => void}) {
+  const [attempt, retry] = useState(0)
   const [result, setResult] = useState<TraceResult>()
   const [index, setIndex] = useState(0)
   const [playing, play] = useState(false)
@@ -86,8 +89,18 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
     setResult(undefined)
     setIndex(0)
     play(false)
-    const worker = new Worker(new URL('../worker/preprocess.worker.ts', import.meta.url), { type: 'module' })
+    let worker: Worker
+    try {
+      worker = new Worker(new URL('../worker/preprocess.worker.ts', import.meta.url), { type: 'module' })
+    } catch {
+      setResult({ error: 'Preprocessor worker unavailable.' })
+      return
+    }
+    let active = true
     function finish(data: TraceResult) {
+      if (!active) return
+      active = false
+      window.clearTimeout(start)
       window.clearTimeout(timeout)
       worker.terminate()
       setResult(data)
@@ -97,11 +110,12 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
     const start = window.setTimeout(() => worker.postMessage({ source, files, filename }), 150)
     const timeout = window.setTimeout(() => finish({ error: 'Preprocessing exceeded five seconds.' }), 5150)
     return () => {
+      active = false
       window.clearTimeout(start)
       window.clearTimeout(timeout)
       worker.terminate()
     }
-  }, [source, files, filename])
+  }, [source, files, filename, attempt])
 
   useEffect(() => {
     if (!playing || index >= end) return
@@ -150,9 +164,9 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
   return <>
     <div className="execution-body" ref={body}>
       {!result && <div role="status">Preparing steps…</div>}
-      {error && <div role="alert" className="fault">
-        {error.range && <>Line {error.range.line} · Column {error.range.column}<br/></>}{error.error}
-      </div>}
+      {error && <ProblemView source={source} issues={[{kind:'preprocess', message:error.error, range:error.range}]}
+        jump={(range,tone) => { show(); reveal(editor.current, range, tone) }}/>}
+      {error && !error.range && <button className="pp-action" onClick={() => retry(n => n + 1)}>Retry preprocessing</button>}
       {trace?.projectError && <div className="fault" role="alert">Cannot run project. {trace.projectError}</div>}
       {trace && !index && <>
         <div className="operation">{trace.steps.length ? 'Ready to preprocess' : 'No macro steps in this file'}</div>

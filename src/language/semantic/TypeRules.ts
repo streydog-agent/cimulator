@@ -2,7 +2,8 @@ import { builtin } from '../../runtime/Builtins'
 import { cast, character, literal, type RuntimeValue } from '../../runtime/Values'
 import { commonType, isConst, isInteger, isPointer, pointee, pointerCompatible, promote, sizeOf, typeName, unqualified } from '../Types'
 import { decodeLiteral } from '../lexer/Lexer'
-import type { ASTNode, Expr, FunctionDefinition } from '../parser/AST'
+import { ProgramDiagnostic, type Problems } from './Diagnostics'
+import { children, type ASTNode, type Expr, type FunctionDefinition } from '../parser/AST'
 import { arrayLayout } from './Arrays'
 import type { Bindings } from './CheckProgram'
 import { fold } from './Constants'
@@ -27,12 +28,13 @@ export function checkTypes(
   targets: Map<number, FunctionDefinition>,
   fn: FunctionDefinition,
   { types, sizes, dimensions, initializers, cases }: Analysis,
-  fail: (node: ASTNode, message: string) => never,
+  fail: (node: ASTNode, message: string, declaration?: ASTNode, hint?: string) => never,
   source: string,
   globalUses: Map<number, string>,
+  problems: Problems,
 ) {
   const constants = new Map<number, RuntimeValue>()
-  const checkSequence = sequencing(source, fail, constants)
+  const checkSequence = sequencing(source, fail, constants, order, types)
   const arrays = new Set<number>()
   const get = (expr: Expr) => types.get(expr.id)!
   function value(expr: Expr) {
@@ -52,17 +54,28 @@ export function checkTypes(
   function shape(id?: number) {
     return id === undefined ? '' : dimensions.get(id)?.slice(1).join(',') ?? ''
   }
-  function compatible(target: string, expr: Expr, parameterId?: number) {
+  function binding(expr: Expr) {
+    expr = unwrap(expr)
+    while (expr.kind === 'Subscript' || expr.kind === 'Unary') {
+      expr = unwrap(expr.kind === 'Subscript' ? expr.base : expr.operand)
+    }
+    return symbols.get(expr.id)
+  }
+  function compatible(target: string, expr: Expr, declaration?: ASTNode) {
     target = unqualified(target)
     const source = value(expr)
     if (target === 'bool' || (!isPointer(target) && !isPointer(source)) || (isPointer(target) && zero(expr))) return
     if (pointerCompatible(target, source)) {
-      if (shape(parameterId) !== shape(expr.id) && ![target, source].some(t => unqualified(pointee(t)) === 'void')) {
-        fail(expr, 'Incompatible array dimensions.')
+      if (shape(declaration?.kind === 'Parameter' ? declaration.id : undefined) !== shape(expr.id) && ![target, source].some(t => unqualified(pointee(t)) === 'void')) {
+        fail(expr, 'Incompatible array dimensions.', declaration)
       }
       return
     }
-    fail(expr, 'Cannot use ' + source + ' where ' + target + ' is required.')
+    fail(expr, 'Cannot use ' + source + ' where ' + target + ' is required.', declaration ?? binding(expr),
+      'Expected ' + target + ', got ' + source + '. ' +
+      (isPointer(target) && !isPointer(source) ? 'A pointer holds an address. Use & to take the address of a compatible variable.'
+        : isPointer(source) && !isPointer(target) ? 'A pointer is an address. Use * to read the value at a valid address.'
+        : 'Check the pointed-to type and const qualifiers.'))
   }
   function location(expr: Expr, write = true) {
     expr = unwrap(expr)
@@ -70,11 +83,11 @@ export function checkTypes(
       fail(expr, 'Expected an addressable object.')
     }
     if (arrays.has(expr.id)) fail(expr, 'Select a single array element.')
-    if (write && isConst(get(expr))) fail(expr, 'Cannot modify a const object.')
+    if (write && isConst(get(expr))) fail(expr, 'Cannot modify a const object.', binding(expr))
   }
   function dereference(node: Expr, base: Expr) {
     const type = value(base)
-    if (!isPointer(type) || unqualified(pointee(type)) === 'void') fail(node, 'Dereferencing requires a non-void pointer.')
+    if (!isPointer(type) || unqualified(pointee(type)) === 'void') fail(node, 'Dereferencing requires a non-void pointer.', binding(base), 'Expected a pointer to an object, got ' + type + '.')
     const dims = dimensions.get(base.id)
     if (dims && dims.length > 1) {
       dimensions.set(node.id, dims.slice(1))
@@ -100,11 +113,27 @@ export function checkTypes(
       }
       fail(node, 'Invalid pointer operands for ' + op + '.')
     }
-    if (['%', '&', '|', '^', '<<', '>>'].includes(op) && (!isInteger(a) || !isInteger(b))) fail(node, op + ' requires integers.')
+    if (['%', '&', '|', '^', '<<', '>>'].includes(op) && (!isInteger(a) || !isInteger(b))) fail(node, op + ' requires integers.', binding(left) ?? binding(right), 'Expected integers, got ' + a + ' and ' + b + '.')
     if (['==', '!=', '<', '<=', '>', '>='].includes(op)) return 'int'
     return ['<<', '>>'].includes(op) ? promote(a) : commonType(a, b)
   }
   for (const node of order) {
+    if (problems.invalid.size) {
+      const decl = symbols.get(node.id)
+      if (problems.invalid.has(node.id) || (decl && problems.invalid.has(decl.id)) ||
+          children(node).some(child => problems.invalid.has(child.id))) {
+        problems.invalid.add(node.id)
+        continue
+      }
+    }
+    try {
+      check(node)
+    } catch (error) {
+      if (!(error instanceof ProgramDiagnostic)) throw error
+      problems.report(node, error)
+    }
+  }
+  function check(node: ASTNode) {
     let type: string
     switch (node.kind) {
       case 'Literal':
@@ -141,15 +170,15 @@ export function checkTypes(
         break
       }
       case 'Call': {
-        if (node.callee.kind !== 'Identifier') continue
+        if (node.callee.kind !== 'Identifier') return
         const name = node.callee.name
         const target = targets.get(node.id)
         const library = target ? undefined : builtin(name)
         const params = target ? target.parameters.map(typeName) : library!.params.map(p => p.type)
         if (node.args.length < params.length || (!library?.variadic && node.args.length > params.length)) {
-          fail(node, name + ' expects ' + (library?.variadic ? 'at least ' : '') + params.length + ' arguments.')
+          fail(node, name + ' expects ' + (library?.variadic ? 'at least ' : '') + params.length + ' arguments.', target, 'This call supplied ' + node.args.length + '.')
         }
-        node.args.forEach((arg, i) => i < params.length ? compatible(params[i], arg, target?.parameters[i].id) : value(arg))
+        node.args.forEach((arg, i) => i < params.length ? compatible(params[i], arg, target?.parameters[i]) : value(arg))
         type = target ? unqualified(typeName(target)) : library!.result
         break
       }
@@ -164,7 +193,7 @@ export function checkTypes(
             if (extent <= 0 || expected && extent !== expected[i])
               fail(node, 'Conflicting array dimensions for ' + node.name + '.')
           })
-          continue
+          return
         }
         if (node.kind === 'Declaration' && node.static && node.initializer) {
           const pending = [node.initializer]
@@ -187,17 +216,17 @@ export function checkTypes(
           dimensions.set(node.id, layout.dimensions)
           if (node.kind === 'Declaration') {
             initializers.set(node.id, layout.initializers)
-            for (const expr of layout.initializers) if (expr && expr.id >= 0) compatible(typeName(node), expr)
+            for (const expr of layout.initializers) if (expr && expr.id >= 0) compatible(typeName(node), expr, node)
           }
         } else if (node.kind === 'Declaration' && node.initializer) {
           if (node.initializer.kind === 'InitializerList') fail(node, 'Expected a scalar initializer.')
-          compatible(typeName(node), node.initializer)
+          compatible(typeName(node), node.initializer, node)
         }
-        continue
+        return
       }
       case 'Return':
-        if (node.value) compatible(typeName(fn), node.value)
-        continue
+        if (node.value) compatible(typeName(fn), node.value, fn)
+        return
       case 'Switch': {
         if (!isInteger(value(node.test))) fail(node.test, 'Switch requires an integer.')
         const seen = new Set<bigint | undefined>()
@@ -208,11 +237,11 @@ export function checkTypes(
           seen.add(key)
           if (key !== undefined) cases.set(label.id, key)
         }
-        continue
+        return
       }
       case 'If': case 'While': case 'DoWhile': case 'For':
         if (node.test) value(node.test)
-        continue
+        return
       case 'Sizeof': {
         type = 'size_t'
         const operand = node.operand
@@ -278,13 +307,13 @@ export function checkTypes(
       case 'Assignment':
         location(node.left)
         type = value(node.left)
-        if (node.operator === '=') compatible(type, node.right)
+        if (node.operator === '=') compatible(type, node.right, binding(node.left))
         else if (isPointer(operation(node, node.operator.slice(0, -1), node.left, node.right)) !== isPointer(type)) {
           fail(node, 'Invalid compound pointer assignment.')
         }
         break
       case 'Binary': type = operation(node, node.operator, node.left, node.right); break
-      default: continue
+      default: return
     }
     types.set(node.id, type)
     if (!unevaluatedIds.has(node.id)) checkSequence(node)

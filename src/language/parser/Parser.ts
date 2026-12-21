@@ -27,6 +27,7 @@ class Parser {
   private cursor = 0
   private nextId = 1
   private depth = 0
+  private problem?: SyntaxDiagnostic
 
   constructor(tokens: Token[]) {
     this.tokens = tokens
@@ -61,6 +62,17 @@ class Parser {
   }
 
   program(source: string): Program {
+    try {
+      const program = this.parseProgram(source)
+      if (this.problem) throw this.problem
+      return program
+    } catch (error) {
+      if (this.problem && error instanceof SyntaxDiagnostic) throw this.problem
+      throw error
+    }
+  }
+
+  private parseProgram(source: string): Program {
     const items: Program['items'] = []
     while (this.current.kind !== 'eof') {
       const start = this.current.range
@@ -211,14 +223,33 @@ class Parser {
     const statements: Stmt[] = []
     while (!this.match('}')) {
       if (this.current.kind === 'eof') this.fail("Expected '}' to close the block.")
-      const position = this.current.range
-      const storage = this.storage()
-      if (storage) {
-        const declarations = this.declarations(position)
-        for (const item of declarations) item[storage] = true
-        statements.push(...declarations)
-      } else if (this.startsType()) statements.push(...this.declarations())
-      else statements.push(this.statement())
+      const before = this.cursor
+      const depth = this.depth
+      try {
+        const position = this.current.range
+        const storage = this.storage()
+        if (storage) {
+          const declarations = this.declarations(position)
+          for (const item of declarations) item[storage] = true
+          statements.push(...declarations)
+        } else if (this.startsType()) statements.push(...this.declarations())
+        else statements.push(this.statement())
+      } catch (error) {
+        if (!(error instanceof SyntaxDiagnostic) || error === this.problem) throw error
+        if (!this.problem) this.problem = error
+        else if (![this.problem, ...this.problem.related].some(e => e.range.start === error.range.start)) {
+          this.problem.related.push(error)
+        }
+        // Synchronize only at clear statement boundaries. Never skip through
+        // braces, a for header, or a control statement looking for a delimiter.
+        if (this.problem.related.length >= 4 ||
+            ['if', 'for', 'switch', 'do', 'while', '{'].includes(this.tokens[before].text)) throw this.problem
+        this.depth = depth
+        if (this.match(';')) continue
+        if (this.cursor > before && error.message === "Expected ';'." &&
+            (this.startsType() || ['return', 'break', 'continue', '}'].includes(this.current.text))) continue
+        throw this.problem
+      }
     }
     return { kind: 'Block', statements, ...this.info(start) }
   }

@@ -17,6 +17,7 @@ export interface Token {
 }
 
 export class SyntaxDiagnostic extends Error {
+  readonly related: SyntaxDiagnostic[] = []
   readonly range: SourceRange
 
   constructor(range: SourceRange, message: string) {

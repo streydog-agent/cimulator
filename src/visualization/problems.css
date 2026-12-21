@@ -1,0 +1,22 @@
+.app { --issue: #ff8990 }
+.light { --issue: #b21431 }
+.tone-warning { --issue: #ffa45c }
+.light .tone-warning { --issue: #a23b00 }
+.tone-limit { --issue: #f9da68 }
+.light .tone-limit { --issue: #775900 }
+.tone-info { --issue: var(--blue) }
+.app .execution-error {
+  background: color-mix(in srgb, var(--issue) 13%, transparent);
+  box-shadow: none; text-decoration: underline wavy var(--issue) 1.5px;
+  text-underline-offset: .22em;
+}
+.app .cm-line.execution-error { box-shadow: inset 3px 0 var(--issue) }
+.problems { line-height: 1.5; overflow-wrap: anywhere; font-size: 14px }
+.problem { border-inline-start: 3px solid var(--issue); padding: 2px 0 2px 12px; margin-bottom: 8px }
+.problem-heading { display: flex; align-items: center; gap: 6px; color: var(--issue); font-weight: 650 }
+.problem p { margin: 4px 0 }
+.problems button, .problems summary { color: var(--blue); padding: 6px 3px; font-size: 13px; cursor: pointer; text-align: left }
+.problem details { color: var(--muted) }
+.problems > details { border-top: 1px solid var(--line); margin-top: 8px }
+.problems > button { padding-inline: 10px; background: var(--active); color: var(--accent); margin: 3px 6px 3px 0 }
+.problems > details > summary { color: var(--muted) }

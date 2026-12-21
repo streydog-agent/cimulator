@@ -256,7 +256,7 @@ export function App() {
         }}/>}
       {panel === 'execution' && <ExecutionPanel files={simulationFiles} key={active + ':' + expanded + ':' + source} source={source}
         editor={editor} timing={timing} setTiming={setTiming} animate={animate} setAnimate={setAnimate} close={() => setPanel(null)}/>}
-      {inspect && <AstInspector files={simulationFiles} source={source} from={state.selection.main.from} to={state.selection.main.to}
+      {inspect && <AstInspector editor={editor} files={simulationFiles} source={source} from={state.selection.main.from} to={state.selection.main.to}
         close={() => setPanel(null)}
         select={({ start, end }) => {
           editor.current?.dispatch({ selection: { anchor: start, head: end }, scrollIntoView: true })

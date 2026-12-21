@@ -24,6 +24,20 @@ export function decay(block: Allocation, index = 0, dimensions = block.dimension
   return { ...pointer, extent: { start: index, end } }
 }
 
+// Distances are relative to an actual element, in units of the pointed-to
+// type. For an array of rows, one step spans an entire row.
+function outside(block: Allocation, pointer: RuntimeValue, position: bigint): never {
+  const stride = cells(pointer.dimensions)
+  const { start, end } = pointer.extent ?? { start: 0, end: block.count }
+  const count = BigInt((end - start) / stride)
+  const distance = position < 0n ? -position : position - (count - 1n)
+  const bytes = distance * BigInt(stride * sizeOf(block.type))
+  const detail = position === count ? 'That is one past the end, ' : 'That is '
+  const reference = position < 0n ? 'before the first element.' : 'beyond the start of the last element.'
+  throw new UndefinedBehavior('Index ' + position + ' is outside ' + block.name + ' (0–' + (count - 1n) + '). ' +
+    detail + bytes + (bytes === 1n ? ' byte ' : ' bytes ') + reference)
+}
+
 export function locate(memory: Pick<Memory, 'allocations'>, pointer: RuntimeValue, allowEnd = false) {
   if (!isPointer(pointer.type)) throw new Error('Expected a pointer.')
   if (pointer.value === NULL) throw new UndefinedBehavior('Cannot dereference a null pointer.')
@@ -37,7 +51,7 @@ export function locate(memory: Pick<Memory, 'allocations'>, pointer: RuntimeValu
     }
     const index = offset / sizeOf(block.type)
     if (index === (pointer.extent?.end ?? block.count) && !allowEnd) {
-      throw new UndefinedBehavior('Cannot dereference one past the end of ' + block.name + '.')
+      outside(block, pointer, BigInt((index - (pointer.extent?.start ?? 0)) / cells(pointer.dimensions)))
     }
     return { block, index }
   }
@@ -50,9 +64,7 @@ export function shift(memory: Memory, pointer: RuntimeValue, delta: number | big
   const { start, end } = pointer.extent ?? { start: 0, end: block.count }
   const next = index + Number(delta) * stride
   if (!Number.isInteger(next) || next < start || next > end || (!allowEnd && next === end)) {
-    const position = (next - start) / stride
-    const last = (end - start) / stride - 1
-    throw new UndefinedBehavior('Index ' + position + ' is outside ' + block.name + ' (0–' + last + ').')
+    outside(block, pointer, BigInt((index - start) / stride) + BigInt(delta))
   }
   return { ...pointer, value: block.address + next * sizeOf(block.type) }
 }

@@ -13,6 +13,7 @@ interface Operation {
   reverse?: boolean
   range: SourceRange
   error: boolean
+  tone?: import('../visualization/problems').Tone
   expression?: ExpressionState
   retained?: EvaluatedNode[]
   preview?: boolean
@@ -35,8 +36,8 @@ function decorations(doc: Text, operation: Operation) {
     const widget = new ReductionWidget(node.id, reducedText(source, node), false, source.slice(start, end))
     cues.push(Decoration.replace({ widget }).range(start, end))
   }
-  const style = error ? 'execution-error' : 'execution-active'
-  const highlight = start === end || (!expression && end > doc.lineAt(start).to)
+  const style = error ? 'execution-error tone-' + (operation.tone ?? 'error') : 'execution-active'
+  const highlight = start === end || (!expression && !error && end > doc.lineAt(start).to)
     ? Decoration.line({ class: style }).range(doc.lineAt(start).from)
     : Decoration.mark({ class: style }).range(start, end)
   if (error || !expression?.frontier.length) return Decoration.set([highlight, ...cues], true)

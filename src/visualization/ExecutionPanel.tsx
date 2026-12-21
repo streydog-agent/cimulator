@@ -1,3 +1,5 @@
+import { ProblemView, issuesFor, describeIssue } from './ProblemView'
+import { reveal } from '../editor/Problems'
 import type { ProjectFiles } from '../language/parser/Project'
 import { hasTransition, timingAt, RevealTimer, type Timing } from './Timing'
 import { Console } from './Console'
@@ -106,8 +108,10 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
       view.dispatch({ effects: highlightOperation.of(null) })
       return
     }
+    const issue = issuesFor(data)[0]
     view.dispatch({ effects: [
       highlightOperation.of({
+        tone: issue && describeIssue(issue, source).tone,
         range, event: reverseDuration ? undefined : event, preview, reverse: reverseDuration > 0,
         duration: reverseDuration || timingAt(timing, rate.current, animate).reduction,
         animate: reverseDuration > 0 || (animate && rate.current > 0),
@@ -170,6 +174,7 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
   const state = response?.type === 'STATE' ? response : undefined
   const event = state?.event
   const error = response?.type === 'ERROR' || state?.status === 'error'
+  const issues = response ? issuesFor(response) : []
   const paused = state && selected !== undefined && pausedOperation(state, selected)
   const expression = paused ? paused.expression : state?.expression
   const range = response?.type === 'ERROR' ? response.range : paused && !error ? paused.range : focusRange(event, preview)
@@ -213,7 +218,11 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
       <button title="Close execution" onClick={close}><X/></button>
     </div>
     <div className="execution-body">
-      <div role="status" aria-atomic="true" className={error ? 'fault' : 'operation'}>
+      {issues.length ? <ProblemView issues={issues} source={source}
+        jump={(range, tone) => { expand(false); reveal(editor.current, range, tone) }}
+        edit={files ? close : undefined}
+        rewind={state?.history.step && !busy ? () => send({type:'STEP_BACKWARD'}) : undefined}/> : <>
+      <div role="status" aria-atomic="true" className="operation">
         {response?.type === 'ERROR' ? response.message :
           paused && !error ? 'Inspecting paused ' + frame?.name + '() · #' + selected :
           preview && event?.type === 'BranchSelected' ? 'True · skip the else branch' :
@@ -221,6 +230,7 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
           state ? 'Ready to step through main' : 'Preparing program…'}
       </div>
       {range && <div className="location">{range.file && range.file + ' · '}Line {range.line} · Column {range.column}</div>}
+      </>}
       {state && <Console key={'console-' + resetCount} view={state} send={send} disabled={busy}/>}
       {state && <ValueTransfer editor={editor} view={state} busy={busy || !!paused} preview={preview || !!reverse}
         duration={animate ? transferDuration : 0}/>}
