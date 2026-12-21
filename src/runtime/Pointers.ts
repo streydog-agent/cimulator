@@ -13,7 +13,7 @@ export function addressOf(block: Allocation, index = 0, dimensions: number[] = [
   const value = block.address + index * sizeOf(block.type)
   const type = block.type + '*'
   const pointer: PointerValue = dimensions.length ? { type, value, dimensions } : { type, value }
-  return { ...pointer, ...(block.heapId && { heapId: block.heapId }), ...(block.member && { member: block.member }) }
+  return { ...pointer, allocationBase: (block.root ?? block).address, ...(block.heapId && { heapId: block.heapId }), ...(block.member && { member: block.member }) }
 }
 
 // A decayed array points at its first element. For a matrix this element is itself a row.
@@ -56,45 +56,48 @@ function outside(block: Allocation, pointer: RuntimeValue, position: bigint): ne
 export function locate(memory: Pick<Memory, 'allocations'>, pointer: RuntimeValue, allowEnd = false) {
   if (!isPointer(pointer.type)) throw new Error('Expected a pointer.')
   if (pointer.value === NULL) throw new UndefinedBehavior('Cannot dereference a null pointer.')
-  for (const allocation of memory.allocations.values()) {
-    const offset = Number(pointer.value) - allocation.address
-    if (offset < 0 || offset > allocation.bytes.length || allocation.heapId !== pointer.heapId) continue
-    const target = unqualified(pointee(pointer.type))
-    if (target === 'void') throw new Error('Incompatible pointer target.')
-    let block = allocation
-    if (pointer.member) {
-      const member = pointer.member
-      let shape = member.dimensions
-      const source = unqualified(member.type)
-      if (!pointerCompatible(target + '*', source + '*')) {
-        if (!character(target)) throw new UndefinedBehavior('Incompatible pointer target.')
-        shape = [sizeOf(source) * cells(shape)]
-      }
-      block = typedView(allocation, target, member.start - allocation.address, shape)
-      block.member = member
-      block.name = member.name
-      block.readOnly ||= !!member.readonly
-    } else if (isRecord(allocation.type) && character(target)) {
-      block = typedView(allocation, target)
-    } else if (allocation.region === 'heap') {
-      // An aligned subregion need not start on a whole-object multiple
-      // of the allocation, e.g. a record after a smaller header.
-      block = typedView(allocation, target, offset % sizeOf(target))
-    }
-    const stored = unqualified(block.type)
-    if (!pointerCompatible(target + '*', stored + '*')) throw new Error('Incompatible pointer target.')
-    const index = (Number(pointer.value) - block.address) / sizeOf(block.type)
-    if (!Number.isInteger(index) || index < 0 || index > block.count) {
-      throw new UndefinedBehavior('Misaligned or out-of-bounds pointer into ' + block.name + '.')
-    }
-    const { start, end } = boundsOf(block, pointer)
-    if (index < start || index > end || (index === end && !allowEnd)) {
-      outside(block, pointer, BigInt((index - start) / cells(pointer.dimensions)))
-    }
-    return { block, index }
+  // A one-past address can equal the base of an unrelated object. Never
+  // infer the owner from the address, including after a lifetime ends.
+  const allocation = pointer.allocationBase === undefined ? undefined : memory.allocations.get(pointer.allocationBase)
+  if (!allocation || allocation.heapId !== pointer.heapId) {
+    if (pointer.heapId) throw new UndefinedBehavior('Use after free. Heap allocation #' + pointer.heapId + ' was freed or resized.')
+    throw new UndefinedBehavior('Invalid pointer. Its target may have gone out of scope.')
   }
-  if (pointer.heapId) throw new UndefinedBehavior('Use after free. Heap allocation #' + pointer.heapId + ' was freed or resized.')
-  throw new UndefinedBehavior('Invalid pointer. Its target may have gone out of scope.')
+  const offset = Number(pointer.value) - allocation.address
+  if (offset < 0 || offset > allocation.bytes.length) throw new UndefinedBehavior('Invalid pointer outside ' + allocation.name + '.')
+  const target = unqualified(pointee(pointer.type))
+  if (target === 'void') throw new Error('Incompatible pointer target.')
+  let block = allocation
+  if (pointer.member) {
+    const member = pointer.member
+    let shape = member.dimensions
+    const source = unqualified(member.type)
+    if (!pointerCompatible(target + '*', source + '*')) {
+      if (!character(target)) throw new UndefinedBehavior('Incompatible pointer target.')
+      shape = [sizeOf(source) * cells(shape)]
+    }
+    block = typedView(allocation, target, member.start - allocation.address, shape)
+    block.member = member
+    block.name = member.name
+    block.readOnly ||= !!member.readonly
+  } else if (isRecord(allocation.type) && character(target)) {
+    block = typedView(allocation, target)
+  } else if (allocation.region === 'heap') {
+    // An aligned subregion need not start on a whole-object multiple
+    // of the allocation, e.g. a record after a smaller header.
+    block = typedView(allocation, target, offset % sizeOf(target))
+  }
+  const stored = unqualified(block.type)
+  if (!pointerCompatible(target + '*', stored + '*')) throw new Error('Incompatible pointer target.')
+  const index = (Number(pointer.value) - block.address) / sizeOf(block.type)
+  if (!Number.isInteger(index) || index < 0 || index > block.count) {
+    throw new UndefinedBehavior('Misaligned or out-of-bounds pointer into ' + block.name + '.')
+  }
+  const { start, end } = boundsOf(block, pointer)
+  if (index < start || index > end || (index === end && !allowEnd)) {
+    outside(block, pointer, BigInt((index - start) / cells(pointer.dimensions)))
+  }
+  return { block, index }
 }
 
 export function shift(memory: Memory, pointer: RuntimeValue, delta: number | bigint, allowEnd: boolean): PointerValue {
@@ -121,7 +124,7 @@ export function operate(memory: Memory, op: string, a: RuntimeValue, b: RuntimeV
   }
   if (left && right) {
     const x = locate(memory, a, true), y = locate(memory, b, true)
-    if (x.block.address !== y.block.address || a.extent?.start !== b.extent?.start || a.extent?.end !== b.extent?.end) {
+    if (a.allocationBase !== b.allocationBase || x.block.address !== y.block.address || a.extent?.start !== b.extent?.start || a.extent?.end !== b.extent?.end) {
       throw new UndefinedBehavior('Pointer operands must belong to the same allocation.')
     }
     if (op === '-') return numeric('long', (x.index - y.index) / cells(a.dimensions))

@@ -39,7 +39,7 @@ Change the resize request to 1000000 bytes. This exceeds Cimulator’s heap budg
 
 ## Simulator conventions
 
-The heap begins at `0x40000`. Allocation takes the first suitable eight-byte aligned gap and leaves a guard byte between blocks. Resizing prefers the current address. The heap has its own **Memory per region** budget, 64 KiB by default. Zero-size requests, oversized products, fragmentation and heap exhaustion return `NULL`. Cimulator releases the old block on `realloc(p, 0)` and returns `NULL`. Avoid relying on zero-size behavior in portable C, as it varies by standard and implementation. Use `free(p)` instead.
+The heap begins at `0x40000`. Allocation takes the first suitable eight-byte aligned gap, including an exact fit between live blocks. Resizing prefers the current address. The heap has its own **Memory per region** budget, 64 KiB by default. Zero-size requests, oversized products, fragmentation and heap exhaustion return `NULL`. Cimulator releases the old block on `realloc(p, 0)` and returns `NULL`. Avoid relying on zero-size behavior in portable C, as it varies by standard and implementation. Use `free(p)` instead.
 
 A failed heap request is a program-visible return value. A simulator resource limit, such as the execution step limit, stops simulation. Memory totals count each successful resize as retiring the old block and allocating the full new size.
 

@@ -15,7 +15,7 @@ async function inspect(page: Page, program: string) {
   return button
 }
 
-test('annotated hex preserves guard bytes, history and selection through Values and resize', async ({page}) => {
+test('annotated hex preserves alignment, history and selection through Values and resize', async ({page}) => {
   await page.setViewportSize({width:1350,height:850})
   const button = await inspect(page, 'int main(){char a=65; char b; int result=10; short count=2; double d=1; return 0;}')
   const line = page.locator('.hex-line').first()
@@ -56,7 +56,7 @@ test('follow a pointer into a folded array and inspect a byte in its element', a
 
 test('declaration marks ownership while the same unknown byte stays visible', async ({page}) => {
   const button = await inspect(page, 'int main(){char a=65; char b; b=66; return 0;}')
-  const cell = page.locator('.hex-line').first().locator('button, span').nth(2)
+  const cell = page.locator('.hex-line').first().locator('button, span').nth(1)
   await expect(cell).toHaveText('42')
   for (let i = 0; i < 8 && await cell.getAttribute('title') !== 'Unallocated'; i++) {
     const step = page.locator('.track output')
@@ -69,4 +69,14 @@ test('declaration marks ownership while the same unknown byte stays visible', as
   await button('Step forward').click()
   await expect(cell).toHaveAttribute('aria-label', /b byte 0/)
   await expect(cell).toHaveText('??')
+})
+
+test('only a pointer to the neighbor can follow a shared boundary address', async ({page}) => {
+  await inspect(page, 'int main(){int a=1; int b=2; int *end=&a+1; int *start=&b; return 0;}')
+  const tags = page.locator('.hex-tag')
+  const end = tags.filter({hasText:'end'})
+  await expect(end).toContainText('0x20004')
+  await expect(end.locator('.hex-jump')).toHaveCount(0)
+  await tags.filter({hasText:'start'}).locator('.hex-jump').click()
+  await expect(page.locator('.storage-detail')).toContainText('b · 0x20004')
 })

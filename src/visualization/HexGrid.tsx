@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { History, X } from 'lucide-react'
+import { locate } from '../runtime/Pointers'
 import { identity } from '../runtime/Access'
 import { read, sizeOf, typedView, type Allocation } from '../runtime/Memory'
-import { isFunctionPointer, isPointer, isRecord } from '../language/Types'
+import { isFunctionPointer, isPointer, isRecord, pointee, unqualified } from '../language/Types'
 import type { View } from '../worker/WorkerMessages'
 import type { HistoryTarget } from './AccessHistory'
 import { FunctionTarget, type RevealFunction } from './FunctionTarget'
@@ -52,9 +53,20 @@ function pointerTarget(view: View, block: Allocation, index: number) {
   if (!isPointer(block.type) || !block.initialized[index] || isFunctionPointer(block.type)) return
   const pointer = read(block, index)
   const address = Number(pointer.value)
-  const target = [...view.allocations.values()].find(b =>
-    address >= b.address && address < b.address + b.bytes.length && (!pointer.heapId || pointer.heapId === b.heapId))
-  if (target) return address
+  if (!address || pointer.allocationBase === undefined) return
+  if (unqualified(pointee(pointer.type)) === 'void') {
+    const owner = view.allocations.get(pointer.allocationBase)
+    if (owner && owner.heapId === pointer.heapId && address >= owner.address &&
+        address < owner.address + owner.bytes.length) return address
+    return
+  }
+  try {
+    locate(view, pointer)
+    return address
+  } catch {
+    // An invalid or one-past pointer still displays its numeric value.
+    return
+  }
 }
 
 function SelectionDetails({ options, block, selection }: { options: Props; block: Allocation; selection: Selection }) {

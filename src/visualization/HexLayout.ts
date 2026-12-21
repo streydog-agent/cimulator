@@ -33,7 +33,7 @@ export function hexLayout(blocks: Allocation[], columns: number, focus: number[]
         if (previous && address > previous.address + columns) {
           const next = previous.address + columns
           const folded = next > start
-          // Keep up to one desktop row of guard/alignment space visible,
+          // Keep up to one desktop row of alignment space visible,
           // including both halves when the inspector is four bytes wide.
           if (!folded && address - next <= 8) {
             for (let gap = next; gap < address; gap += columns) {

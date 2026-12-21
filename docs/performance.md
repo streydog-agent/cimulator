@@ -10,7 +10,7 @@ Open the gauge in the Execution toolbar. Applying settings restarts the current 
 | Input and output, each (KiB) | 64 | 1–64 |
 | Estimated checkpoint budget (MiB) | 32 | 1–64 |
 
-Each allocation consumes address space including alignment and a guard byte. Released addresses stay retired, so a loop may run out of addresses despite low live memory. Arrays are still limited to 1,024 elements. Console input uses one byte per character. If a newline would exceed the stream limit, EOF can submit the remaining bytes without a newline. Interactive entries consume at least one input byte except for a final EOF.
+Each allocation consumes address space including any padding required for alignment. Released addresses stay retired, so a loop may run out of addresses despite low live memory. Arrays are still limited to 1,024 elements. Console input uses one byte per character. If a newline would exceed the stream limit, EOF can submit the remaining bytes without a newline. Interactive entries consume at least one input byte except for a final EOF.
 
 The history manager retains step zero, a compact record of each operation and external input, and complete intermediate checkpoints. It counts typed buffers, initialization flags, pending frames, reductions, strings, file contents, pointer metadata and console data in its checkpoint estimate. Above 4 MiB it can thin checkpoints to every fourth step. Under budget pressure it doubles the interval further. A seek reconstructs the requested state from the closest earlier checkpoint, including input events. The initial checkpoint must fit in memory even with a smaller target budget. The separate replay index, live VM, UI, and browser overhead are outside this estimate.
 

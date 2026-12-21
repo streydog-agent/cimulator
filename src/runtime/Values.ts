@@ -6,6 +6,9 @@ import { decodeLiteral } from '../language/lexer/Lexer'
 export type Scalar = Exclude<TypeName, 'void'>
 export type CType = string
 export type RuntimeValue = {
+  // An object pointer keeps its originating allocation even at the end.
+  // Global and stack bases never repeat. Heap IDs distinguish reused bases.
+  readonly allocationBase?: number
   readonly heapId?: number
   readonly member?: MemberBounds
   readonly record?: RecordValue

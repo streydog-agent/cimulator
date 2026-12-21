@@ -33,7 +33,7 @@ export interface Allocation {
   dimensions: number[]
   readOnly: boolean
   unions?: Map<number, Record<string, string>>
-  pointerInfo?: Map<number, Pick<RuntimeValue, 'dimensions' | 'extent' | 'heapId' | 'member' | 'type' | 'functionName'>>
+  pointerInfo?: Map<number, Pick<RuntimeValue, 'dimensions' | 'extent' | 'allocationBase' | 'heapId' | 'member' | 'type' | 'functionName'>>
 }
 
 export interface Memory {
@@ -61,8 +61,7 @@ export function allocate(mem: Memory, name: string, type: CType, scopeId: number
   if (count > maxArrayElements || address + size > (frameId ? 0x20000 : 0x1000) + mem.limitKiB * 1024) {
     throw new ResourceLimit('Memory limit reached (' + mem.limitKiB + ' KiB per region, 1024 elements per array).')
   }
-  // Leave a guard byte so a one-past pointer cannot alias the next allocation.
-  mem.next[region] = address + size + 1
+  mem.next[region] = address + size
   const allocation: Allocation = {
     revision: 0, name, type, address, scopeId, frameId, region, count, array: dimensions.length > 0, dimensions, readOnly: isConst(type),
     bytes: new Uint8Array(size), initialized: new Uint8Array(isRecord(type) ? size : count).fill(frameId ? 0 : 1),
@@ -205,7 +204,7 @@ function store(block: Allocation, input: RuntimeValue, index: number, observe?: 
     return value
   }
   const view = new DataView(block.bytes.buffer, block.bytes.byteOffset, block.bytes.byteLength)
-  const { type, value, dimensions, extent, heapId, member, functionName } = convert(block.type, input, observe)
+  const { type, value, dimensions, extent, allocationBase, heapId, member, functionName } = convert(block.type, input, observe)
   switch (type) {
     case 'float': view.setFloat32(offset, Number(value), true); break
     case 'double': view.setFloat64(offset, Number(value), true); break
@@ -221,7 +220,7 @@ function store(block: Allocation, input: RuntimeValue, index: number, observe?: 
   if (isPointer(type)) {
     const root = block.root ?? block
     root.pointerInfo ??= new Map()
-    root.pointerInfo.set((block.byteOffset ?? 0) + offset, { type, dimensions, extent, heapId, member, functionName })
+    root.pointerInfo.set((block.byteOffset ?? 0) + offset, { type, dimensions, extent, allocationBase, heapId, member, functionName })
   }
   block.initialized[index] = 1
   return read(block, index)

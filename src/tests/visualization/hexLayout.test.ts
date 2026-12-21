@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { allocate, memory } from '../../runtime/Memory'
 import { byteAt, hexLayout, hue } from '../../visualization/HexLayout'
 
-test('pack allocations by actual virtual address, preserving guard bytes and alignment', () => {
+test('pack allocations by actual virtual address, with natural alignment', () => {
   const mem = memory()
   const a = allocate(mem, 'a', 'char', 1, 1)
   const b = allocate(mem, 'b', 'char', 1, 1)
@@ -10,7 +10,7 @@ test('pack allocations by actual virtual address, preserving guard bytes and ali
   const global = allocate(mem, 'g', 'int', 0, 0)
   const rows = hexLayout([a,c,b,global], 8, [], new Set())
   expect(rows[1]).toEqual({address:0x1008,end:0x20000,folded:false})
-  expect(rows[2]).toEqual({address:0x20000,cells:[a,undefined,b,undefined,c,c,c,c]})
+  expect(rows[2]).toEqual({address:0x20000,cells:[a,b,undefined,undefined,c,c,c,c]})
   expect(byteAt(c, 3)).toBe('??')
   expect(byteAt(global, 3)).toBe('00')
   expect(hue(a)).not.toEqual(hue(b))

@@ -106,7 +106,7 @@ export function memberPointer({ block, index }: { block: Allocation; index: numb
     ? [...(block.member?.unions ?? []), { offset, type, member, width }]
     : block.member?.unions
   return {
-    type: field.type + '*', value: start, heapId: block.heapId,
+    type: field.type + '*', value: start, allocationBase: owner.address, heapId: block.heapId,
     member: { start, type: field.type, name, dimensions, readonly: block.readOnly || isConst(field.type), unions },
     ...(dimensions.length > 1 && { dimensions: dimensions.slice(1) }),
   }

@@ -99,3 +99,18 @@ test('changing input forks heap history and reset restores storage and allocatio
   c.reset()
   expect(c.getCurrentState()).toEqual(initial)
 })
+
+test('first fit and realloc can use an exact gap up to the next live block', () => {
+  const mem = memory(1)
+  const first = runBuiltin(mem, 'malloc', [int(8)])
+  const neighbor = runBuiltin(mem, 'malloc', [int(1016)])
+  expect(neighbor.value).toBe(Number(first.value) + 8)
+  runBuiltin(mem, 'free', [first])
+  const replacement = runBuiltin(mem, 'malloc', [int(8)])
+  expect(replacement.value).toBe(first.value)
+  const resized = runBuiltin(mem, 'realloc', [replacement, int(8)])
+  expect(resized.value).toBe(first.value)
+  expect(resized.heapId).not.toBe(replacement.heapId)
+  expect(runBuiltin(mem, 'malloc', [int(1)]).value).toBe(0)
+  expect(() => locate(mem, { ...replacement, type:'int*' })).toThrow(/freed or resized/)
+})

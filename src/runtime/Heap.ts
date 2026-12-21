@@ -22,18 +22,18 @@ export interface HeapState {
 const base = 0x40000
 const nullPointer = (): RuntimeValue => ({ type: 'void*', value: 0 })
 
-// First fit, with a guard byte to keep one-past addresses unambiguous.
+// First fit with eight-byte alignment. Adjacent blocks can share a boundary.
 // Prefer the current address on resize, but assign a fresh lifetime even there.
 function reserve(memory: Memory, size: number, old?: Allocation) {
   const end = base + 1024 * memory.limitKiB
   const live = [...memory.allocations.values()]
     .filter(a => a.region === 'heap' && a !== old).sort((a, b) => a.address - b.address)
   if (old && old.address + size <= end &&
-    !live.some(a => a.address > old.address && a.address <= old.address + size)) return old.address
+    !live.some(a => a.address > old.address && a.address < old.address + size)) return old.address
   let address = base
   for (const a of live) {
-    if (address + size < a.address) return address
-    address = Math.ceil((a.address + a.bytes.length + 1) / 8) * 8
+    if (address + size <= a.address) return address
+    address = Math.ceil((a.address + a.bytes.length) / 8) * 8
   }
   return address + size <= end ? address : 0
 }
@@ -97,5 +97,5 @@ export function allocateHeap(mem: Memory, bytes: bigint, zero: boolean, site?: H
   heap.change = old
     ? { type: 'HeapResized', address, heapId, size, previousAddress: old.address, previousSize: old.bytes.length }
     : { type: 'HeapAllocated', address, heapId, size }
-  return { type: 'void*', value: address, heapId }
+  return { type: 'void*', value: address, allocationBase: address, heapId }
 }
