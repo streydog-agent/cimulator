@@ -1,3 +1,4 @@
+import { isPointer } from '../language/Types'
 import { motion } from 'motion/react'
 import { ArrowRight } from 'lucide-react'
 import { read, sizeOf } from '../runtime/Memory'
@@ -12,7 +13,7 @@ interface Props {
 }
 
 export function PointerView({ view, animate, inspect }: Props) {
-  const pointers = [...view.allocations.values()].filter(block => block.type.endsWith('*'))
+  const pointers = [...view.allocations.values()].filter(block => isPointer(block.type))
   if (!pointers.length) return <p>No pointers in scope.</p>
   return <>{pointers.flatMap(owner => Array.from({ length: owner.count }, (_, i) => {
     const pointer = owner.initialized[i] ? read(owner, i) : undefined
@@ -23,7 +24,7 @@ export function PointerView({ view, animate, inspect }: Props) {
         const { block, index } = locate(view, pointer, true)
         if (index === block.count) target = 'one past ' + block.name
         else {
-          address = pointer.value
+          address = Number(pointer.value)
           target = block.name + (block.array ? '[' + index + ']' : '') + ' = '
             + (block.initialized[index] ? display(read(block, index)) : 'uninitialized')
         }

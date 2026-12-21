@@ -22,7 +22,7 @@ export function ExecutionTimeline({ state, busy, send, reset, animate, timing }:
   const transferring = !!state && !!(variableTransfer(state) ?? functionTransfer(state))
   const { interval } = timingAt(timing, speed, animate, hasTransition(state), transferring)
   const rewound = step < lastStep
-  const stopped = !state || state.status === 'error' || state.status === 'completed'
+  const stopped = !state || state.status === 'error' || state.status === 'completed' || (state.status === 'waiting' && !rewound)
 
   // Only schedule the next operation after the previous worker response.
   // Motion and its completion callbacks are deliberately outside this loop.
@@ -44,7 +44,7 @@ export function ExecutionTimeline({ state, busy, send, reset, animate, timing }:
         value={step} disabled={!lastStep} aria-valuetext={'Step ' + step + ' of ' + lastStep}
         onChange={event => move({ type: 'SEEK', step: event.target.valueAsNumber })}/>
       <output>{step} / {lastStep}</output>
-      {rewound && <button title="Branch here · discard later steps and execute one new step"
+      {rewound && state?.status !== 'waiting' && <button title="Branch here · discard later steps and execute one new step"
         aria-label="Branch here" disabled={busy} onClick={() => move({ type: 'BRANCH' })}>
         <GitBranch size={15}/>Branch
       </button>}

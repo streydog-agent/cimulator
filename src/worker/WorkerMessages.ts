@@ -3,9 +3,10 @@ import type { ExecutionController } from '../execution/ExecutionController'
 
 export type PlaybackRequest =
   | { type: 'STEP_FORWARD' | 'STEP_BACKWARD' | 'RESET' | 'BRANCH' }
+  | { type: 'INPUT'; text: string; eof: boolean }
   | { type: 'SEEK'; step: number }
 
-export type Request = { type: 'LOAD_PROGRAM'; source: string } | PlaybackRequest
+export type Request = { type: 'LOAD_PROGRAM'; source: string; input?: string } | PlaybackRequest
 export type View = ReturnType<ExecutionController['currentView']>
 export type Response =
   | ({ type: 'STATE' } & View)

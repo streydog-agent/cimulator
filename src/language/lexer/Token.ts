@@ -7,7 +7,7 @@ export interface SourceRange {
 
 export type TokenKind =
   | 'keyword' | 'identifier' | 'integer' | 'float' | 'character' | 'string'
-  | 'operator' | 'punctuation' | 'comment' | 'include' | 'eof'
+  | 'operator' | 'punctuation' | 'comment' | 'include' | 'define' | 'eof'
 
 export interface Token {
   kind: TokenKind

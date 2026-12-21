@@ -1,5 +1,7 @@
+import { builtin, headers } from '../../runtime/Builtins'
+import { typeName, unqualified } from '../Types'
+import { children, type ASTNode, type Block, type Declaration, type Parameter, type Expr, type FunctionDefinition, type Program, type Prototype } from '../parser/AST'
 import { checkTypes } from './TypeRules'
-import { children, type ASTNode, type Declaration, type Declarator, type Expr, type FunctionDefinition, type Program } from '../parser/AST'
 
 export class ProgramDiagnostic extends Error {
   readonly node: ASTNode
@@ -9,145 +11,152 @@ export class ProgramDiagnostic extends Error {
   }
 }
 
-// Check the executable subset separately from the larger editor grammar.
+function fail(node: ASTNode, message: string): never { throw new ProgramDiagnostic(node, message) }
+
+function signature(fn: FunctionDefinition | Prototype) {
+  return [typeName(fn), ...fn.parameters.map(p => unqualified(typeName(p)))].join(',')
+}
+
 export function checkProgram(program: Program) {
   const globals: Declaration[] = []
   const names = new Set<string>()
+  const signatures = new Map<string, (FunctionDefinition | Prototype)[]>()
   const functions = new Map<string, FunctionDefinition>()
   for (const item of program.items) {
-    if (item.kind === 'Include') continue
-    if (names.has(item.name)) throw new ProgramDiagnostic(item, 'Duplicate global ' + item.name)
-    names.add(item.name)
-    if (item.kind === 'Declaration') {
-      globals.push(item)
+    if (item.kind === 'Include') {
+      if (!headers.has(item.header)) fail(item, 'Unsupported header <' + item.header + '>.')
       continue
     }
-    if (item.pointers && item.type === 'void') throw new ProgramDiagnostic(item, 'void pointers are unsupported.')
+    if (names.has(item.name)) fail(item, 'Duplicate global ' + item.name)
+    if (item.kind === 'Declaration') {
+      if (signatures.has(item.name)) fail(item, 'Duplicate global ' + item.name)
+      globals.push(item)
+      names.add(item.name)
+      continue
+    }
+    const previous = signatures.get(item.name) ?? []
+    if (previous.length && signature(previous[0]) !== signature(item)) fail(item, 'Conflicting declaration of ' + item.name + '.')
+    previous.push(item)
+    signatures.set(item.name, previous)
+    const parameters = new Set<string>()
+    for (const p of item.parameters) {
+      if (p.type === 'void' && !p.pointers) fail(p, 'Expected a non-void parameter.')
+      if (p.name && parameters.has(p.name)) fail(p, 'Duplicate parameter ' + p.name)
+      parameters.add(p.name)
+    }
+    if (item.kind === 'Prototype') continue
+    if (functions.has(item.name)) fail(item, 'Duplicate definition of ' + item.name + '.')
     functions.set(item.name, item)
   }
   const main = functions.get('main')
   if (!main || main.parameters.length || main.pointers || main.type !== 'int') {
-    throw new ProgramDiagnostic(main ?? program, 'Start with int main(void) { ... }.')
+    fail(main ?? program, 'Start with int main(void) { ... }.')
   }
-  for (const fn of functions.values()) checkFunction(fn, functions, globals)
-  return { main, functions, globals }
+  const analysis = {
+    types: new Map<number, string>(),
+    sizes: new Map<number, number>(),
+    dimensions: new Map<number, number[]>(),
+    initializers: new Map<number, (Expr | undefined)[]>(),
+    cases: new Map<number, bigint>(),
+  }
+  const params = [...signatures.values()].flat(1).flatMap(fn => fn.parameters)
+  // Check global initializers once, in declaration order, before typing function bodies.
+  for (const fn of new Set([main, ...functions.values()])) {
+    const bindings = resolve(fn, functions, globals, params)
+    checkTypes(bindings, functions, fn, analysis, fail, program.source)
+  }
+  for (const declarations of signatures.values()) {
+    const shapes = declarations.map(fn => fn.parameters.map(p => analysis.dimensions.get(p.id)?.slice(1).join(',') ?? '').join(';'))
+    if (new Set(shapes).size > 1) fail(declarations.at(-1)!, 'Conflicting array dimensions for ' + declarations[0].name + '.')
+  }
+  return { main, functions, globals, ...analysis }
 }
 
-function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDefinition>, globals: Declaration[]) {
-  const symbols = new Map<number, Declarator>()
+type Visit = {
+  node: ASTNode
+  exit?: boolean
+  loops?: number
+  switchBody?: Block
+  parent?: ASTNode
+  unevaluated?: boolean
+}
+
+export interface Bindings {
+  symbols: Map<number, Declaration | Parameter>
+  order: ASTNode[]
+  unevaluatedIds: Set<number>
+}
+
+function resolve(fn: FunctionDefinition, functions: Map<string, FunctionDefinition>, globals: Declaration[], params: Parameter[]): Bindings {
+  const unevaluatedIds = new Set<number>()
+  const symbols = new Map<number, Declaration | Parameter>()
   const order: ASTNode[] = []
-  const parameters = new Map<string, Declarator>()
-  for (const p of fn.parameters) {
-    if (p.type === 'void') throw new ProgramDiagnostic(p, 'Expected a non-void parameter.')
-    if (parameters.has(p.name)) throw new ProgramDiagnostic(p, 'Duplicate parameter ' + p.name)
-    parameters.set(p.name, p)
-  }
-  const scopes: Map<string, Declarator>[] = [new Map()]
-  const pending: { node: ASTNode; exit?: boolean; standalone?: boolean; loops?: number }[] = [{ node: fn.body }]
+  const parameters = new Map<string, Declaration | Parameter>(fn.parameters.map(p => [p.name, p]))
+  const scopes: Map<string, Declaration | Parameter>[] = [new Map()]
+  const pending: Visit[] = [{ node: fn.body }]
   if (fn.name === 'main') {
+    // Array strides are needed even when the callee is defined later.
+    for (const node of [...params].reverse()) pending.push({ node })
     for (const node of [...globals].reverse()) pending.push({ node })
   } else for (const global of globals) scopes[0].set(global.name, global)
   while (pending.length) {
-    const { node, exit, standalone, loops = 0 } = pending.pop()!
+    const { node, exit, loops = 0, switchBody, parent, unevaluated } = pending.pop()!
     if (exit) {
-      scopes.pop()
+      if (node.kind === 'Block' || node.kind === 'For') scopes.pop()
+      order.push(node)
       continue
     }
-    order.push(node)
+    if (unevaluated) unevaluatedIds.add(node.id)
+    pending.push({ node, exit: true })
     switch (node.kind) {
       case 'Block':
         scopes.push(node === fn.body ? parameters : new Map())
-        pending.push({ node, exit: true })
+        break
+      case 'For':
+        scopes.push(new Map())
         break
       case 'Declaration': {
-        if (node.type === 'void') throw new ProgramDiagnostic(node, 'Expected a non-void type.')
-        if (node.arraySize) {
-          if (node.arraySize.kind !== 'Literal' || node.arraySize.type !== 'integer' || literalNumber(node.arraySize.raw) < 1)
-            throw new ProgramDiagnostic(node, 'Array size must be a positive integer literal.')
-          if (node.initializer && (node.initializer.kind !== 'InitializerList' ||
-            node.initializer.elements.length > literalNumber(node.arraySize.raw))) {
-            throw new ProgramDiagnostic(node, 'Use a brace initializer with at most one value per element.')
-          }
-        } else if (node.initializer?.kind === 'InitializerList') throw new ProgramDiagnostic(node, 'Expected a scalar initializer.')
+        if (node.type === 'void' && !node.pointers) fail(node, 'Expected a non-void type.')
         const local = scopes.at(-1)!
-        if (local.has(node.name)) throw new ProgramDiagnostic(node, node.name + ' is already declared in this block.')
+        if (local.has(node.name)) fail(node, node.name + ' is already declared in this block.')
         local.set(node.name, node)
         break
       }
       case 'Identifier': {
         const symbol = scopes.slice().reverse().find(scope => scope.has(node.name))?.get(node.name)
-        if (!symbol) {
-          throw new ProgramDiagnostic(node, node.name + ' has not been declared.')
-        }
+        if (!symbol) fail(node, node.name + ' has not been declared.')
         symbols.set(node.id, symbol)
         break
       }
-      case 'Literal':
-        if (node.type === 'float' || node.type === 'character') break
-        if (node.type !== 'integer' || /[ul]$/i.test(node.raw) || literalNumber(node.raw) > 2147483647) {
-          throw new ProgramDiagnostic(node, 'Use an unsuffixed integer literal in the signed 32-bit range.')
-        }
-        break
-      case 'Assignment':
-        if (!standalone || !isLocation(node.left)) {
-          throw new ProgramDiagnostic(node, 'Use a separate assignment statement with a variable on the left.')
-        }
-        break
-      case 'Unary':
-        if (node.operator === '&' && !isLocation(node.operand)) {
-          throw new ProgramDiagnostic(node, 'Expected an addressable variable or array element.')
-        }
-        if (['++', '--'].includes(node.operator) && (!standalone || !isLocation(node.operand))) {
-          throw new ProgramDiagnostic(node, 'Use a standalone update such as i++;')
-        }
-        break
       case 'Call': {
-        if (scopes.length === 1) throw new ProgramDiagnostic(node, 'Global initializers cannot call functions.')
-        if (node.callee.kind !== 'Identifier') throw new ProgramDiagnostic(node, 'Expected a named function.')
+        if (scopes.length === 1 && !unevaluated) fail(node, 'Global initializers cannot call functions.')
+        if (node.callee.kind !== 'Identifier') fail(node, 'Expected a named function.')
         const name = node.callee.name
-        const target = functions.get(name)
-        if (!target || scopes.some(scope => scope.has(name))) throw new ProgramDiagnostic(node, name + ' is not a defined function.')
-        if (target.parameters.length !== node.args.length) throw new ProgramDiagnostic(node, name + ' expects ' + target.parameters.length + ' arguments.')
-        if (target.type === 'void' && !standalone) throw new ProgramDiagnostic(node, name + ' has no return value.')
-        for (const arg of [...node.args].reverse()) pending.push({ node: arg, loops })
+        if ((!functions.has(name) && !builtin(name)) || scopes.some(scope => scope.has(name))) {
+          fail(node, name + ' is not a defined function.')
+        }
+        for (const arg of [...node.args].reverse()) pending.push({ node: arg, unevaluated, parent: node })
         continue
       }
       case 'Return':
-        if (!!node.value === (fn.type === 'void')) throw new ProgramDiagnostic(node, 'Expected a ' + fn.type + ' return in ' + fn.name + '.')
+        if (!!node.value === (typeName(fn) === 'void')) fail(node, 'Expected a ' + typeName(fn) + ' return in ' + fn.name + '.')
         break
-      case 'For':
-        scopes.push(new Map())
-        pending.push({ node, exit: true })
+      case 'Case':
+        if (!switchBody || parent !== switchBody) fail(node, 'Place case and default directly inside a switch.')
         break
       case 'Break':
+        if (!loops && !switchBody) fail(node, 'Break must be inside a loop or switch.')
+        break
       case 'Continue':
-        if (!loops) throw new ProgramDiagnostic(node, node.kind + ' must be inside a loop.')
+        if (!loops) fail(node, 'Continue must be inside a loop.')
         break
-      case 'If':
-      case 'While':
-      case 'InitializerList':
-      case 'Subscript':
-      case 'Binary':
-      case 'Group':
-      case 'ExpressionStatement':
-        break
-      default:
-        throw new ProgramDiagnostic(node, 'Unsupported syntax.')
     }
     for (const child of children(node).reverse()) {
-      const body = (node.kind === 'For' || node.kind === 'While') && node.body === child
-      const standalone = node.kind === 'ExpressionStatement' || (node.kind === 'For' && (node.init === child || node.update === child))
-      pending.push({ node: child, standalone, loops: loops + Number(body) })
+      const body = (node.kind === 'For' || node.kind === 'While' || node.kind === 'DoWhile') && node.body === child
+      pending.push({ node: child, parent: node, loops: loops + Number(body),
+        switchBody: node.kind === 'Switch' ? node.body : switchBody,
+        unevaluated: unevaluated || node.kind === 'Sizeof' })
     }
   }
-  checkTypes(order, symbols, functions, fn, (node, message) => { throw new ProgramDiagnostic(node, message) })
-}
-
-export function literalNumber(raw: string) {
-  return /^0[0-7]/.test(raw) ? Number.parseInt(raw, 8) : Number(raw)
-}
-
-function isLocation(expr: Expr) {
-  while (expr.kind === 'Group') expr = expr.expression
-  return expr.kind === 'Identifier' || expr.kind === 'Subscript' || (expr.kind === 'Unary' && expr.operator === '*')
+  return { order, symbols, unevaluatedIds }
 }

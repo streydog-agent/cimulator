@@ -1,6 +1,6 @@
 # Cimulator
 
-A browser-based C teaching environment. The workspace provides an editable CodeMirror 6 workspace, six examples, light and dark themes, and source downloads. Drafts and undo histories are separate for each example and last until the page reloads. Download main.c to keep your work.
+A browser-based C teaching environment. The workspace provides an editable CodeMirror 6 workspace, nine examples, light and dark themes, and source downloads. Drafts and undo histories are separate for each example and last until the page reloads. Download main.c to keep your work.
 
 ## Milestone 2 · Inspecting syntax
 
@@ -8,19 +8,19 @@ Click **Inspect AST** in the editor toolbar to open the live abstract syntax tre
 
 The custom lexer and parser in `src/language` are independent of React and CodeMirror. Call `lex(source)` to inspect tokens or `parse(source)` to get a typed Program. Both throw a located SyntaxDiagnostic at the first error. Offsets are zero-based UTF-16 positions with exclusive ends. Lines and columns start at one. Comments remain in the token stream and the Program retains all original whitespace and comments. Node IDs are deterministic for a given source and may change after edits.
 
-Supported syntax includes function definitions, named parameters, globals, blocks, scalar and pointer declarations, fixed-size one-dimensional arrays, initializer lists, if/else, while, for, break, continue and return. Expressions include calls, subscripts, grouping, arithmetic, comparisons, logical operators, assignments, prefix and postfix updates, address-of and dereferencing.
+Supported syntax includes function definitions, named parameters, globals, blocks, scalar and pointer declarations, fixed-size and inferred arrays, initializer lists, if/else, while, do…while, switch, for, break, continue and return. Expressions include calls, subscripts, grouping, arithmetic, comparisons, logical operators, assignments, prefix and postfix updates, address-of and dereferencing.
 
-- Use one declarator per declaration. Prototypes, casts, structs, macros and general preprocessing are outside this subset. Top-level include directives are displayed without loading headers.
+- Multiple declarators, function prototypes, casts, simple object-like macros and selected standard headers are supported. Structs, function-like macros, conditional preprocessing and file loading are outside this subset.
 - The parser limits nested expressions and statements to 128 levels. The inspector accepts up to 50,000 source characters and displays up to 1,000 expanded rows at a time.
 
 ## Milestone 3 · Stepping through a program
 
 Open **Arithmetic**, click **Simulate** (the triangle), then **Step forward**. Watch `b * 2` evaluate to 20 before addition produces 25. The highlighted source, event description, and variables update together. Reset starts over with the current draft. Editing, switching examples or closing the panel ends the session.
 
-All six examples can be stepped through.
+The **Console** example pauses at `scanf` for input. Enter a number and resume playback.
 
 - The semantic pass in `src/language/semantic` checks this subset and lexical scopes before stepping.
-- `ExecutionMachine.stepForward()` emits one located event or null at rest after completion or failure. Pending frames hold AST IDs, statement cursors and intermediate typed values. `snapshot()` deep-copies the session. `ExecutionMachine.resume(snapshot)` rebuilds the syntax index from the original source and restores the entire continuation.
+- `ExecutionMachine.stepForward()` emits one located event or null while waiting for input or after completion or failure. Pending frames hold AST IDs, statement cursors and intermediate typed values. `snapshot()` deep-copies the session. `ExecutionMachine.resume(snapshot)` rebuilds the syntax index from the original source and restores the entire continuation.
 - The browser sends typed requests to a dedicated worker. The worker returns the current event and inspector data, keeping pending evaluation frames off the UI thread. Limits are 50,000 source characters, 10,000 steps by default (configurable in the constructor), and five seconds per worker request.
 
 ## Milestone 4 · Expression reduction
@@ -43,10 +43,10 @@ Bindings store addresses. All reads and writes use a simulated little-endian byt
 
 | Type | Bytes |
 | --- | ---: |
-| signed char (plain char) | 1 |
-| short | 2 |
+| bool, char (signed), signed char, unsigned char | 1 |
+| short, unsigned short | 2 |
 | int, unsigned int, float | 4 |
-| long, double, pointer | 8 |
+| long and long long (signed or unsigned), size_t, double, pointer | 8 |
 
 Globals start at 0x1000 and default to zero. Automatic storage starts at 0x20000. Each region has a 64 KiB allocation budget per session. Addresses advance by object size plus a guard byte, rounded up to the next natural alignment. Array elements have no gaps. Retiring an object invalidates its storage. Addresses remain reserved until reset so dangling pointers cannot silently alias new objects. Heap allocation is future work.
 
@@ -54,7 +54,7 @@ Globals start at 0x1000 and default to zero. Automatic storage starts at 0x20000
 
 In **Pointers**, switch to the Pointers tab. Follow the arrow from `p` to `x`, then watch `*p = 20` change the target. Click either endpoint to inspect its storage. Address zero represents NULL. The simulator diagnoses invalid, expired, uninitialized and out-of-bounds accesses.
 
-In **Arrays**, compare the addresses of the three integers. Adding one to `numbers` advances four bytes. One-past pointers may be formed and compared but cannot be dereferenced. Array parameters adjust to pointers. Use a positive integer literal for a declared array length, up to 1,024 elements. Brace initializers fill remaining elements with zero. Array objects, scalar pointers and multiple levels of indirection are supported. Pointers to whole arrays, void pointers and multidimensional arrays are outside the subset.
+In **Arrays**, compare the addresses of the three integers. Adding one to `numbers` advances four bytes. One-past pointers may be formed and compared but cannot be dereferenced. Array parameters adjust to pointers. Use positive integer constant dimensions or infer the outer extent from the initializer. Arrays allow up to 1,024 scalar elements in total. Brace initializers fill remaining elements with zero. Array objects, scalar pointers and multiple levels of indirection are supported. Multidimensional arrays use row-major order. Row pointers retain their stride, including across function calls. Convert a void pointer to a compatible object pointer before dereferencing it.
 
 ## Milestone 8 · Control flow
 
@@ -90,11 +90,23 @@ Use **Reduction timing** beside **Motion** to adjust the preview hold (480 ms by
 
 Expand **Expression tree** in the execution panel to follow the active expression. Select a node by click, tap or keyboard for its original source. Reduced operands collapse to values, skipped operands are struck through and stepping back expands the previous operation. Select a paused frame to inspect its suspended expression. The diagram shows up to 63 nodes and ten levels at once and can focus on a smaller subtree for large expressions. **Inspect AST** remains available for the full syntax tree.
 
-### Teaching conventions and limits
+## Milestone 10.2 · Strings and built-ins
 
-- Operands and function arguments evaluate left to right. Logical AND and OR short-circuit. Assignments and increments are standalone operations, including for-loop initialization and updates. Avoid expressions with unsequenced side effects. The simulator does not detect all undefined C behavior.
-- Use unsuffixed integer literals within signed 32-bit range. Integer division truncates toward zero. Signed overflow, uninitialized reads and division by zero stop execution. Unsigned 32-bit arithmetic wraps. Out-of-range signed narrowing is diagnosed. Long values are limited to the exact integer range of JavaScript numbers, despite eight-byte storage. Floating-point operations use IEEE-754 binary32 or binary64 with non-finite results rejected.
-- Use numeric global initializers, addresses or brace lists. The simulator initializes globals in source order and does not enforce every C constant-expression constraint. Library calls and string execution are pending. All six examples return a result directly.
+Open **Strings**. Step to initialization of `word` and select **Memory**. Compare the five letters with the zero terminator at offset 5. Follow `strcat` into its call frame and inspect the updated `message` before `puts` prints it. See [Strings and library calls](docs/library.md) for supported headers, signatures, teaching extensions and limitations.
+
+## Milestone 10.3 · Reversible console
+
+In **Console**, expand the console before stepping to set predefined input, or run until `scanf` waits for a line. Try entering 7, then rewind to the waiting step and enter 11. The new output replaces the old future. [Console and reversible input](docs/console.md) covers EOF, reset, format specifiers and limits.
+
+## Milestone 10.4 · Expanded C subset
+
+**Switch** visits three scores in a do…while loop. Score 2 adds ten points and falls through to case 1 for one more point. The execution panel distinguishes matching a label from falling through to it. The final total is 12. A break exits the nearest switch or loop. A continue targets the nearest loop, even inside a switch. Place labels directly inside the switch body.
+
+- Declarations support `bool`, `true`, `false`, signed and unsigned integer widths, `size_t`, `NULL`, `void *`, and `const` on the object or individual pointer levels. For example, `const int *p` protects the pointed-to value through p, while `int * const p` fixes the pointer.
+- Expressions support casts, bitwise operators, shifts, compound assignment and prefix/postfix updates. Try `int i=1; int n=sizeof(i++);` to see that i stays 1. The conditional operator evaluates only the chosen arm. Logical AND and OR short-circuit.
+- Operands and arguments evaluate left to right where C permits a choice. Sequencing diagnostics cover direct names and matching subscript or dereference expressions. They cannot detect every alias or dynamic conflict.
+- This educational LP64 model preserves exact 64-bit integer values with BigInt when necessary. Integer division truncates toward zero. Unsigned arithmetic wraps. Signed overflow, invalid shifts, uninitialized reads and division by zero stop execution. An explicit signed integer narrowing cast keeps the low bits. An implicit out-of-range signed conversion is diagnosed. Floating-point operations use IEEE-754 binary32 or binary64 with non-finite results rejected.
+- Globals initialize in source order. The simulator does not enforce every C constant-expression constraint. Simple object-like `#define` constants expand at their use sites. Includes are optional and never access files or the network.
 
 ## Development
 
