@@ -10,3 +10,8 @@
   .execution > .toolbar > button { padding: 4px }
   .execution > .toolbar small { margin-left: 2px }
 }
+/* Long step counts and wider system fonts need room alongside the controls. */
+.app .inspector.execution > .toolbar { flex-wrap: wrap }
+@container (max-width: 340px) {
+  .execution-title { display: none }
+}

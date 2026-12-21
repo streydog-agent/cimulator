@@ -226,7 +226,7 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
   }
   return <section className="inspector execution" data-expanded={expanded} aria-label="Execution">
     <div className="toolbar">
-      Execution <small>Step {state?.history.step ?? 0}</small>
+      <span className="execution-title">Execution</span> <small>Step {state?.history.step ?? 0}</small>
       <label className="push motion-toggle">
         <input type="checkbox" checked={animate} onChange={event => setAnimate(event.target.checked)}/>Motion
       </label>
