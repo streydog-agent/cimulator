@@ -19,7 +19,7 @@ test('annotated hex preserves guard bytes, history and selection through Values 
   await page.setViewportSize({width:1350,height:850})
   const button = await inspect(page, 'int main(){char a=65; char b; int result=10; short count=2; double d=1; return 0;}')
   const line = page.locator('.hex-line').first()
-  await expect(line.locator('button, span')).toHaveText(['41','--','??','--','0A','00','00','00'])
+  await expect(line.locator('button, span')).toHaveText(['41','??','??','??','0A','00','00','00'])
   await expect(page.locator('.hex-stem')).toHaveCount(5)
   await line.getByRole('button', {name:/a byte 0/}).click()
   await expect(page.locator('.storage-detail')).toContainText("ASCII 'A'")
@@ -52,4 +52,21 @@ test('follow a pointer into a folded array and inspect a byte in its element', a
   await button('Inspect list[52] = 42 · 4 B').click()
   await button('History of list[52]').click()
   await expect(page.locator('.access-rows')).toContainText('42')
+})
+
+test('declaration marks ownership while the same unknown byte stays visible', async ({page}) => {
+  const button = await inspect(page, 'int main(){char a=65; char b; b=66; return 0;}')
+  const cell = page.locator('.hex-line').first().locator('button, span').nth(2)
+  await expect(cell).toHaveText('42')
+  for (let i = 0; i < 8 && await cell.getAttribute('title') !== 'Unallocated'; i++) {
+    const step = page.locator('.track output')
+    const before = await step.innerText()
+    await button('Step backward').click()
+    await expect(step).not.toHaveText(before)
+  }
+  await expect(cell).toHaveText('??')
+  await expect(cell).toHaveAttribute('title', 'Unallocated')
+  await button('Step forward').click()
+  await expect(cell).toHaveAttribute('aria-label', /b byte 0/)
+  await expect(cell).toHaveText('??')
 })

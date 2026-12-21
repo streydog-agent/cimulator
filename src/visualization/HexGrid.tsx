@@ -169,7 +169,7 @@ function HexRow({ row, options, duplicate }: { row: Row; options: Props; duplica
       <code>{hex(row.address)}</code>
       {row.cells.map((block,i) => block ?
         <ByteCell key={identity(block)+':'+i} options={options} block={block} address={row.address+i}
-          selected={!!selected && address === row.address+i}/> : <span key={i} title="Unallocated">--</span>)}
+          selected={!!selected && address === row.address+i}/> : <span key={i} title="Unallocated">??</span>)}
     </div>
     {selected && selection && <SelectionDetails options={options} block={selected} selection={selection}/>}
   </>
@@ -241,7 +241,7 @@ export function HexGrid(options: Props) {
     })
   }
   return <div className="hex-grid" ref={container} style={{'--columns':columns} as CSSProperties}>
-    <div className="hex-key"><small>-- Gap</small><small>?? Uninitialized</small>
+    <div className="hex-key"><small>?? Uninitialized or unallocated</small>
       {expanded.size > 0 && <button onClick={() => expand(new Set())}>Collapse rows</button>}</div>
     {section(blocks.filter(b => !reused.has(b)), 'live')}
     {!!reused.size && <><div className="hex-region">Previous lifetime</div>{section([...reused],'old')}</>}
