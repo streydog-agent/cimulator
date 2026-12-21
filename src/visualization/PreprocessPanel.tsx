@@ -4,12 +4,15 @@ import { EditorView } from '@codemirror/view'
 import { macroFrame } from '../editor/MacroOverlay'
 import { highlightOperation } from '../editor/SourceDecorations'
 import type { TraceRequest, TraceResult } from '../worker/prepareTrace'
+import { timingAt, type Timing } from './Timing'
 import './preprocess.css'
 
 interface Props {
   source: string
   editor: RefObject<EditorView | null>
   close: () => void
+  animate: boolean
+  timing: Timing
   autoOpen: boolean
   run: (output: string) => void
 }
@@ -59,7 +62,7 @@ export function PreprocessPanel(props: PanelProps) {
   </section>
 }
 
-function Walkthrough({ source, editor, headers, run, autoOpen }: Props & TraceRequest) {
+function Walkthrough({ source, editor, headers, run, autoOpen, animate, timing }: Props & TraceRequest) {
   const [result, setResult] = useState<TraceResult>()
   const [index, setIndex] = useState(0)
   const [playing, play] = useState(false)
@@ -68,9 +71,10 @@ function Walkthrough({ source, editor, headers, run, autoOpen }: Props & TraceRe
   const body = useRef<HTMLDivElement>(null)
   const trace = result && !('error' in result) ? result : undefined
   const error = result && 'error' in result ? result : undefined
+  const previousIndex = useRef(0)
   const step = trace?.steps[index - 1]
   const jumps = useMemo(() => trace?.steps.flatMap((s, i) =>
-    s.kind === 'paste' || s.kind === 'stringify' || s.commit || s.kind === 'conditional'
+    s.reduction || s.commit || s.kind === 'conditional'
       ? [{ index: i + 1, label: s.title + ' · ' + s.after.slice(0, 45) }] : []).slice(0, 200), [trace])
   const end = trace ? trace.steps.length + 1 : 0
   const finished = !!trace && index === end
@@ -113,14 +117,23 @@ function Walkthrough({ source, editor, headers, run, autoOpen }: Props & TraceRe
     const view = editor.current
     if (!view || view.state.doc.toString() !== source) return
     const range = step?.range ?? error?.range
+    const forward = index === previousIndex.current + 1
+    previousIndex.current = index
+    const { preview, reduction } = timingAt(timing, speed, animate && forward && !!step?.reduction)
     const effects = [
-      macroFrame.of(trace && index ? { steps: trace.steps, index } : null),
+      macroFrame.of(trace && index ? { steps: trace.steps, index, preview: preview > 0, duration: reduction } : null),
       highlightOperation.of(error?.range ? { range: error.range, animate: false, error: true } : null),
     ]
     if (range && range.start <= source.length)
       view.dispatch({ effects: [...effects, EditorView.scrollIntoView(range.start)] })
     else view.dispatch({ effects })
-  }, [editor, source, step, index, end, trace, error])
+    if (!preview || !trace) return
+    const timer = window.setTimeout(() => {
+      if (editor.current === view && view.state.doc.toString() === source)
+        view.dispatch({ effects: macroFrame.of({ steps: trace.steps, index, duration: reduction }) })
+    }, preview)
+    return () => window.clearTimeout(timer)
+  }, [editor, source, step, index, end, trace, error, animate, timing, speed])
 
   useEffect(() => {
     const view = editor.current

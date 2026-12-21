@@ -159,7 +159,7 @@ export function App() {
         </footer>
       </section>
       {panel === 'preprocess' && <PreprocessPanel key={active} source={source} editor={editor}
-        autoOpen={!!target} headers={headers} setHeaders={setHeaders} close={() => setPanel(null)}
+        animate={animate} timing={timing} autoOpen={!!target} headers={headers} setHeaders={setHeaders} close={() => setPanel(null)}
         run={output => {
           setGenerated(createDocument(output, setGenerated, true))
           changePanel(target ?? 'execution')

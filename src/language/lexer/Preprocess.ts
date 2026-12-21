@@ -34,9 +34,9 @@ interface Branch {
   range: SourceRange
 }
 
-function process(source: string, options: PreprocessOptions, tracing: boolean) {
+function process(source: string, options: PreprocessOptions, tracing: boolean, compact = false) {
   const once = new Set<string>()
-  const macros = new Macros(tracing, once)
+  const macros = new Macros(tracing, once, compact)
   const output: PPToken[] = []
   let gap = '', length = 0, inputSize = 0
   function emit(tokens: PPToken[]) {
@@ -93,6 +93,9 @@ function process(source: string, options: PreprocessOptions, tracing: boolean) {
         if (tracing) macros.record({ kind, title: '#' + directive + (kind === 'define' || kind === 'undef' ? ' ' + name : ''),
           detail, before: render(line), after, range, depth })
       }
+      function expandDirective(parts: PPToken[]) {
+        return macros.expand(parts, depth + 1, compact && !origin ? input : undefined)
+      }
       function test() {
         if (directive === 'ifdef' || directive === 'ifndef') {
           if (args.length !== 1 || !identifier.test(name)) fail('Expected a macro name after #' + directive + '.')
@@ -112,7 +115,7 @@ function process(source: string, options: PreprocessOptions, tracing: boolean) {
             fail('Expected a macro name after defined.')
           expr.push({ ...t, text: macros.defined(target) ? '1' : '0' })
         }
-        return evaluateIf(macros.expand(expr, depth + 1), range)
+        return evaluateIf(expandDirective(expr), range)
       }
       if (['if', 'ifdef', 'ifndef', 'elif', 'else', 'endif'].includes(directive)) {
         if (['if', 'ifdef', 'ifndef'].includes(directive)) {
@@ -144,7 +147,7 @@ function process(source: string, options: PreprocessOptions, tracing: boolean) {
         macros.definitions.delete(name)
         record('undef', 'Remove this macro definition.')
       } else if (directive === 'include') {
-        const target = name === '<' || name?.startsWith('"') ? args : macros.expand(args, depth + 1)
+        const target = name === '<' || name?.startsWith('"') ? args : expandDirective(args)
         const spelling = render(target)
         if (!/^(?:<[^>\n]+>|"[^"\n]+")$/.test(spelling)) fail('Expected a header name after #include.')
         const header = spelling.slice(1, -1)
@@ -164,7 +167,7 @@ function process(source: string, options: PreprocessOptions, tracing: boolean) {
           record('include', 'Keep the header for simulator library resolution.', text)
         }
       } else if (directive === 'line') {
-        const parts = macros.expand(args, depth + 1)
+        const parts = expandDirective(args)
         const number = Number(parts[0]?.text)
         if (!/^\d+$/.test(parts[0]?.text) || number < 1 || number > 2147483647 || parts.length > 2 ||
             parts[1] && !/^"[^"]*"$/.test(parts[1].text)) fail('Expected #line number and optional filename.')
@@ -188,8 +191,8 @@ function process(source: string, options: PreprocessOptions, tracing: boolean) {
   return { tokens: output, eof, steps: macros.steps, gap }
 }
 
-export function tracePreprocess(source: string, options: PreprocessOptions = {}) {
-  const { tokens, steps, gap } = process(source, options, true)
+export function tracePreprocess(source: string, options: PreprocessOptions = {}, mode: 'detailed' | 'reductions' = 'detailed') {
+  const { tokens, steps, gap } = process(source, options, true, mode === 'reductions')
   return { steps, output: render(tokens, true) + gap }
 }
 

@@ -1,6 +1,6 @@
 # C preprocessing
 
-Open **Macros** from the examples and choose **Preprocess**. Follow a call through argument expansion, substitution and rescanning. The editor highlights the original invocation. Completed replacements are overlays, so moving backwards restores the previous view without changing the document.
+Open **Macros** from the examples and choose **Preprocess**. Follow a call through argument expansion, substitution and rescanning. The editor previews each change and reduces the whole call in place. For example, `JOIN(score, N)` becomes `JOIN(score, 2)`, then `JOIN_RAW(score, 2)`, then `score ## 2`, then `score2`. Ordinary arguments expand before substitution. A direct call to `JOIN_RAW(score, N)` goes straight to `score ## N` and then `scoreN`. Completed replacements are overlays, so moving backwards restores the previous view without changing the document.
 
 ## Why two macros can be necessary
 
@@ -39,7 +39,7 @@ const { steps, output } = tracePreprocess('#include "n.h"\nint n = N;', {
 })
 ```
 
-Each trace step carries a source range, explanation, before and after text, and nesting depth. Macro steps also record the expansion path from outermost to innermost. Only completed main-file code substitutions have `commit: true`. The parser consumes expanded tokens directly, retaining the original invocation ranges even when one call produces several tokens.
+The walkthrough uses `tracePreprocess(source, options, 'reductions')` to group parameter bindings and omit unchanged rescans. The default detailed trace retains the individual operations. Each trace step carries a source range, explanation, before and after text, and nesting depth. Macro steps also record the expansion path from outermost to innermost. Only completed main-file code substitutions have `commit: true`. The parser consumes expanded tokens directly, retaining the original invocation ranges even when one call produces several tokens.
 
 ## Supported behavior and limits
 

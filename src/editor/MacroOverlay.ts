@@ -6,12 +6,14 @@ import { ReductionWidget } from './ReductionWidget'
 interface Frame {
   steps: PreprocessStep[]
   index: number
+  preview?: boolean
+  duration?: number
 }
 
 export const macroFrame = StateEffect.define<Frame | null>()
 
-// Only complete top-level expansions replace source. Intermediate pastes and
-// argument substitutions share a call site and appear in the step panel.
+// Keep completed calls and the active intermediate reduction. All stages
+// of one invocation share the original source, so only one can be visible.
 export const macroOverlay = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(current, transaction) {
@@ -19,15 +21,18 @@ export const macroOverlay = StateField.define<DecorationSet>({
     for (const effect of transaction.effects) {
       if (!effect.is(macroFrame)) continue
       if (!effect.value) return Decoration.none
-      const { steps, index } = effect.value
+      const { steps, index, preview, duration = 0 } = effect.value
       const doc = transaction.newDoc
       const marks: Range<Decoration>[] = []
       for (let i = 0; i < Math.min(steps.length, index); i++) {
-        const { range: { start, end }, commit, after } = steps[i]
+        const { range: { start, end }, commit, after, before, reduction } = steps[i]
         if (start < 0 || end <= start || end > doc.length) continue
         const active = i === index - 1
-        if (commit) {
-          const widget = new ReductionWidget(i, after || '∅', active, doc.sliceString(start, end))
+        if (commit || active && reduction) {
+          const text = active && preview ? before : after
+          const animate = active && !preview && duration > 0
+          const widget = new ReductionWidget(i, text || '∅', active, doc.sliceString(start, end),
+            animate ? before : undefined, animate ? duration : 0)
           marks.push(Decoration.replace({ widget }).range(start, end))
         } else if (active) {
           marks.push(Decoration.mark({ class: 'execution-active' }).range(start, end))

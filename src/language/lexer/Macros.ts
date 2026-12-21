@@ -1,3 +1,4 @@
+import { ExpansionView, SubstitutionView } from './ExpansionView'
 import { identifier, normalize, render, singleToken, spelling, type PPToken } from './PreprocessingTokens'
 import { SyntaxDiagnostic, type SourceRange } from './Token'
 
@@ -9,6 +10,7 @@ export interface PreprocessStep {
   after: string
   range: SourceRange
   depth: number
+  reduction?: boolean
   commit?: boolean
   path?: string[]
 }
@@ -99,7 +101,10 @@ export class Macros {
   private work = 0
   private characters = 0
   private traceSize = 0
-  constructor(readonly tracing: boolean, private once: Set<string>) {}
+  private view?: ExpansionView
+  constructor(readonly tracing: boolean, private once: Set<string>, private compact = false) {}
+
+  private get detailed() { return this.tracing && !this.compact }
 
   record(step: PreprocessStep) {
     if (!this.tracing) return
@@ -155,14 +160,17 @@ export class Macros {
       const leading = gap + name.gap
       gap = ''
       if (name.text === '_Pragma') {
-        const call = argumentsOf(stack, { params: ['x'], body: [] }, name)
+        const invocation = [name]
+        const call = argumentsOf(stack, { params: ['x'], body: [] }, name, invocation)
+        const site = this.view?.locate(invocation)
         const arg = this.expand(call.raw.get('x')!, depth + 1)
         if (arg.length !== 1 || !/^L?"[\s\S]*"$/.test(arg[0].text))
           throw new SyntaxDiagnostic(name.range, '_Pragma requires a string literal.')
         const pragma = arg[0].text.replace(/^L?"/, '').slice(0, -1).replace(/\\(["\\])/g, '$1')
         if (pragma.trim() === 'once') this.once.add(this.file)
+        const change = site && this.view?.show(site, [], true)
         this.record({ kind: 'pragma', title: '_Pragma', detail: 'Process the destringized pragma.',
-          before: arg[0].text, after: pragma, range: { ...name.range, end: call.close.range.end }, depth })
+          before: arg[0].text, after: pragma, range: { ...name.range, end: call.close.range.end }, depth, ...change })
         gap = leading
         continue
       }
@@ -172,20 +180,26 @@ export class Macros {
         continue
       }
       this.path.push(name.text)
-      const invocation = this.tracing && !source && macro?.params ? [name] : undefined
+      const invocation = this.tracing && (this.compact || !source && macro?.params) ? [name] : undefined
       const call = macro?.params ? argumentsOf(stack, macro, name, invocation) : undefined
       const range = { ...name.range, end: call?.close.range.end ?? name.range.end }
+      const root = this.compact && source !== undefined
+      const firstStep = this.steps.length
+      if (root) this.view = new ExpansionView(invocation!, { ...range }, source)
+      const view = this.view
+      const site = view?.locate(invocation!)
+      const stages = site ? new SubstitutionView() : undefined
       const hidden = new Set(name.hidden)
       if (call) for (const key of hidden) if (!call.close.hidden?.has(key)) hidden.delete(key)
       hidden.add(name.text)
-      const before = source?.slice(range.start, range.end) ?? (invocation ? render(invocation) : name.text)
+      const before = this.detailed ? source?.slice(range.start, range.end) ?? (invocation ? render(invocation) : name.text) : ''
       const step = (kind: string, title: string, detail: string, from: string, after: string, commit = false) =>
         this.record({ kind, title, detail, before: from, after, range, depth, commit })
       let replacement: PPToken[]
       if (builtin !== undefined) replacement = [{ ...name, text: builtin, spelling: undefined }]
       else {
-        if (this.tracing) step('expand', 'Expand ' + name.text, 'Read the replacement list.', before, render(macro!.body))
-        replacement = this.substitute(macro!, call?.raw ?? new Map(), depth, range, step)
+        if (this.detailed) step('expand', 'Expand ' + name.text, 'Read the replacement list.', before, render(macro!.body))
+        replacement = this.substitute(macro!, call?.raw ?? new Map(), depth, range, step, stages)
       }
       const tail = stack.length
       for (let i = replacement.length - 1; i >= 0; i--) {
@@ -193,8 +207,31 @@ export class Macros {
         stack.push({ ...t, gap: i ? t.gap : '', line: name.line, range,
           hidden: t.hidden ? new Set([...hidden, ...t.hidden]) : hidden })
       }
+      if (view && site && stages) {
+        const replacementTokens = stack.slice(tail).reverse()
+        const show = (kind: string, title: string, detail: string, final: boolean) => {
+          const change = view.show(site, final ? replacementTokens : stages.tokens, final)
+          if (change) this.record({ kind, title, detail, depth, ...change })
+        }
+        const ops = stages.operations
+        show('expand', 'Expand ' + name.text, ops.length
+          ? 'Substitute the arguments. Tokens next to # or ## keep their original spelling.'
+          : call ? 'Substitute the expanded arguments into the replacement list.'
+          : 'Replace ' + name.text + ' with its definition.', !ops.length)
+        for (const [i, op] of ops.entries()) {
+          stages.tokens.splice(op.start, op.count, op.result)
+          const paste = op.kind === 'paste'
+          show(op.kind, paste ? 'Paste tokens' : 'Stringify argument', paste
+            ? 'Join the adjacent spellings into one token.'
+            : 'Quote the unexpanded spelling and collapse whitespace.', i === ops.length - 1)
+        }
+      }
       const output = this.rescan(stack, tail, depth + 1)
-      if (this.tracing) {
+      if (root) {
+        if (this.steps.length > firstStep) this.steps.at(-1)!.commit = true
+        this.view = undefined
+      }
+      if (this.detailed) {
         const after = render(output)
         if (builtin === undefined) step('rescan', 'Rescan ' + name.text,
           'Expand eligible names again, keeping this macro disabled.', render(replacement), after)
@@ -214,7 +251,7 @@ export class Macros {
   }
 
   private substitute(macro: Macro, raw: Map<string, PPToken[]>, depth: number, range: SourceRange,
-    step: (kind: string, title: string, detail: string, before: string, after: string) => void) {
+    step: (kind: string, title: string, detail: string, before: string, after: string) => void, stages?: SubstitutionView) {
     let { body } = macro
     const expanded = new Map<string, PPToken[]>()
     if (macro.variadic && body.some(t => t.text === '__VA_OPT__')) {
@@ -240,7 +277,7 @@ export class Macros {
           part[0] = { ...part[0], gap: t.gap }
           for (const p of part) selected.push(p)
         } else selected.push({ ...t, text: '', spelling: undefined })
-        if (this.tracing) step('variadic', 'Select __VA_OPT__', 'Include these tokens only for a nonempty variadic argument.',
+        if (this.detailed) step('variadic', 'Select __VA_OPT__', 'Include these tokens only for a nonempty variadic argument.',
           render(body.slice(start, i)), render(part))
       }
       body = selected
@@ -254,12 +291,18 @@ export class Macros {
         continue
       }
       let part = [t]
+      if (paste && stages) stages.tokens.push(body[i - 1])
       if (macro.params && t.text === '#') {
         const param = body[++i].text
         const arg = raw.get(param)!
         const text = JSON.stringify(arg.map((a, j) => (j && a.gap ? ' ' : '') + spelling(a)).join(''))
         part = [{ ...t, text, spelling: undefined }]
-        if (this.tracing) step('stringify', 'Stringify ' + param,
+        if (stages) {
+          stages.tokens.push(t)
+          for (const [j, a] of arg.entries()) stages.tokens.push(j ? a : { ...a, gap: '' })
+          stages.operations.push({ kind: 'stringify', start: result.length, count: 1 + arg.length, result: part[0] })
+        }
+        if (this.detailed) step('stringify', 'Stringify ' + param,
           'Quote the unexpanded spelling and collapse whitespace.', render(arg), text)
       } else if (raw.has(t.text)) {
         const arg = raw.get(t.text)!
@@ -267,14 +310,17 @@ export class Macros {
         if (!adjacent && !expanded.has(t.text)) {
           const value = this.expand(arg, depth + 1)
           expanded.set(t.text, value)
-          if (this.tracing) step('argument', 'Expand argument ' + t.text,
+          if (this.detailed) step('argument', 'Expand argument ' + t.text,
             'Expand once before substituting ordinary uses.', render(arg), render(value))
         }
         const value = adjacent ? arg : expanded.get(t.text)!
         part = value.length ? value.slice() : adjacent ? [{ ...t, text: '', spelling: undefined }] : []
         if (part.length) part[0] = { ...part[0], gap: t.gap }
-        if (this.tracing) step('substitute', 'Substitute ' + t.text,
+        if (this.detailed) step('substitute', 'Substitute ' + t.text,
           adjacent ? 'Keep the raw tokens next to ##.' : 'Insert the expanded argument.', t.text, render(part))
+      }
+      if (stages && !(macro.params && t.text === '#')) {
+        for (const token of part) stages.tokens.push(token.text ? token : { ...token, text: '∅' })
       }
       if (paste) {
         const left = result.pop(), right = part[0]
@@ -282,7 +328,8 @@ export class Macros {
         const text = spelling(left) + spelling(right)
         if (text && !singleToken(text)) throw new SyntaxDiagnostic(range, '## must form one preprocessing token.')
         part[0] = { ...left, ...normalize(text, range), hidden: left.text && right.text ? undefined : (left.text ? left : right).hidden }
-        if (this.tracing) step('paste', 'Paste tokens', 'Join the adjacent spellings into one token.',
+        stages?.operations.push({ kind: 'paste', start: result.length, count: 3, result: part[0] })
+        if (this.detailed) step('paste', 'Paste tokens', 'Join the adjacent spellings into one token.',
           (spelling(left) || '∅') + ' ## ' + (spelling(right) || '∅'), text)
         paste = false
       }
