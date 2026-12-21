@@ -1,0 +1,64 @@
+import { GitBranch, Pause, Play, RotateCcw, StepBack, StepForward } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import type { PlaybackRequest, View } from '../worker/WorkerMessages'
+import './timeline.css'
+
+interface Props {
+  state?: View
+  busy: boolean
+  send: (request: PlaybackRequest) => void
+  reset: () => void
+}
+
+export function ExecutionTimeline({ state, busy, send, reset }: Props) {
+  const [playing, play] = useState(false)
+  const [speed, setSpeed] = useState(1)
+  const { step, lastStep } = state?.history ?? { step: 0, lastStep: 0 }
+  const rewound = step < lastStep
+  const stopped = !state || state.status === 'error' || state.status === 'completed'
+
+  // Only schedule the next operation after the previous worker response.
+  // Motion and its completion callbacks are deliberately outside this loop.
+  useEffect(() => {
+    if (stopped) play(false)
+    if (!playing || busy || stopped) return
+    const timer = window.setTimeout(() => send({ type: 'STEP_FORWARD' }), 800 / speed)
+    return () => window.clearTimeout(timer)
+  }, [busy, playing, speed, stopped, send, step])
+
+  function move(request: PlaybackRequest) {
+    play(false)
+    send(request)
+  }
+
+  return <footer className="timeline">
+    <div className="track">
+      <input aria-label="Execution history" type="range" min={0} max={lastStep || 1}
+        value={step} disabled={!lastStep} aria-valuetext={'Step ' + step + ' of ' + lastStep}
+        onChange={event => move({ type: 'SEEK', step: event.target.valueAsNumber })}/>
+      <output>{step} / {lastStep}</output>
+      {rewound && <button title="Branch here · discard later steps and execute one new step"
+        aria-label="Branch here" disabled={busy} onClick={() => move({ type: 'BRANCH' })}>
+        <GitBranch size={15}/>Branch
+      </button>}
+    </div>
+    <div className="controls">
+      <button title="Reset execution" aria-label="Reset execution" onClick={() => {
+        play(false)
+        reset()
+      }}><RotateCcw/></button>
+      <button title="Step backward" aria-label="Step backward" disabled={busy || !step}
+        onClick={() => move({ type: 'STEP_BACKWARD' })}><StepBack/></button>
+      <button className="next" disabled={!playing && (busy || stopped)}
+        onClick={() => {
+          if (!playing) send({ type: 'STEP_FORWARD' })
+          play(!playing)
+        }}>{playing ? <Pause/> : <Play/>}{playing ? 'Pause' : 'Play'}</button>
+      <button title={rewound ? 'Replay next step' : 'Step forward'} aria-label="Step forward"
+        disabled={busy || stopped} onClick={() => move({ type: 'STEP_FORWARD' })}><StepForward/></button>
+      <select aria-label="Playback speed" value={speed} onChange={event => setSpeed(Number(event.target.value))}>
+        {[0.5, 1, 2, 4].map(rate => <option key={rate} value={rate}>{rate}×</option>)}
+      </select>
+    </div>
+  </footer>
+}

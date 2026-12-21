@@ -73,8 +73,16 @@ export class ExecutionMachine {
   // Stable node IDs allow the immutable program to be rebuilt from source.
   static resume(snapshot: ExecutionSnapshot) {
     const machine = new ExecutionMachine(snapshot.source, snapshot.maxSteps)
-    machine.state = structuredClone(snapshot)
+    machine.restore(snapshot)
     return machine
+  }
+
+  // Keep the parsed program and its stable node index when navigating within a session.
+  restore(snapshot: ExecutionSnapshot) {
+    if (snapshot.source !== this.state.source || snapshot.maxSteps !== this.state.maxSteps) {
+      throw new Error('Snapshot belongs to another program or execution configuration.')
+    }
+    this.state = structuredClone(snapshot)
   }
 
   currentView() {

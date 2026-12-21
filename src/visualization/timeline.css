@@ -1,0 +1,22 @@
+.execution footer.timeline {
+  display: grid; gap: 6px; padding: 10px 12px 12px;
+  font-size: 13px; grid-template-columns: minmax(0, 1fr);
+}
+.track, .controls { display: flex; align-items: center; gap: 8px }
+.track { min-height: 28px }
+.track input { margin: 0; min-width: 0; flex: 1; accent-color: var(--accent); cursor: pointer }
+.track input:disabled { cursor: default }
+.track output { white-space: nowrap; font-variant-numeric: tabular-nums }
+.track button { padding: 5px; gap: 3px; color: var(--accent); font-size: 12px }
+.controls { justify-content: space-between; gap: 2px }
+.controls button { justify-content: center; min-height: 36px; padding: 8px }
+.controls button:not(:disabled, .next) { color: var(--text) }
+.controls .next { gap: 5px; min-width: 82px }
+.controls select {
+  background: var(--surface); color: var(--text); border: 1px solid var(--line);
+  padding: 6px 2px; border-radius: 6px; cursor: pointer; font: inherit;
+}
+@media (max-width: 760px) {
+  .execution footer.timeline { padding: 4px 8px 6px; gap: 1px }
+  .inspector.execution { flex-basis: 56% }
+}

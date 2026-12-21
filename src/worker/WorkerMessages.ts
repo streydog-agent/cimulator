@@ -1,8 +1,12 @@
 import type { SourceRange } from '../language/lexer/Token'
-import type { ExecutionMachine } from '../runtime/ExecutionMachine'
+import type { ExecutionController } from '../execution/ExecutionController'
 
-export type Request = { type: 'LOAD_PROGRAM'; source: string } | { type: 'STEP_FORWARD' }
-export type View = ReturnType<ExecutionMachine['currentView']>
+export type PlaybackRequest =
+  | { type: 'STEP_FORWARD' | 'STEP_BACKWARD' | 'RESET' | 'BRANCH' }
+  | { type: 'SEEK'; step: number }
+
+export type Request = { type: 'LOAD_PROGRAM'; source: string } | PlaybackRequest
+export type View = ReturnType<ExecutionController['currentView']>
 export type Response =
   | ({ type: 'STATE' } & View)
   | { type: 'ERROR'; message: string; range?: SourceRange }

@@ -1,14 +1,15 @@
+import { ExecutionTimeline } from './ExecutionTimeline'
 import { hex, display } from './format'
 import { MemoryView } from './MemoryView'
 import { CallStackView } from './CallStackView'
 import { ExpressionRenderer } from './ExpressionRenderer'
 import { EditorView } from '@codemirror/view'
-import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
-import { Maximize2, Minimize2, RotateCcw, StepForward, X } from 'lucide-react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
+import { Maximize2, Minimize2, X } from 'lucide-react'
 import { highlightOperation } from '../editor/SourceDecorations'
 import type { ExecutionEvent } from '../execution/ExecutionEvent'
 import { WorkerClient } from '../worker/WorkerClient'
-import type { Response } from '../worker/WorkerMessages'
+import type { PlaybackRequest, Response } from '../worker/WorkerMessages'
 import './execution.css'
 
 function describe(event: ExecutionEvent) {
@@ -48,8 +49,16 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
   const [selected, select] = useState<number>()
   const [response, setResponse] = useState<Response>()
   const [generation, restart] = useState(0)
+  const [resetCount, setResetCount] = useState(0)
   const [busy, setBusy] = useState(true)
   const worker = useRef<WorkerClient | null>(null)
+
+  const send = useCallback((request: PlaybackRequest) => {
+    if (!worker.current) return
+    if (request.type !== 'STEP_FORWARD') select(undefined)
+    setBusy(true)
+    worker.current.navigate(request)
+  }, [])
 
   const showOperation = useEffectEvent((view: EditorView, data: Response) => {
     const event = data.type === 'STATE' ? data.event : undefined
@@ -111,19 +120,17 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
       </div>}
       {state?.expression && <ExpressionRenderer source={source} expression={state.expression}/>}
       {state && <CallStackView view={state} selected={frame?.id} select={select} animate={animate}/>}
-      {state && <MemoryView view={state} frameId={frame?.id} animate={animate}/>}
+      {state && <MemoryView key={resetCount} view={state} frameId={frame?.id} animate={animate}/>}
     </div>
-    <footer>
-      <button className="next" disabled={busy || error || state?.status === 'completed'} onClick={() => {
-        setBusy(true)
-        worker.current?.stepForward()
-      }}><StepForward/>Step forward</button>
-      <button className="push" title="Reset execution" onClick={() => {
+    <ExecutionTimeline state={state} busy={busy} send={send} reset={() => {
+      setResetCount(n => n + 1)
+      if (state) send({ type: 'RESET' })
+      else {
         setBusy(true)
         select(undefined)
         setResponse(undefined)
         restart(n => n + 1)
-      }}><RotateCcw/>Reset</button>
-    </footer>
+      }
+    }}/>
   </section>
 }

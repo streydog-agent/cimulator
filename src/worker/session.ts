@@ -1,18 +1,26 @@
 import { SyntaxDiagnostic } from '../language/lexer/Token'
 import { ProgramDiagnostic } from '../language/semantic/CheckProgram'
-import { ExecutionMachine } from '../runtime/ExecutionMachine'
+import { ExecutionController } from '../execution/ExecutionController'
 import type { Request, Response } from './WorkerMessages'
 
 export function createSession() {
-  let machine: ExecutionMachine | undefined
+  let controller: ExecutionController | undefined
   return (request: Request): Response => {
     try {
       if (request.type === 'LOAD_PROGRAM') {
-        machine = undefined
-        machine = new ExecutionMachine(request.source)
-      } else machine?.stepForward()
-      if (!machine) throw new Error('Load a program first.')
-      return { type: 'STATE', ...machine.currentView() }
+        controller = undefined
+        controller = new ExecutionController(request.source)
+      } else {
+        switch (request.type) {
+          case 'STEP_FORWARD': controller?.stepForward(); break
+          case 'STEP_BACKWARD': controller?.stepBackward(); break
+          case 'RESET': controller?.reset(); break
+          case 'SEEK': controller?.seek(request.step); break
+          case 'BRANCH': controller?.branch(); break
+        }
+      }
+      if (!controller) throw new Error('Load a program first.')
+      return { type: 'STATE', ...controller.currentView() }
     } catch (error) {
       if (error instanceof SyntaxDiagnostic) return { type: 'ERROR', message: 'Syntax error · ' + error.message, range: error.range }
       if (error instanceof ProgramDiagnostic) return { type: 'ERROR', message: error.message, range: error.node.range }

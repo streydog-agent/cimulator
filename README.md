@@ -60,11 +60,21 @@ In **Arrays**, compare the addresses of the three integers. Adding one to `numbe
 
 **Conditionals** shows the result of a branch test. **Loops** tracks each iteration and returns 15. Try inserting `if (i == 3) continue;` before the addition. The result changes to 12. The simulator supports nested if/else, while and for statements, break, continue and early return. Loop jumps unwind block scopes. A continue in a for loop runs its update before retesting.
 
+## Milestone 9 · Reversible execution
+
+Open **Pointers** and press **Play**. After main returns, drag the timeline back to step 11. The Pointers tab shows `x = 10`. Step forward once to see the write through `p` change it to 20, then step backward to undo the write.
+
+- The timeline shows the current step and the last recorded step. Use the arrow keys on the slider for single steps or Home and End to jump to either end. You can rewind after completion or a runtime error.
+- **Step forward** and **Play** replay recorded history before continuing execution. Pause or choose a speed from 0.5× to 4×.
+- **Branch** appears when rewound. It discards later steps and executes one fresh operation from the restored state. The same program follows the same path. **Reset** clears the entire history. Editing the source starts a new session.
+
+The worker keeps detached machine snapshots including pending operations, call frames, scopes, memory, expression state and the current event. The default checkpoint budget is an estimated 32 MiB. When the estimate exceeds the budget, the worker keeps more widely spaced snapshots and reconstructs intermediate steps from the preceding checkpoint. Step zero and the event log remain available throughout the session, subject to the execution step limit.
+
 ### Teaching conventions and limits
 
 - Operands and function arguments evaluate left to right. Logical AND and OR short-circuit. Assignments and increments are standalone operations, including for-loop initialization and updates. Avoid expressions with unsequenced side effects. The simulator does not detect all undefined C behavior.
 - Use unsuffixed integer literals within signed 32-bit range. Integer division truncates toward zero. Signed overflow, uninitialized reads and division by zero stop execution. Unsigned 32-bit arithmetic wraps. Out-of-range signed narrowing is diagnosed. Long values are limited to the exact integer range of JavaScript numbers, despite eight-byte storage. Floating-point operations use IEEE-754 binary32 or binary64 with non-finite results rejected.
-- Use numeric global initializers, addresses or brace lists. The simulator initializes globals in source order and does not enforce every C constant-expression constraint. Library calls, string execution and reverse playback are pending. All six examples return a result directly.
+- Use numeric global initializers, addresses or brace lists. The simulator initializes globals in source order and does not enforce every C constant-expression constraint. Library calls and string execution are pending. All six examples return a result directly.
 
 ## Development
 

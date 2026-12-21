@@ -1,8 +1,10 @@
-import type { Request, Response } from './WorkerMessages'
+import type { PlaybackRequest, Request, Response } from './WorkerMessages'
 
 // One outstanding operation per client. Discard responses from retired sessions.
 export class WorkerClient {
   private worker?: Worker
+  private pending?: Request['type']
+  private queued?: PlaybackRequest
   private timer?: number
   private readonly receive: (data: Response) => void
 
@@ -17,7 +19,11 @@ export class WorkerClient {
         worker.onmessage = ({ data }: MessageEvent<Response>) => {
           if (worker !== this.worker) return
           window.clearTimeout(this.timer)
-          receive(data)
+          this.pending = undefined
+          const queued = this.queued
+          this.queued = undefined
+          if (queued && data.type === 'STATE') this.send(queued)
+          else receive(data)
         }
         this.send({ type: 'LOAD_PROGRAM', source })
       } catch {
@@ -26,11 +32,17 @@ export class WorkerClient {
     }, 150)
   }
 
-  stepForward() {
-    this.send({ type: 'STEP_FORWARD' })
+  navigate(request: PlaybackRequest) {
+    // A scrub can produce many events while the worker is reconstructing a
+    // step. Keep only the latest destination and never flood the worker.
+    if (this.pending === 'RESET' || this.queued?.type === 'RESET') return
+    if (this.pending === 'BRANCH' && request.type === 'SEEK') return
+    if (this.pending) this.queued = request
+    else this.send(request)
   }
 
   private send(request: Request) {
+    this.pending = request.type
     this.timer = window.setTimeout(() => this.fail('Operation exceeded five seconds.'), 5000)
     this.worker?.postMessage(request)
   }
@@ -41,6 +53,7 @@ export class WorkerClient {
   }
 
   dispose() {
+    this.queued = undefined
     window.clearTimeout(this.timer)
     if (this.worker) {
       this.worker.onmessage = this.worker.onerror = this.worker.onmessageerror = null
