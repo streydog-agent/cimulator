@@ -31,7 +31,7 @@ test('raw units keep separate macros, original line numbers and debugger offsets
   const nodes = [...indexProgram(source, files).values()]
   const f = nodes.find(n => n.kind === 'Function' && n.name === 'f')!
   expect(source.slice(f.range.start, f.range.end)).toBe('int f(void){ return N + __LINE__; }')
-  expect(f.range.line).toBe(source.slice(0, f.range.start).split('\n').length)
+  expect(f.range).toMatchObject({ file: 'f.c', line: 2, column: 1 })
   while (vm.stepForward()) { /* run */ }
   expect(vm.currentView().event).toMatchObject({ value: { value: 9 } })
 })

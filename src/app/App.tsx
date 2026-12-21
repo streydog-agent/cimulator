@@ -185,7 +185,7 @@ export function App() {
         <footer>
           <button onClick={() => help.current?.showModal()} title="Keyboard shortcuts"><Keyboard/><span>Shortcuts</span></button>
           {generated && <span>Read-only</span>}
-          <span className="push">Ln {line}, Col {column}</span><span>Spaces: 4</span><span>UTF-8</span>
+          <span className="push">{line !== null && <>Ln {line}, Col {column}</>}</span><span>Spaces: 4</span><span>UTF-8</span>
         </footer>
       </section>
       {panel === 'preprocess' && <PreprocessPanel key={active + current} source={source} editor={editor}

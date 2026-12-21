@@ -1,8 +1,8 @@
 import { layout, type ProjectFiles } from '../language/parser/Project'
 import { macroOverlay } from './MacroOverlay'
 import { sourceDecorations } from './SourceDecorations'
-import { EditorState } from '@codemirror/state'
-import { Decoration, EditorView, keymap, WidgetType } from '@codemirror/view'
+import { EditorState, Facet } from '@codemirror/state'
+import { Decoration, EditorView, keymap, lineNumbers, WidgetType } from '@codemirror/view'
 import { indentWithTab } from '@codemirror/commands'
 import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { tags } from '@lezer/highlight'
@@ -28,18 +28,31 @@ class FileTitle extends WidgetType {
   }
 }
 
-// Replace only generated file markers. A student's own comments, source
-// offsets, selections and the debugger's line numbers stay untouched.
+const sections = Facet.define<ReturnType<typeof layout>['units']>()
+
+function displayLine(number: number, state: EditorState) {
+  const units = state.facet(sections)[0]
+  if (!units) return number
+  const unit = units.find(u => number > u.lines && number <= u.lines + u.lineCount)
+  return unit ? number - unit.lines : null
+}
+
+// Only generated filename and separator lines have no display number.
 function fileDividers(files?: ProjectFiles) {
   if (!files || Object.keys(files).length < 2) return []
-  const marks = layout(files).units.flatMap(({ name, offset }) => {
+  const { units } = layout(files)
+  const marks = units.flatMap(({ name, offset }) => {
     const start = offset - ('// ' + name + '\n').length
     return [
       Decoration.line({ class: 'file-divider' }).range(start),
       Decoration.replace({ widget: new FileTitle(name) }).range(start, offset - 1),
     ]
   })
-  return EditorView.decorations.of(Decoration.set(marks, true))
+  return [
+    sections.of(units),
+    lineNumbers({ formatNumber: (number, state) => String(displayLine(number, state) ?? '') }),
+    EditorView.decorations.of(Decoration.set(marks, true)),
+  ]
 }
 
 export function createDocument(source: string, update: (state: EditorState) => void, readOnly = false, files?: ProjectFiles) {
@@ -60,5 +73,5 @@ export function createDocument(source: string, update: (state: EditorState) => v
 export function cursorPosition(state: EditorState) {
   const head = state.selection.main.head
   const line = state.doc.lineAt(head)
-  return { line: line.number, column: head - line.from + 1 }
+  return { line: displayLine(line.number, state), column: head - line.from + 1 }
 }

@@ -15,9 +15,11 @@ export function layout(files: ProjectFiles) {
       source += separator + '// ' + name + '\n'
       lines += separator.length + 1
     }
-    const unit = { name, offset: source.length, lines }
+    const breaks = files[name].split('\n').length - 1
+    const lineCount = breaks + (files[name].endsWith('\n') ? 0 : 1)
+    const unit = { name, offset: source.length, lines, lineCount }
     source += files[name]
-    lines += files[name].split('\n').length - 1
+    lines += breaks
     return unit
   })
   return { source, units }
@@ -31,15 +33,20 @@ export function projectTokens(source: string, files: ProjectFiles) {
   const project = layout(files)
   if (source !== project.source || !project.units.length) throw Error('Project source does not match the source files.')
   const tokens: Token[] = []
-  for (const { name, offset, lines } of project.units) {
+  let eof: Token | undefined
+  for (const { name, offset } of project.units) {
     // Headers are displayed in the original view but only compiled at include sites.
     if (!name.endsWith('.c')) continue
+    // Offsets address the combined editor. Lines and columns belong to the file.
     const shift = (range: SourceRange) => ({
-      file: name, start: offset + range.start, end: offset + range.end, line: lines + range.line, column: range.column,
+      file: name, start: offset + range.start, end: offset + range.end, line: range.line, column: range.column,
     })
     try {
       for (const token of preprocess(files[name], { filename: name, headers: files })) {
-        if (token.kind === 'eof') continue
+        if (token.kind === 'eof') {
+          eof = { ...token, range: shift(token.range) }
+          continue
+        }
         if (tokens.length >= 100_000) throw new SyntaxDiagnostic(token.range, 'Project exceeds 100,000 tokens.')
         tokens.push({ ...token, range: shift(token.range) })
       }
@@ -48,7 +55,7 @@ export function projectTokens(source: string, files: ProjectFiles) {
       throw error
     }
   }
-  tokens.push({ kind: 'eof', text: '', range: { start: source.length, end: source.length,
-    line: source.split('\n').length, column: source.length - source.lastIndexOf('\n') } })
+  if (!eof) throw Error('A project needs a C source file.')
+  tokens.push(eof)
   return tokens
 }

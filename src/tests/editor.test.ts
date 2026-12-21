@@ -1,3 +1,4 @@
+import { originalSource } from '../language/parser/Project'
 import { expect, test } from 'vitest'
 import { syntaxTree } from '@codemirror/language'
 import { createDocument, cursorPosition } from '../editor/EditorExtensions'
@@ -18,4 +19,15 @@ test('edits leave the original document intact and track cursor positions', () =
   expect(cursorPosition(edited)).toEqual({ line: 2, column: 7 })
   expect(original.doc.toString()).toBe('int x;\n')
   expect(edited.doc.toString()).toBe('int x;\nx = 1;')
+})
+
+test('stacked files restart numbering and omit generated dividers and spacers', () => {
+  const files = { 'main.c': 'one\n\nthree', 'a.h': 'header\n', 'b.c': 'first\nsecond' }
+  const source = originalSource(files)
+  const state = createDocument(source, () => {}, true, files)
+  const labels = Array.from({ length: state.doc.lines }, (_, i) => {
+    const selection = { anchor: state.doc.line(i + 1).from }
+    return cursorPosition(state.update({ selection }).state).line
+  })
+  expect(labels).toEqual([null, 1, 2, 3, null, null, 1, null, null, 1, 2])
 })
