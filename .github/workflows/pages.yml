@@ -19,7 +19,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npx playwright install-deps chromium firefox webkit
+        timeout-minutes: 5
+      - run: npx playwright install --only-shell chromium firefox webkit
+        timeout-minutes: 5
       - run: npm run test:browser
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'workflow_dispatch'
