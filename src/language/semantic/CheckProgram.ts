@@ -1,4 +1,4 @@
-import { children, type ASTNode, type FunctionDefinition, type Program } from '../parser/AST'
+import { children, type ASTNode, type Declaration, type FunctionDefinition, type Program } from '../parser/AST'
 
 export class ProgramDiagnostic extends Error {
   readonly node: ASTNode
@@ -10,31 +10,40 @@ export class ProgramDiagnostic extends Error {
 
 // Check the executable subset separately from the larger editor grammar.
 export function checkProgram(program: Program) {
+  const globals: Declaration[] = []
+  const names = new Set<string>()
   const functions = new Map<string, FunctionDefinition>()
   for (const item of program.items) {
     if (item.kind === 'Include') continue
-    if (item.kind !== 'Function') throw new ProgramDiagnostic(item, 'Expected a function definition.')
-    if (functions.has(item.name)) throw new ProgramDiagnostic(item, 'Duplicate function ' + item.name)
-    if (item.pointers || !['int', 'void'].includes(item.type)) throw new ProgramDiagnostic(item, 'Expected int or void.')
+    if (names.has(item.name)) throw new ProgramDiagnostic(item, 'Duplicate global ' + item.name)
+    names.add(item.name)
+    if (item.kind === 'Declaration') {
+      globals.push(item)
+      continue
+    }
+    if (item.pointers) throw new ProgramDiagnostic(item, 'Expected int or void.')
     functions.set(item.name, item)
   }
   const main = functions.get('main')
   if (!main || main.parameters.length || main.type !== 'int') {
     throw new ProgramDiagnostic(main ?? program, 'Start with int main(void) { ... }.')
   }
-  for (const fn of functions.values()) checkFunction(fn, functions)
-  return { main, functions }
+  for (const fn of functions.values()) checkFunction(fn, functions, globals)
+  return { main, functions, globals }
 }
 
-function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDefinition>) {
+function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDefinition>, globals: Declaration[]) {
   const parameters = new Set<string>()
   for (const p of fn.parameters) {
-    if (p.type !== 'int' || p.pointers) throw new ProgramDiagnostic(p, 'Expected an int parameter.')
+    if (p.type === 'void' || p.pointers) throw new ProgramDiagnostic(p, 'Expected an int parameter.')
     if (parameters.has(p.name)) throw new ProgramDiagnostic(p, 'Duplicate parameter ' + p.name)
     parameters.add(p.name)
   }
-  const scopes: Set<string>[] = []
+  const scopes: Set<string>[] = [new Set()]
   const pending: { node: ASTNode; exit?: boolean; standalone?: boolean }[] = [{ node: fn.body }]
+  if (fn.name === 'main') {
+    for (const node of [...globals].reverse()) pending.push({ node })
+  } else for (const global of globals) scopes[0].add(global.name)
   while (pending.length) {
     const { node, exit, standalone } = pending.pop()!
     if (exit) {
@@ -47,8 +56,8 @@ function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDe
         pending.push({ node, exit: true })
         break
       case 'Declaration': {
-        if (node.type !== 'int' || node.pointers || node.arraySize) {
-          throw new ProgramDiagnostic(node, 'Only scalar int variables can execute yet.')
+        if (node.type === 'void' || node.pointers || node.arraySize) {
+          throw new ProgramDiagnostic(node, 'Only scalar variables can execute yet.')
         }
         const local = scopes.at(-1)!
         if (local.has(node.name)) throw new ProgramDiagnostic(node, node.name + ' is already declared in this block.')
@@ -61,6 +70,7 @@ function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDe
         }
         break
       case 'Literal':
+        if (node.type === 'float' || node.type === 'character') break
         if (node.type !== 'integer' || /[ul]$/i.test(node.raw) || literalNumber(node.raw) > 2147483647) {
           throw new ProgramDiagnostic(node, 'Use an unsuffixed integer literal in the signed 32-bit range.')
         }
@@ -79,6 +89,7 @@ function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDe
         }
         break
       case 'Call': {
+        if (scopes.length === 1) throw new ProgramDiagnostic(node, 'Global initializers cannot call functions.')
         if (node.callee.kind !== 'Identifier') throw new ProgramDiagnostic(node, 'Expected a named function.')
         const name = node.callee.name
         const target = functions.get(name)

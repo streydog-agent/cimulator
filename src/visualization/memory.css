@@ -1,0 +1,15 @@
+.storage { margin-top: 14px; font-size: 14px }
+.storage-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px }
+.storage-tabs button { padding: 7px; font-weight: 600; font-size: 13px }
+.storage-tabs [aria-pressed=true], .allocation[data-active=true] { color: var(--accent); background: var(--active) }
+.storage small, .storage p, .storage .format { color: var(--muted); font-size: 12px }
+.allocation { border-top: 1px solid var(--line); padding-block: 3px }
+.allocation > button { display: grid; grid-template-columns: 1fr auto; text-align: left; gap: 5px; width: 100%; overflow-wrap: anywhere }
+.allocation code { color: var(--text) }
+.allocation button code:first-child { color: var(--blue) }
+.allocation button small { grid-column: 1 / -1 }
+.cells { padding: 0 9px 6px; overflow: auto; max-height: 260px }
+.cells > div { display: flex; gap: 10px; flex-wrap: wrap; justify-content: space-between; align-items: center; padding-block: 4px }
+.byte-row { display: flex; gap: 5px; font-size: 14px }
+.byte-row code { display: grid; gap: 2px; text-align: center; color: var(--accent) }
+.byte-row small { font-size: 11px }

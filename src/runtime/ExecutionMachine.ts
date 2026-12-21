@@ -1,10 +1,11 @@
 import { beginStatement, reduceNode, type ExpressionState } from './ExpressionState'
 import type { Change, ExecutionEvent } from '../execution/ExecutionEvent'
-import { children, type ASTNode, type FunctionDefinition, type NodeInfo } from '../language/parser/AST'
+import { children, type ASTNode, type FunctionDefinition, type NodeInfo, type Declarator } from '../language/parser/AST'
 import { parse } from '../language/parser/Parser'
 import { checkProgram, literalNumber } from '../language/semantic/CheckProgram'
-import { read, resolve, type Scope } from './Environment'
-import { binary, int, unary, UndefinedBehavior, type RuntimeValue } from './Values'
+import { allocate, memory, read, release, write, type Memory } from './Memory'
+import { resolve, type Scope } from './Environment'
+import { binary, character, convert, declaredType, int, numeric, ResourceLimit, unary, UndefinedBehavior, type RuntimeValue } from './Values'
 
 interface EvaluationFrame {
   nodeId: number
@@ -24,6 +25,8 @@ export interface CallFrame {
 }
 
 export interface ExecutionSnapshot {
+  memory: Memory
+  globals: Scope
   calls: CallFrame[]
   nextCall: number
   expression?: ExpressionState
@@ -47,15 +50,16 @@ export class ExecutionMachine {
   constructor(source: string, maxSteps = 10000) {
     if (source.length > 50000) throw new RangeError('Source exceeds 50,000 characters.')
     if (!Number.isSafeInteger(maxSteps) || maxSteps < 1) throw new RangeError('Invalid step limit.')
-    const { main, functions } = checkProgram(parse(source))
+    const { main, functions, globals } = checkProgram(parse(source))
     this.functions = functions
-    const pending: ASTNode[] = [...functions.values()]
+    const pending: ASTNode[] = [...functions.values(), ...globals]
     while (pending.length) {
       const node = pending.pop()!
       this.nodes.set(node.id, node)
       pending.push(...children(node))
     }
-    this.state = { source, maxSteps, stack: [frame(main.body)], scopes: [],
+    this.state = { source, maxSteps, stack: [frame(main.body), ...globals.reverse().map(frame)], scopes: [],
+      memory: memory(), globals: { id: 0, variables: new Map() },
       calls: [{ id: 1, name: 'main', stackBase: 0, scopeBase: 0, args: [] }], nextCall: 2, status: 'ready', event: null }
   }
 
@@ -69,7 +73,8 @@ export class ExecutionMachine {
   currentView() {
     const { status, event, scopes, expression } = this.state
     const calls = this.state.calls.map(({ id, name, scopeBase, callSite, args }) => ({ id, name, scopeBase, callSite, args }))
-    return structuredClone({ status, event, scopes, expression, calls })
+    const { allocations, released } = this.state.memory
+    return structuredClone({ status, event, scopes, expression, calls, allocations, released })
   }
 
   snapshot(): ExecutionSnapshot {
@@ -80,6 +85,7 @@ export class ExecutionMachine {
     const state = this.state
     if (state.status === 'completed' || state.status === 'error') return null
     state.status = 'running'
+    state.memory.released = []
     if (state.expression) state.expression.transition = undefined
     const step = (state.event?.step ?? 0) + 1
     // Frame transitions without an observable effect are internal bookkeeping.
@@ -93,7 +99,7 @@ export class ExecutionMachine {
           : this.advance(top, node)
       } catch (error) {
         change = {
-          type: error instanceof UndefinedBehavior ? 'UndefinedBehavior' : 'RuntimeError',
+          type: error instanceof ResourceLimit ? 'ResourceLimit' : error instanceof UndefinedBehavior ? 'UndefinedBehavior' : 'RuntimeError',
           message: error instanceof Error ? error.message : 'Execution failed.',
         }
       }
@@ -117,6 +123,25 @@ export class ExecutionMachine {
     }
   }
 
+  private allocate(decl: Declarator, length?: number) {
+    const { globals, scopes, memory, calls } = this.state
+    const scope = scopes.at(-1) ?? globals
+    const block = allocate(memory, decl.name, declaredType(decl), scope.id, scope === globals ? 0 : calls.at(-1)!.id, length)
+    scope.variables.set(decl.name, block.address)
+    return block
+  }
+
+  private lookup(name: string) {
+    const { scopes, calls, globals, memory } = this.state
+    const address = resolve([globals, ...scopes.slice(calls.at(-1)!.scopeBase)], name)
+    return memory.allocations.get(address)!
+  }
+
+  private leaveScope() {
+    const scope = this.state.scopes.pop()!
+    for (const address of scope.variables.values()) release(this.state.memory, address)
+  }
+
   private advance(top: EvaluationFrame, node: ASTNode): Change | undefined {
     const { stack, scopes } = this.state
     const values = top.temporaries
@@ -130,7 +155,7 @@ export class ExecutionMachine {
       return { type: 'ExpressionEvaluated', value }
     }
     const store = (name: string, value: RuntimeValue): Change => {
-      resolve(scopes, name).variables.set(name, value)
+      value = write(this.lookup(name), value)
       stack.pop()
       return { type: 'VariableAssigned', name, value }
     }
@@ -152,8 +177,7 @@ export class ExecutionMachine {
         }
         if (top.cursor < fn.parameters.length) {
           const parameter = fn.parameters[top.cursor]
-          const value = values[top.cursor++]
-          scopes.at(-1)!.variables.set(parameter.name, value)
+          const value = write(this.allocate(parameter), values[top.cursor++])
           return { type: 'ParameterBound', name: parameter.name, value }
         }
         this.state.expression = undefined
@@ -178,11 +202,12 @@ export class ExecutionMachine {
           return this.complete()
         }
         stack.pop()
-        scopes.pop()
+        this.leaveScope()
         return { type: 'ScopeExited', scopeId: node.id }
       case 'Declaration':
         if (top.phase === 'start') {
-          scopes.at(-1)!.variables.set(node.name, null)
+          if (!scopes.length) this.state.expression = beginStatement(node)
+          this.allocate(node)
           if (node.initializer) {
             top.phase = 'finish'
             evaluate(node.initializer)
@@ -201,9 +226,11 @@ export class ExecutionMachine {
         if (node.value && !values.length) return evaluate(node.value)
         return this.complete(values[0])
       case 'Literal':
+        if (node.type === 'character') return deliver(character(node.raw))
+        if (node.type === 'float') return deliver(numeric(/[fF]$/.test(node.raw) ? 'float' : 'double', parseFloat(node.raw)))
         return deliver(int(literalNumber(node.raw)))
       case 'Identifier': {
-        const value = read(scopes, node.name)
+        const value = read(this.lookup(node.name))
         deliver(value)
         return { type: 'VariableRead', name: node.name, value }
       }
@@ -239,7 +266,10 @@ export class ExecutionMachine {
 
   private complete(value?: RuntimeValue): Change {
     const state = this.state
-    const call = state.calls.pop()!
+    const call = state.calls.at(-1)!
+    if (value) value = convert(declaredType(this.functions.get(call.name)!), value)
+    while (state.scopes.length > call.scopeBase) this.leaveScope()
+    state.calls.pop()
     if (call.callSite) {
       state.stack.length = call.stackBase
       state.scopes.length = call.scopeBase

@@ -1,3 +1,4 @@
+import { MemoryView } from './MemoryView'
 import { CallStackView } from './CallStackView'
 import { ExpressionRenderer } from './ExpressionRenderer'
 import { EditorView } from '@codemirror/view'
@@ -68,10 +69,6 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
   const error = response?.type === 'ERROR' || state?.status === 'error'
   const range = response?.type === 'ERROR' ? response.range : event?.type === 'FunctionReturned' ? event.callSite : event?.range
   const frame = state?.calls.find(c => c.id === selected) ?? state?.calls.at(-1)
-  const end = state?.calls.find(c => c.scopeBase > (frame?.scopeBase ?? 0))?.scopeBase
-  const variables = state?.scopes.slice(frame?.scopeBase, end).flatMap((scope, depth) =>
-    Array.from(scope.variables, ([name, value]) => ({ name, value, depth, id: scope.id })))
-
   return <section className="inspector execution" aria-label="Execution">
     <div className="toolbar">
       Execution <small>Step {event?.step ?? 0}</small>
@@ -88,14 +85,7 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, close }: P
       {range && <div className="location">Line {range.line} · Column {range.column}</div>}
       {state?.expression && <ExpressionRenderer source={source} expression={state.expression} animate={animate}/>}
       {state && <CallStackView view={state} selected={frame?.id} select={select} animate={animate}/>}
-      {state && <div className="variables">
-        <strong>Variables</strong>
-        {variables?.length ? variables.map(({ name, value, depth, id }) =>
-          <div key={id + ':' + name}>
-            <code>int {name}</code><small>{depth ? 'Block ' + id : frame?.name}</small>
-            <code className="push">{value?.value ?? 'uninitialized'}</code>
-          </div>) : <p>{state.status === 'completed' ? 'Local variables released.' : 'No variables in scope.'}</p>}
-      </div>}
+      {state && <MemoryView view={state} frameId={frame?.id} animate={animate}/>}
     </div>
     <footer>
       <button className="next" disabled={busy || error || state?.status === 'completed'} onClick={() => {

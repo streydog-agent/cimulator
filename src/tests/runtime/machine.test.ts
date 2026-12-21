@@ -44,7 +44,9 @@ test('snapshots isolate variables, pending values and event ranges', () => {
   copy.scopes[0].variables.clear()
   copy.stack.at(-1)!.temporaries.length = 0
   copy.event!.range.start = -1
-  expect(vm.snapshot().scopes[0].variables.get('x')).toBeNull()
+  const snapshot = vm.snapshot()
+  const address = snapshot.scopes[0].variables.get('x')!
+  expect(snapshot.memory.allocations.get(address)?.initialized[0]).toBe(0)
   expect(vm.snapshot().event!.range.start).toBeGreaterThan(0)
   expect(trace(vm).at(-1)).toMatchObject({ value: int(5) })
 })
@@ -79,7 +81,7 @@ test('uninitialized reads and limits stop execution', () => {
   expect(binary('/', int(-1), int(2))).toEqual(int(0))
 })
 
-test.each(['int x; int x;', 'return y;', 'int *p;', 'int x=0; return x++ + x;', 'int a[2];', 'return 3.5;', 'return;', 'while(1){}'])('rejects %s before execution', body => {
+test.each(['int x; int x;', 'return y;', 'int *p;', 'int x=0; return x++ + x;', 'int a[2];', 'void x;', 'return;', 'while(1){}'])('rejects %s before execution', body => {
   expect(() => machine(body)).toThrow(ProgramDiagnostic)
 })
 
