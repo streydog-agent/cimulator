@@ -6,13 +6,15 @@ import { MemoryView } from './MemoryView'
 import { CallStackView } from './CallStackView'
 import { ExpressionRenderer } from './ExpressionRenderer'
 import { EditorView } from '@codemirror/view'
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { Maximize2, Minimize2, X } from 'lucide-react'
 import { executionDecorations, highlightOperation } from '../editor/SourceDecorations'
 import type { ExecutionEvent } from '../execution/ExecutionEvent'
 import { WorkerClient } from '../worker/WorkerClient'
 import type { PlaybackRequest, Response } from '../worker/WorkerMessages'
+import { reverseReduction } from './ReverseReduction'
 import './execution.css'
+import './ReverseReduction.css'
 
 function describe(event: ExecutionEvent) {
   switch (event.type) {
@@ -31,7 +33,7 @@ function describe(event: ExecutionEvent) {
     case 'VariableDeclared': return 'Declared ' + event.name
     case 'VariableAssigned': return 'Stored ' + display(event.value) + ' in ' + event.name
     case 'VariableRead': return 'Read ' + event.name + ' → ' + display(event.value)
-    case 'ExpressionEvaluated': return 'Evaluated to ' + display(event.value)
+    case 'ExpressionEvaluated': return (event.skipped ? 'Short circuit · right operand skipped · result ' : 'Evaluated to ') + display(event.value)
     case 'ProgramReturned': return 'main returned ' + display(event.value)
     case 'UndefinedBehavior': return 'Undefined behavior · ' + event.message
     default: return event.message
@@ -59,17 +61,22 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
 
   const [preview, setPreview] = useState(false)
   const [clock] = useState(() => new RevealTimer())
+  const [reverse, setReverse] = useState<NonNullable<ReturnType<typeof reverseReduction>> & { duration: number }>()
+  const backSpeed = useRef(0)
   const rate = useRef(0)
   const send = useCallback((request: PlaybackRequest, speed = 1) => {
     clock.cancel()
+    if (reverse) editor.current?.dispatch({ effects: highlightOperation.of(null) })
+    setReverse(undefined)
+    backSpeed.current = request.type === 'STEP_BACKWARD' ? speed : 0
     rate.current = request.type === 'STEP_FORWARD' || request.type === 'BRANCH' ? speed : 0
     if (!worker.current) return
     if (request.type !== 'STEP_FORWARD') select(undefined)
     setBusy(true)
     worker.current.navigate(request)
-  }, [clock])
+  }, [clock, editor, reverse])
 
-  const showOperation = useEffectEvent((view: EditorView, data: Response, preview: boolean) => {
+  const showOperation = useEffectEvent((view: EditorView, data: Response, preview: boolean, reverseDuration = 0) => {
     const event = data.type === 'STATE' ? data.event : undefined
     const range = data.type === 'ERROR' ? data.range : event?.type === 'FunctionReturned' ? event.callSite : event?.range
     if (view.state.doc.toString() !== source) return
@@ -79,7 +86,10 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
     }
     view.dispatch({ effects: [
       highlightOperation.of({
-        range, preview, duration: timingAt(timing, rate.current, animate).reduction, animate: animate && rate.current > 0, error: data.type === 'ERROR' || data.status === 'error',
+        range, event: reverseDuration ? undefined : event, preview, reverse: reverseDuration > 0,
+        duration: reverseDuration || timingAt(timing, rate.current, animate).reduction,
+        animate: reverseDuration > 0 || (animate && rate.current > 0),
+        error: data.type === 'ERROR' || data.status === 'error',
         expression: data.type === 'STATE' ? data.expression : undefined,
       }),
       EditorView.scrollIntoView(range.start),
@@ -87,21 +97,34 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
   })
 
   const beginPreview = useEffectEvent((data: Response) => {
+    const duration = timingAt(timing, backSpeed.current, animate).reduction
+    if (duration && response?.type === 'STATE' && data.type === 'STATE') {
+      const undo = reverseReduction(source, response, data)
+      if (undo) {
+        setPreview(false)
+        setReverse({ ...undo, duration })
+        if (editor.current) showOperation(editor.current, response, true, duration)
+        return
+      }
+    }
     const pending = timingAt(timing, rate.current, animate).preview > 0 && data.type === 'STATE' && !!data.expression?.transition
     setPreview(pending)
     if (editor.current) showOperation(editor.current, data, pending)
   })
 
   useEffect(() => {
-    if (!preview || !response || busy) return
+    if ((!preview && !reverse) || !response || busy) return
     const view = editor.current
-    clock.schedule(timingAt(timing, rate.current, animate).preview, () => {
+    const delay = reverse ? (animate ? reverse.duration : 0)
+      : timingAt(timing, rate.current, animate).preview
+    clock.schedule(delay, () => {
+      setReverse(undefined)
       setPreview(false)
       // A selection or edit dismisses the overlay, including a pending reveal.
       if (view?.state.field(executionDecorations).size) showOperation(view, response, false)
     })
     return () => clock.cancel()
-  }, [preview, response, busy, animate, editor, timing, clock])
+  }, [preview, reverse, response, busy, animate, editor, timing, clock])
 
   useEffect(() => {
     const view = editor.current
@@ -123,6 +146,7 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
   const event = state?.event
   const error = response?.type === 'ERROR' || state?.status === 'error'
   const range = response?.type === 'ERROR' ? response.range : event?.type === 'FunctionReturned' ? event.callSite : event?.range
+  const operator = event?.operatorRange && source.slice(event.operatorRange.start, event.operatorRange.end)
   const frame = state?.calls.find(c => c.id === selected) ?? state?.calls.at(-1)
   return <section className="inspector execution" data-expanded={expanded} aria-label="Execution">
     <div className="toolbar">
@@ -138,14 +162,24 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
     </div>
     <div className="execution-body">
       <div role="status" className={error ? 'fault' : 'operation'}>
-        {response?.type === 'ERROR' ? response.message : preview ? 'Evaluating highlighted expression…' : event ? describe(event) :
+        {response?.type === 'ERROR' ? response.message : preview ? (event?.skipped ? 'Short circuit · right operand skipped' : 'Evaluating highlighted expression…') : event ? describe(event) :
           state ? 'Ready to step through main' : 'Preparing program…'}
       </div>
       {range && <div className="location">Line {range.line} · Column {range.column}</div>}
+      {!error && !reverse && (operator || event?.grouped) && <details className="operator-cue">
+        <summary><strong>{operator ?? '( )'}</strong> {event?.grouped ? 'Parenthesized expression' : 'Active operator'}</summary>
+        <p>Precedence and parentheses determine how operands are grouped.
+          Cimulator visits operands from left to right when C allows a choice.</p>
+      </details>}
       {!!state?.loops.length && <div className="loop-trail" aria-label="Loop iterations">
         {state.loops.map((loop, i) => <span key={i}>{loop.kind} · L{loop.line} · {loop.iteration ? 'Iteration ' + loop.iteration : 'Setup'}</span>)}
       </div>}
-      {state?.expression && <ExpressionRenderer preview={preview} source={source} expression={state.expression}/>}
+      {reverse && animate ? <div className="reduction reversing" role="group" aria-label="Undo expression reduction"
+        style={{ '--duration': reverse.duration + 'ms', '--result-width': reverse.result.length + 'ch' } as CSSProperties}>
+        <code>{reverse.before.map(part => part.active
+          ? <mark key={part.nodeId} data-result={reverse.result}><span>{part.text}</span></mark>
+          : part.text)}</code>
+      </div> : state?.expression && <ExpressionRenderer preview={preview} source={source} expression={state.expression}/>}
       {state && <CallStackView view={state} selected={frame?.id} select={select} animate={animate}/>}
       {state && <MemoryView key={resetCount} view={state} frameId={frame?.id} animate={animate}/>}
     </div>

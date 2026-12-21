@@ -4,8 +4,13 @@ import type { SourceRange } from '../language/lexer/Token'
 import type { ExpressionState } from '../runtime/ExpressionState'
 import { expressionSegments } from '../visualization/ExpressionSegments'
 import { ReductionWidget } from './ReductionWidget'
+import type { ExecutionEvent } from '../execution/ExecutionEvent'
+import { branchDecorations, focusExpression } from './BranchDecorations'
+import { originalSource } from './OriginalSource'
 
 interface Operation {
+  event?: ExecutionEvent | null
+  reverse?: boolean
   range: SourceRange
   error: boolean
   expression?: ExpressionState
@@ -17,28 +22,34 @@ interface Operation {
 export const highlightOperation = StateEffect.define<Operation | null>()
 
 function decorations(doc: Text, operation: Operation) {
-  const { range: { start, end }, error, expression, animate } = operation
+  const { range: { start, end }, error, event, animate } = operation
+  const preview = operation.preview && !operation.reverse
+  const expression = focusExpression(operation.expression, event, preview)
+  const cues = error ? [] : branchDecorations(event, preview)
   const style = error ? 'execution-error' : 'execution-active'
   const highlight = start === end || (!expression && end > doc.lineAt(start).to)
     ? Decoration.line({ class: style }).range(doc.lineAt(start).from)
     : Decoration.mark({ class: style }).range(start, end)
-  if (error || !expression?.frontier.length) return Decoration.set([highlight])
+  if (error || !expression?.frontier.length) return Decoration.set([highlight, ...cues], true)
 
-  // Highlight the whole pending operation in one widget so previously
-  // reduced child widgets cannot interrupt the highlight at their edges.
+  // CodeMirror marks stop at replacement boundaries. Include child values
+  // in the highlight when an operator is exposed between them.
   const { current, before } = expressionSegments(doc.toString(), expression)
   const visible = operation.preview && before ? before : current
-  const previous = animate && !operation.preview ? before?.find(part => part.active)?.text : undefined
+  const outgoing = operation.reverse ? current : before
+  const previous = animate && before && !preview ? outgoing?.find(part => part.active)?.text : undefined
   const ranges = new Map(expression.frontier.map(node => [node.id, node.range]))
   const replacements = visible.flatMap(part => {
     if (part.nodeId === undefined) return []
     const range = ranges.get(part.nodeId)!
-    const widget = new ReductionWidget(part.nodeId, part.text, part.active, part.active ? previous : undefined, operation.duration)
+    const operand = preview && !expression.transition && range.start >= start && range.end <= end
+    const widget = new ReductionWidget(part.nodeId, part.text, part.active || !!operand, doc.sliceString(range.start, range.end),
+      part.active ? previous : undefined, operation.duration)
     return [Decoration.replace({ widget }).range(range.start, range.end)]
   })
   // A widget supplies its own highlight when it replaces the entire operation.
   if (!expression.transition) replacements.push(highlight)
-  return Decoration.set(replacements, true)
+  return Decoration.set([...replacements, ...cues], true)
 }
 
 // Direct decorations allow a single AST node to span multiple document lines.
@@ -57,5 +68,6 @@ export const executionDecorations = StateField.define<DecorationSet>({
 
 export const sourceDecorations = [
   executionDecorations,
-  EditorView.focusChangeEffect.of((_, focused) => focused ? highlightOperation.of(null) : null),
+  originalSource,
+  EditorView.lineWrapping,
 ]

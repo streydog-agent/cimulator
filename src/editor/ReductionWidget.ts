@@ -1,48 +1,67 @@
-import { WidgetType } from '@codemirror/view'
+import { WidgetType, type EditorView } from '@codemirror/view'
 import { animate } from 'motion/mini'
+import { originalSource } from './OriginalSource'
+import './reductions.css'
 
-// The replacement owns only its presentation. CodeMirror retains the original
-// offsets for selections, clipboard operations, diagnostics and undo.
+// The displayed operands may already contain reductions. Only the immutable
+// document slice is suitable for inspecting the original expression.
 export class ReductionWidget extends WidgetType {
-  readonly id: number
-  readonly text: string
-  readonly active: boolean
-  readonly previous?: string
-  readonly duration: number
-
-  constructor(id: number, text: string, active: boolean, previous?: string, duration = 260) {
+  constructor(
+    readonly id: number,
+    readonly text: string,
+    readonly active: boolean,
+    readonly original: string,
+    readonly previous?: string,
+    readonly duration = 260,
+  ) {
     super()
-    this.id = id
-    this.text = text
-    this.active = active
-    this.previous = previous
-    this.duration = previous ? duration : 0
   }
 
   eq(other: ReductionWidget) {
-    return other.id === this.id && other.text === this.text &&
+    return other.id === this.id && other.text === this.text && other.original === this.original &&
       other.active === this.active && other.previous === this.previous && other.duration === this.duration
   }
 
-  toDOM() {
+  toDOM(view: EditorView) {
     const widget = document.createElement('span')
     widget.className = 'cm-reduction'
     widget.dataset.active = String(this.active)
     widget.dataset.node = String(this.id)
     const result = widget.appendChild(document.createElement('span'))
     result.textContent = this.text
+    view.plugin(originalSource)?.bind(widget, this.original)
     if (this.previous && this.duration > 0) {
-      // Keep multiline contractions compact and avoid introducing extra lines.
-      const old = this.previous.split('\n', 1)[0]
-      widget.dataset.previous = old
-      widget.style.setProperty('--duration', this.duration + 'ms')
-      widget.style.setProperty('--old-width', Math.min(old.length, 60) + 'ch')
-      widget.style.setProperty('--new-width', this.text.length + 'ch')
-      animate(result, { opacity: [0, 1], transform: ['translateY(60%)', 'translateY(0)'] },
-        { duration: this.duration * 0.00073, delay: this.duration * 0.00027, ease: 'easeOut' })
+      // Stack both operands in one grid cell for a single layout read.
+      // Freeze their wrapped widths while the outer box changes size.
+      widget.classList.add('cm-measuring')
+      const old = widget.appendChild(document.createElement('span'))
+      old.setAttribute('aria-hidden', 'true')
+      old.textContent = this.previous
+      view.requestMeasure({
+        read: () => [old, result].map(span => span.getBoundingClientRect()),
+        write: sizes => {
+          if (!widget.isConnected) return
+          widget.classList.remove('cm-measuring')
+          old.className = 'cm-outgoing'
+          for (const [i, span] of [old, result].entries()) {
+            span.style.width = sizes[i].width + 'px'
+            span.style.maxWidth = 'none'
+          }
+          widget.style.overflow = 'hidden'
+          const duration = this.duration
+          old.animate([{ opacity: 1 }, { opacity: 0 }], duration * .58).onfinish = () => old.remove()
+          animate(result, { opacity: [0, 1] }, {
+            duration: duration / 1000 * .73, delay: duration / 1000 * .27,
+          })
+          widget.animate(sizes.map(({ width, height }) => ({
+            width: width + 'px', height: height + 'px',
+          })), { duration, easing: 'ease-in-out' }).onfinish = () => {
+            result.style.width = result.style.maxWidth = widget.style.overflow = ''
+            if (widget.isConnected) view.requestMeasure()
+          }
+        },
+      })
     }
     return widget
   }
-
-  ignoreEvent() { return false }
 }

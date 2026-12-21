@@ -201,7 +201,7 @@ class Parser {
     let left = this.atom()
     const start = left.range
     while (true) {
-      const operator = this.current.text
+      const { text: operator, range: operatorRange } = this.current
       if (this.match('(')) {
         const args: Expr[] = []
         if (!this.match(')')) {
@@ -214,7 +214,7 @@ class Parser {
         this.expect(']')
         left = { kind: 'Subscript', base: left, index, ...this.info(start) }
       } else if (this.match('++') || this.match('--')) {
-        left = { kind: 'Unary', operator, operand: left, postfix: true, ...this.info(start) }
+        left = { kind: 'Unary', operator, operatorRange, operand: left, postfix: true, ...this.info(start) }
       } else {
         const power = precedence.findIndex(group => group.includes(operator))
         if (power < min) break
@@ -224,7 +224,7 @@ class Parser {
         const right = this.expression(assignment ? power : power + 1)
         left = {
           kind: assignment ? 'Assignment' : 'Binary',
-          operator, left, right, ...this.info(start),
+          operator, operatorRange, left, right, ...this.info(start),
         }
       }
     }
@@ -242,7 +242,7 @@ class Parser {
     if (prefix.includes(text)) {
       this.take()
       const operand = this.expression(precedence.length)
-      return { kind: 'Unary', operator: text, operand, postfix: false, ...this.info(start) }
+      return { kind: 'Unary', operator: text, operatorRange: start, operand, postfix: false, ...this.info(start) }
     }
     if (kind === 'identifier') {
       this.take()

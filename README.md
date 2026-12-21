@@ -70,6 +70,14 @@ Open **Pointers** and press **Play**. After main returns, drag the timeline back
 
 The worker keeps detached machine snapshots including pending operations, call frames, scopes, memory, expression state and the current event. The default checkpoint budget is an estimated 32 MiB. When the estimate exceeds the budget, the worker keeps more widely spaced snapshots and reconstructs intermediate steps from the preceding checkpoint. Step zero and the event log remain available throughout the session, subject to the execution step limit.
 
+## Milestone 10.1 · Expression visualization, waves 1 and 2
+
+Use **Reduction timing** beside **Motion** to adjust the preview hold (480 ms by default) and reduction animation (260 ms by default). Each control ranges from 0 to 2,000 ms at 1× speed. Zero skips that part. The selected playback speed scales both durations for playback and manual stepping. **Restore defaults** resets both sliders. The settings apply across examples in the current session.
+
+- Step forward in **Arithmetic** to highlight the multiplication in `5 + 10 * 2` before seeing `5 + 20` and then `25`. Step backward to expand the last reduction. Dragging the timeline jumps directly to the recorded state.
+- Hover, focus or tap a reduced value to see the original source, including line breaks and comments. Press Escape to dismiss the tooltip. The editor continues to store the original program.
+- Try `return 1 || (1 / 0);` and compare it with `return 0 || (1 / 0);`. Only the second program evaluates the division. Expand **Active operator** to see how precedence differs from evaluation order. In **Conditionals**, inspect the skipped branch when the condition is decided.
+
 ### Teaching conventions and limits
 
 - Operands and function arguments evaluate left to right. Logical AND and OR short-circuit. Assignments and increments are standalone operations, including for-loop initialization and updates. Avoid expressions with unsequenced side effects. The simulator does not detect all undefined C behavior.

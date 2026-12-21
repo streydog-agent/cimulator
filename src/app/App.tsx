@@ -2,7 +2,7 @@ import { defaults } from '../visualization/Timing'
 import { ExecutionPanel } from '../visualization/ExecutionPanel'
 import { AstInspector } from '../visualization/AstInspector'
 import type { EditorView } from '@codemirror/view'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { EditorState } from '@codemirror/state'
 import {
   ArrowUpRight, Brackets, Calculator, Check, Copy, Download, GitBranch,
@@ -32,6 +32,12 @@ export function App() {
   const [active, select] = useState<Example>('Arithmetic')
   const [timing, setTiming] = useState(defaults)
   const [animate, setAnimate] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const update = () => setAnimate(!preference.matches)
+    preference.addEventListener('change', update)
+    return () => preference.removeEventListener('change', update)
+  }, [])
   const [light, toggleLight] = useState(false)
   const [collapsed, collapse] = useState(false)
   const [notice, notify] = useState('')

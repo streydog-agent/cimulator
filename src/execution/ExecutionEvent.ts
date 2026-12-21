@@ -1,7 +1,7 @@
 import type { SourceRange } from '../language/lexer/Token'
 import type { RuntimeValue } from '../runtime/Values'
 
-type Change =
+type Change = (
   | { type: 'BranchSelected'; taken: boolean; hasElse: boolean; focus: SourceRange }
   | { type: 'LoopIteration' | 'LoopExited' | 'Break' | 'Continue'; iteration: number; focus: SourceRange }
   | { type: 'AddressResolved' | 'PointerDereferenced'; address: number; name: string }
@@ -13,10 +13,13 @@ type Change =
   | { type: 'VariableAssigned' | 'VariableRead'; address: number; name: string; value: RuntimeValue }
   | { type: 'ExpressionEvaluated' | 'ProgramReturned'; value: RuntimeValue }
   | { type: 'RuntimeError' | 'UndefinedBehavior' | 'ResourceLimit'; message: string }
+) & { skipped?: SourceRange }
 
 export type ExecutionEvent = Change & {
   step: number
   eventId: number
+  operatorRange?: SourceRange
+  grouped?: boolean
   nodeId: number
   range: SourceRange
 }

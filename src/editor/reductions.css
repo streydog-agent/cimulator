@@ -1,0 +1,36 @@
+.cm-editor .cm-reduction {
+  cursor: help;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: min(100%, 75vw);
+  vertical-align: top;
+}
+.cm-editor .cm-reduction:focus-visible { outline: 2px solid var(--accent) }
+.cm-editor .cm-reduction > span { max-width: 100% }
+.cm-editor .cm-reduction.cm-measuring { display: inline-grid }
+.cm-editor .cm-measuring > span { grid-area: 1 / 1; place-self: start; min-width: 0 }
+.cm-editor .cm-measuring > span:first-child { visibility: hidden }
+.cm-editor .cm-reduction .cm-outgoing {
+  position: absolute;
+  inset: 0 auto auto 0;
+  color: var(--orange);
+  pointer-events: none;
+}
+.cm-original-source {
+  position: fixed;
+  z-index: 100;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 4px 16px #0003;
+  max-width: min(60ch, 100vw - 16px);
+  max-height: 45dvh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+  font: 14px/1.5 monospace;
+}

@@ -139,7 +139,10 @@ export class ExecutionMachine {
         reduceNode(state.expression, this.nodes.get(change.callId)!, change.value)
       }
       if ('message' in change) state.status = 'error'
-      state.event = { ...change, step, eventId: step, nodeId: change.type === 'ParameterBound' ? change.parameterId : node.id,
+      state.event = { ...change,
+        ...('operatorRange' in node && { operatorRange: node.operatorRange }),
+        ...(node.kind === 'Group' && { grouped: true }),
+        step, eventId: step, nodeId: change.type === 'ParameterBound' ? change.parameterId : node.id,
         range: 'focus' in change ? change.focus : node.range }
       return structuredClone(state.event)
     }
@@ -207,7 +210,9 @@ export class ExecutionMachine {
         }
         if (top.phase === 'decide') {
           top.phase = 'body'
-          return { type: 'BranchSelected', hasElse: !!node.alternate, taken: values[0].value !== 0, focus: node.test.range }
+          const taken = values[0].value !== 0
+          return { type: 'BranchSelected', hasElse: !!node.alternate, taken, focus: node.test.range,
+            skipped: (taken ? node.alternate : node.consequent)?.range }
         }
         const branch = values[0].value !== 0 ? node.consequent : node.alternate
         stack.pop()
@@ -418,8 +423,10 @@ export class ExecutionMachine {
       case 'Binary':
         if (!values.length) return evaluate(node.left)
         if (values.length === 1) {
-          if (node.operator === '&&' && values[0].value === 0) return deliver(int(0))
-          if (node.operator === '||' && values[0].value !== 0) return deliver(int(1))
+          const truth = values[0].value !== 0
+          if ((node.operator === '&&' && !truth) || (node.operator === '||' && truth)) {
+            return { ...deliver(int(Number(truth))), skipped: node.right.range }
+          }
           return evaluate(node.right)
         }
         return deliver(operate(memory, node.operator, values[0], values[1]))

@@ -1,0 +1,30 @@
+.reversing code { container-type: inline-size }
+.reversing mark {
+  position: relative;
+  vertical-align: top;
+  overflow: hidden;
+  animation: expand-result var(--duration) ease-out;
+}
+.reversing mark::before {
+  position: absolute;
+  content: attr(data-result);
+  animation: hide-result var(--duration) ease-in both;
+}
+.reversing mark span {
+  display: inline-block;
+  width: max-content;
+  max-width: 100cqw;
+  animation: show-operands var(--duration) ease-out;
+}
+@keyframes expand-result {
+  from { max-width: var(--result-width) }
+  to { max-width: 100% }
+}
+@keyframes hide-result {
+  0% { opacity: 1 }
+  45%, 100% { opacity: 0; transform: translateY(65%) }
+}
+@keyframes show-operands {
+  0%, 25% { opacity: 0; transform: translateY(-50%) }
+  100% { opacity: 1; transform: translateY(0) }
+}

@@ -9,8 +9,8 @@ export type Expr = NodeInfo & (
   | { kind: 'Literal'; type: 'integer' | 'float' | 'character' | 'string'; raw: string }
   | { kind: 'Identifier'; name: string }
   | { kind: 'Group'; expression: Expr }
-  | { kind: 'Unary'; operator: string; operand: Expr; postfix: boolean }
-  | { kind: 'Binary' | 'Assignment'; operator: string; left: Expr; right: Expr }
+  | { kind: 'Unary'; operator: string; operatorRange: SourceRange; operand: Expr; postfix: boolean }
+  | { kind: 'Binary' | 'Assignment'; operator: string; operatorRange: SourceRange; left: Expr; right: Expr }
   | { kind: 'Call'; callee: Expr; args: Expr[] }
   | { kind: 'Subscript'; base: Expr; index: Expr }
 )
