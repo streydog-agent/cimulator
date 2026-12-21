@@ -1,12 +1,10 @@
+import { PointerView } from './PointerView'
+import { display, hex } from './format'
 import { useState } from 'react'
 import { motion } from 'motion/react'
 import { read, sizeOf, type Allocation } from '../runtime/Memory'
 import type { View } from '../worker/WorkerMessages'
 import './memory.css'
-
-export function hex(address: number) {
-  return '0x' + address.toString(16).toUpperCase()
-}
 
 function label(block: Allocation) {
   return block.type + ' ' + block.name + (block.array ? '[' + block.count + ']' : '')
@@ -16,7 +14,7 @@ function show(block: Allocation, index = 0) {
   if (!block.initialized[index]) return 'uninitialized'
   const value = read(block, index)
   if (value.type === 'char' && value.value >= 32 && value.value < 127) return "'" + String.fromCharCode(value.value) + "'"
-  return String(value.value)
+  return display(value)
 }
 
 function Cells({ block, bytes, animate }: { block: Allocation; bytes: boolean; animate: boolean }) {
@@ -57,25 +55,29 @@ export function MemoryView({ view, frameId, animate }: Props) {
   const [selected, select] = useState<number>()
   const blocks = Array.from(view.allocations.values())
   const variables = blocks.filter(b => !b.frameId || b.frameId === frameId)
-  const items = tab === 'Memory' ? [...blocks, ...view.released] : variables
+  const items = tab === 'Memory' ? [...blocks, ...view.released] : tab === 'Variables' ? variables : []
+  const event = view.event
+  const touched = event && 'address' in event ? event.address : undefined
   function inspect(address: number) {
     select(address)
     setTab('Memory')
   }
   return <div className="storage">
     <div className="storage-tabs">
-      {['Variables', 'Memory'].map(name =>
+      {['Variables', 'Memory', 'Pointers'].map(name =>
         <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}
     </div>
     {tab === 'Memory' && <button className="format" onClick={() => setBytes(!bytes)}>
       {bytes ? 'Hex + ASCII · Show values' : 'Values · Show bytes'}
     </button>}
-    {!items.length && <p>No variables in scope.</p>}
+    {tab === 'Pointers' && <PointerView view={view} animate={animate} inspect={inspect}/>}
+    {tab !== 'Pointers' && !items.length && <p>No variables in scope.</p>}
     {items.map(block => {
       const released = !view.allocations.has(block.address)
       const active = tab === 'Memory' && selected === block.address
+      const changed = touched !== undefined && touched >= block.address && touched < block.address + block.bytes.length
       const value = block.array ? hex(block.address) : show(block)
-      return <motion.div className="allocation" key={block.address} data-active={active}
+      return <motion.div className="allocation" key={block.address} data-active={active || changed}
         initial={animate ? { opacity: 0, y: -4 } : false}
         animate={{ opacity: released ? 0.65 : 1, y: 0 }} transition={{ duration: animate ? 0.18 : 0 }}>
         <button ref={button => { if (active) button?.scrollIntoView({ block: 'nearest' }) }}
@@ -88,7 +90,8 @@ export function MemoryView({ view, frameId, animate }: Props) {
             {released ? ' · released' : active ? ' · valid' : ''}
           </small>
         </button>
-        {tab === 'Memory' && (active || !block.array) && <Cells block={block} bytes={bytes} animate={animate}/>}
+        {(tab === 'Memory' || block.array) &&
+          <Cells block={block} bytes={tab === 'Memory' && bytes} animate={animate}/>}
       </motion.div>
     })}
   </div>

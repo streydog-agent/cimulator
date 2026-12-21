@@ -1,4 +1,4 @@
-import { children, type ASTNode, type Declaration, type FunctionDefinition, type Program } from '../parser/AST'
+import { children, type ASTNode, type Declaration, type Expr, type FunctionDefinition, type Program } from '../parser/AST'
 
 export class ProgramDiagnostic extends Error {
   readonly node: ASTNode
@@ -21,11 +21,11 @@ export function checkProgram(program: Program) {
       globals.push(item)
       continue
     }
-    if (item.pointers) throw new ProgramDiagnostic(item, 'Expected int or void.')
+    if (item.pointers && item.type === 'void') throw new ProgramDiagnostic(item, 'void pointers are unsupported.')
     functions.set(item.name, item)
   }
   const main = functions.get('main')
-  if (!main || main.parameters.length || main.type !== 'int') {
+  if (!main || main.parameters.length || main.pointers || main.type !== 'int') {
     throw new ProgramDiagnostic(main ?? program, 'Start with int main(void) { ... }.')
   }
   for (const fn of functions.values()) checkFunction(fn, functions, globals)
@@ -35,7 +35,7 @@ export function checkProgram(program: Program) {
 function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDefinition>, globals: Declaration[]) {
   const parameters = new Set<string>()
   for (const p of fn.parameters) {
-    if (p.type === 'void' || p.pointers) throw new ProgramDiagnostic(p, 'Expected an int parameter.')
+    if (p.type === 'void') throw new ProgramDiagnostic(p, 'Expected a non-void parameter.')
     if (parameters.has(p.name)) throw new ProgramDiagnostic(p, 'Duplicate parameter ' + p.name)
     parameters.add(p.name)
   }
@@ -56,9 +56,15 @@ function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDe
         pending.push({ node, exit: true })
         break
       case 'Declaration': {
-        if (node.type === 'void' || node.pointers || node.arraySize) {
-          throw new ProgramDiagnostic(node, 'Only scalar variables can execute yet.')
-        }
+        if (node.type === 'void') throw new ProgramDiagnostic(node, 'Expected a non-void type.')
+        if (node.arraySize) {
+          if (node.arraySize.kind !== 'Literal' || node.arraySize.type !== 'integer' || literalNumber(node.arraySize.raw) < 1)
+            throw new ProgramDiagnostic(node, 'Array size must be a positive integer literal.')
+          if (node.initializer && (node.initializer.kind !== 'InitializerList' ||
+            node.initializer.elements.length > literalNumber(node.arraySize.raw))) {
+            throw new ProgramDiagnostic(node, 'Use a brace initializer with at most one value per element.')
+          }
+        } else if (node.initializer?.kind === 'InitializerList') throw new ProgramDiagnostic(node, 'Expected a scalar initializer.')
         const local = scopes.at(-1)!
         if (local.has(node.name)) throw new ProgramDiagnostic(node, node.name + ' is already declared in this block.')
         local.add(node.name)
@@ -76,15 +82,15 @@ function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDe
         }
         break
       case 'Assignment':
-        if (!standalone || node.left.kind !== 'Identifier') {
+        if (!standalone || !isLocation(node.left)) {
           throw new ProgramDiagnostic(node, 'Use a separate assignment statement with a variable on the left.')
         }
         break
       case 'Unary':
-        if (node.operator === '&' || node.operator === '*') {
-          throw new ProgramDiagnostic(node, 'Pointer operations cannot execute yet.')
+        if (node.operator === '&' && !isLocation(node.operand)) {
+          throw new ProgramDiagnostic(node, 'Expected an addressable variable or array element.')
         }
-        if (['++', '--'].includes(node.operator) && (!standalone || node.operand.kind !== 'Identifier')) {
+        if (['++', '--'].includes(node.operator) && (!standalone || !isLocation(node.operand))) {
           throw new ProgramDiagnostic(node, 'Use a standalone update such as i++;')
         }
         break
@@ -102,6 +108,8 @@ function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDe
       case 'Return':
         if (!!node.value === (fn.type === 'void')) throw new ProgramDiagnostic(node, 'Expected a ' + fn.type + ' return in ' + fn.name + '.')
         break
+      case 'InitializerList':
+      case 'Subscript':
       case 'Binary':
       case 'Group':
       case 'ExpressionStatement':
@@ -117,4 +125,9 @@ function checkFunction(fn: FunctionDefinition, functions: Map<string, FunctionDe
 
 export function literalNumber(raw: string) {
   return /^0[0-7]/.test(raw) ? Number.parseInt(raw, 8) : Number(raw)
+}
+
+function isLocation(expr: Expr) {
+  while (expr.kind === 'Group') expr = expr.expression
+  return expr.kind === 'Identifier' || expr.kind === 'Subscript' || (expr.kind === 'Unary' && expr.operator === '*')
 }

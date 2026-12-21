@@ -3,11 +3,13 @@ import type { Change, ExecutionEvent } from '../execution/ExecutionEvent'
 import { children, type ASTNode, type FunctionDefinition, type NodeInfo, type Declarator } from '../language/parser/AST'
 import { parse } from '../language/parser/Parser'
 import { checkProgram, literalNumber } from '../language/semantic/CheckProgram'
-import { allocate, memory, read, release, write, type Memory } from './Memory'
+import { type Allocation, allocate, memory, read, release, write, type Memory } from './Memory'
 import { resolve, type Scope } from './Environment'
-import { binary, character, convert, declaredType, int, numeric, ResourceLimit, unary, UndefinedBehavior, type RuntimeValue } from './Values'
+import { addressOf, locate, operate, shift } from './Pointers'
+import { character, convert, declaredType, int, numeric, ResourceLimit, unary, UndefinedBehavior, type RuntimeValue } from './Values'
 
 interface EvaluationFrame {
+  reference?: boolean
   nodeId: number
   phase: 'start' | 'children' | 'finish'
   cursor: number
@@ -40,6 +42,10 @@ export interface ExecutionSnapshot {
 
 function frame(node: ASTNode): EvaluationFrame {
   return { nodeId: node.id, phase: 'start', cursor: 0, temporaries: [] }
+}
+
+function elementName(block: Allocation, index: number) {
+  return block.array ? block.name + '[' + index + ']' : block.name
 }
 
 export class ExecutionMachine {
@@ -143,10 +149,10 @@ export class ExecutionMachine {
   }
 
   private advance(top: EvaluationFrame, node: ASTNode): Change | undefined {
-    const { stack, scopes } = this.state
+    const { stack, scopes, memory } = this.state
     const values = top.temporaries
-    const evaluate = (child: ASTNode) => {
-      stack.push(frame(child))
+    const evaluate = (child: ASTNode, reference = false) => {
+      stack.push({ ...frame(child), reference })
       return undefined
     }
     const deliver = (value: RuntimeValue): Change => {
@@ -154,10 +160,27 @@ export class ExecutionMachine {
       stack.at(-1)!.temporaries.push(value)
       return { type: 'ExpressionEvaluated', value }
     }
-    const store = (name: string, value: RuntimeValue): Change => {
-      value = write(this.lookup(name), value)
+    const store = (pointer: RuntimeValue, input: RuntimeValue): Change => {
+      const { block, index } = locate(memory, pointer)
+      const value = write(block, input, index)
       stack.pop()
-      return { type: 'VariableAssigned', name, value }
+      return { type: 'VariableAssigned', name: elementName(block, index), value, address: pointer.value }
+    }
+    const access = (pointer: RuntimeValue, indirect: boolean): Change => {
+      const { block, index } = locate(memory, pointer)
+      const name = elementName(block, index)
+      const address = pointer.value
+      if (top.reference) {
+        deliver(pointer)
+        return { type: indirect ? 'PointerDereferenced' : 'AddressResolved', name, address }
+      }
+      if (indirect && top.phase === 'start') {
+        top.phase = 'finish'
+        return { type: 'PointerDereferenced', name, address }
+      }
+      const value = read(block, index)
+      deliver(value)
+      return { type: 'VariableRead', name, address, value }
     }
     switch (node.kind) {
       case 'Call': {
@@ -204,17 +227,29 @@ export class ExecutionMachine {
         stack.pop()
         this.leaveScope()
         return { type: 'ScopeExited', scopeId: node.id }
-      case 'Declaration':
+      case 'Declaration': {
+        const init = node.initializer
         if (top.phase === 'start') {
           if (!scopes.length) this.state.expression = beginStatement(node)
-          this.allocate(node)
-          if (node.initializer) {
+          this.allocate(node, node.arraySize?.kind === 'Literal' ? literalNumber(node.arraySize.raw) : undefined)
+          if (!init) stack.pop()
+          else {
             top.phase = 'finish'
-            evaluate(node.initializer)
-          } else stack.pop()
+            if (init.kind !== 'InitializerList') evaluate(init)
+          }
           return { type: 'VariableDeclared', name: node.name }
         }
-        return store(node.name, values[0])
+        const block = this.lookup(node.name)
+        if (init?.kind === 'InitializerList') {
+          const child = init.elements[top.cursor]
+          if (child && !values.length) return evaluate(child)
+          const index = top.cursor++
+          const value = write(block, values.pop() ?? int(0), index)
+          if (top.cursor === block.count) stack.pop()
+          return { type: 'VariableAssigned', name: elementName(block, index), value, address: addressOf(block, index).value }
+        }
+        return store(addressOf(block), values[0])
+      }
       case 'ExpressionStatement':
         if (node.expression && top.phase === 'start') {
           top.phase = 'finish'
@@ -230,26 +265,43 @@ export class ExecutionMachine {
         if (node.type === 'float') return deliver(numeric(/[fF]$/.test(node.raw) ? 'float' : 'double', parseFloat(node.raw)))
         return deliver(int(literalNumber(node.raw)))
       case 'Identifier': {
-        const value = read(this.lookup(node.name))
-        deliver(value)
-        return { type: 'VariableRead', name: node.name, value }
+        const block = this.lookup(node.name)
+        if (block.array) {
+          if (top.reference) throw new Error('Use a specific array element as the target.')
+          return deliver(addressOf(block))
+        }
+        return access(addressOf(block), false)
       }
       case 'Group':
-        return values.length ? deliver(values[0]) : evaluate(node.expression)
-      case 'Unary':
-        if (!values.length) return evaluate(node.operand)
-        if (node.operand.kind === 'Identifier' && ['++', '--'].includes(node.operator)) {
-          return store(node.operand.name, binary(node.operator[0], values[0], int(1)))
+        if (!values.length) return evaluate(node.expression, top.reference)
+        if (top.reference) {
+          deliver(values[0])
+          return
+        }
+        return deliver(values[0])
+      case 'Subscript': {
+        if (!values.length) return evaluate(node.base)
+        if (values.length === 1) return evaluate(node.index)
+        if (values[1].type.endsWith('*') || ['float', 'double'].includes(values[1].type)) throw new Error('Expected an integer index.')
+        return access(shift(memory, values[0], values[1].value, false), true)
+      }
+      case 'Unary': {
+        const update = ['++', '--'].includes(node.operator)
+        if (!values.length) return evaluate(node.operand, update || node.operator === '&')
+        if (node.operator === '&') return deliver(values[0])
+        if (node.operator === '*') return access(values[0], true)
+        if (update) {
+          const { block, index } = locate(memory, values[0])
+          return store(values[0], operate(memory, node.operator[0], read(block, index), int(1)))
         }
         return deliver(unary(node.operator, values[0]))
+      }
       case 'Assignment': {
-        if (node.left.kind !== 'Identifier') throw new Error('Invalid assignment target.')
-        if (node.operator === '=') {
-          return values.length ? store(node.left.name, values[0]) : evaluate(node.right)
-        }
-        if (!values.length) return evaluate(node.left)
+        if (!values.length) return evaluate(node.left, true)
         if (values.length === 1) return evaluate(node.right)
-        return store(node.left.name, binary(node.operator[0], values[0], values[1]))
+        if (node.operator === '=') return store(values[0], values[1])
+        const { block, index } = locate(memory, values[0])
+        return store(values[0], operate(memory, node.operator[0], read(block, index), values[1]))
       }
       case 'Binary':
         if (!values.length) return evaluate(node.left)
@@ -258,7 +310,7 @@ export class ExecutionMachine {
           if (node.operator === '||' && values[0].value !== 0) return deliver(int(1))
           return evaluate(node.right)
         }
-        return deliver(binary(node.operator, values[0], values[1]))
+        return deliver(operate(memory, node.operator, values[0], values[1]))
       default:
         throw new Error('Unsupported node ' + node.kind)
     }

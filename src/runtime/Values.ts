@@ -37,6 +37,12 @@ export function numeric(type: CType, value: number): RuntimeValue {
 }
 
 export function convert(type: CType, source: RuntimeValue): RuntimeValue {
+  if (type.endsWith('*') || source.type.endsWith('*')) {
+    if (type === source.type || (type.endsWith('*') && source.type === 'int' && source.value === 0)) {
+      return { type, value: source.value }
+    }
+    throw new Error('Cannot convert ' + source.type + ' to ' + type + '.')
+  }
   if (type === 'unsigned int' && ['float', 'double'].includes(source.type)
     && (source.value <= -1 || source.value >= 4294967296)) throw new UndefinedBehavior('Out of range for unsigned int.')
   return numeric(type, source.value)
@@ -57,6 +63,7 @@ function promote(type: CType): CType {
 }
 
 export function unary(operator: string, operand: RuntimeValue): RuntimeValue {
+  if (operator !== '!' && operand.type.endsWith('*')) throw new Error('Invalid unary pointer operation.')
   const type = promote(operand.type)
   switch (operator) {
     case '+': return convert(type, operand)

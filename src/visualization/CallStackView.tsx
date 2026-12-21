@@ -1,3 +1,4 @@
+import { display } from './format'
 import { AnimatePresence, motion } from 'motion/react'
 import type { View } from '../worker/WorkerMessages'
 
@@ -18,7 +19,7 @@ export function CallStackView({ view, animate, selected, select }: Props) {
           animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 20 }}
           transition={{ duration: animate ? 0.18 : 0 }}
           aria-pressed={selected === call.id} onClick={() => select(call === active ? undefined : call.id)}>
-          <code>{call.name}({call.args.map(v => v.value).join(', ')})</code>
+          <code>{call.name}({call.args.map(display).join(', ')})</code>
           <small className="push">{call === active ? 'Executing' : 'Paused'} · #{call.id}</small>
         </motion.button>)}
     </AnimatePresence>

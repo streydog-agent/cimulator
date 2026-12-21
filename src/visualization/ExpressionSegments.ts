@@ -1,3 +1,4 @@
+import { display } from './format'
 import type { SourceRange } from '../language/lexer/Token'
 import type { EvaluatedNode, ExpressionState } from '../runtime/ExpressionState'
 
@@ -16,7 +17,7 @@ function segments(source: string, range: SourceRange, nodes: EvaluatedNode[], ac
     }
     const number = node.value.value
     // Keep adjacent minus signs from looking like a decrement.
-    const text = number < 0 && source[node.range.start - 1] === '-' ? '(' + number + ')' : String(number)
+    const text = number < 0 && source[node.range.start - 1] === '-' ? '(' + number + ')' : display(node.value)
     parts.push({ text, nodeId: node.id, active: node.id === active })
     offset = node.range.end
   }

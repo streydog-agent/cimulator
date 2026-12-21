@@ -1,3 +1,4 @@
+import { hex, display } from './format'
 import { MemoryView } from './MemoryView'
 import { CallStackView } from './CallStackView'
 import { ExpressionRenderer } from './ExpressionRenderer'
@@ -12,16 +13,18 @@ import './execution.css'
 
 function describe(event: ExecutionEvent) {
   switch (event.type) {
+    case 'PointerDereferenced': return 'Dereferenced ' + hex(event.address) + ' → ' + event.name
+    case 'AddressResolved': return event.name + ' is at ' + hex(event.address)
     case 'FunctionEntered': return 'Called ' + event.name
-    case 'ParameterBound': return 'Bound ' + event.name + ' = ' + event.value.value
-    case 'FunctionReturned': return event.name + ' returned ' + (event.value?.value ?? '')
+    case 'ParameterBound': return 'Bound ' + event.name + ' = ' + display(event.value)
+    case 'FunctionReturned': return event.name + ' returned ' + (event.value ? display(event.value) : '')
     case 'ScopeEntered': return 'Entered a block'
     case 'ScopeExited': return 'Left the block'
     case 'VariableDeclared': return 'Declared ' + event.name
-    case 'VariableAssigned': return 'Stored ' + event.value.value + ' in ' + event.name
-    case 'VariableRead': return 'Read ' + event.name + ' → ' + event.value.value
-    case 'ExpressionEvaluated': return 'Evaluated to ' + event.value.value
-    case 'ProgramReturned': return 'main returned ' + event.value.value
+    case 'VariableAssigned': return 'Stored ' + display(event.value) + ' in ' + event.name
+    case 'VariableRead': return 'Read ' + event.name + ' → ' + display(event.value)
+    case 'ExpressionEvaluated': return 'Evaluated to ' + display(event.value)
+    case 'ProgramReturned': return 'main returned ' + display(event.value)
     case 'UndefinedBehavior': return 'Undefined behavior · ' + event.message
     default: return event.message
   }

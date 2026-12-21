@@ -42,22 +42,18 @@ int main(void) {
     return 0;
 }
 `,
-  'Arrays': `#include <stdio.h>
-
-int main(void) {
+  'Arrays': `int main(void) {
     int numbers[3] = {10, 20, 30};
-    printf("Second value: %d\\n", numbers[1]);
-    return 0;
+    int *p = numbers;
+    int x = *(p + 1);
+    return x;
 }
 `,
-  'Pointers': `#include <stdio.h>
-
-int main(void) {
+  'Pointers': `int main(void) {
     int x = 10;
     int *p = &x;
     *p = 20;
-    printf("Value of x: %d\\n", x);
-    return 0;
+    return x;
 }
 `,
 }
