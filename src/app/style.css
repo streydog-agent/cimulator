@@ -73,8 +73,8 @@ kbd { color: var(--accent) }
   header > svg { width: 28px }
   .subtitle, .layers, h2, footer button span, .download span { display: none }
   aside { width: 100%; padding: 4px; flex-shrink: 0 }
-  nav { display: flex }
-  nav button { padding: 10px; margin: 0; gap: 6px; font-size: 14px }
+  nav { display: flex; overflow-x: auto; overscroll-behavior-x: contain }
+  nav button { flex: none; width: auto; padding: 10px; margin: 0; gap: 6px; font-size: 14px }
   .host .cm-scroller { font-size: 14px }
   .host .cm-lineNumbers .cm-gutterElement { padding: 0 4px 0 8px }
   .host .cm-line { padding-left: 4px }
