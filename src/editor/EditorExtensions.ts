@@ -1,3 +1,4 @@
+import { sourceDecorations } from './SourceDecorations'
 import { EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { indentWithTab } from '@codemirror/commands'
@@ -19,7 +20,7 @@ export function createDocument(source: string, update: (state: EditorState) => v
   return EditorState.create({
     doc: source,
     extensions: [
-      basicSetup, cpp(), syntaxHighlighting(colors),
+      basicSetup, sourceDecorations, cpp(), syntaxHighlighting(colors),
       indentUnit.of('    '), EditorState.tabSize.of(4),
       keymap.of([indentWithTab]),
       EditorView.contentAttributes.of({ 'aria-label': 'C source code' }),

@@ -81,3 +81,13 @@ kbd { color: var(--accent) }
   footer { gap: 12px; font-size: 12px }
   .toolbar { padding: 6px }
 }
+.execute { color: var(--accent) }
+@media (max-width: 1320px) {
+  main:has(.inspector) .toolbar .inspect span { display: none }
+}
+@media (max-width: 480px) {
+  .toolbar { gap: 1px }
+  .toolbar small[role=status] { position: absolute; top: 65px; right: 16px; background: var(--panel); z-index: 3 }
+  .toolbar b + small { margin-left: auto }
+  .execute { margin-left: auto }
+}

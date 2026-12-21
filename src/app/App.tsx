@@ -1,10 +1,11 @@
+import { ExecutionPanel } from '../visualization/ExecutionPanel'
 import { AstInspector } from '../visualization/AstInspector'
 import type { EditorView } from '@codemirror/view'
 import { useRef, useState } from 'react'
 import type { EditorState } from '@codemirror/state'
 import {
   ArrowUpRight, Brackets, Calculator, Check, Copy, Download, GitBranch,
-  Keyboard, Moon, Network, PanelLeft, Repeat2, RotateCcw, SquareFunction, Sun, X,
+  Keyboard, Moon, Network, PanelLeft, Play, Repeat2, RotateCcw, SquareFunction, Sun, X,
 } from 'lucide-react'
 import { CodeEditor } from '../editor/CodeEditor'
 import { createDocument, cursorPosition } from '../editor/EditorExtensions'
@@ -25,7 +26,8 @@ function download(source: string) {
 
 export function App() {
   const editor = useRef<EditorView | null>(null)
-  const [inspect, setInspect] = useState(false)
+  const [panel, setPanel] = useState<'ast' | 'execution' | null>(null)
+  const inspect = panel === 'ast'
   const [active, select] = useState<Example>('Arithmetic')
   const [light, toggleLight] = useState(false)
   const [collapsed, collapse] = useState(false)
@@ -103,15 +105,17 @@ export function App() {
       <section>
         <div className="toolbar">
           <button title="Toggle examples" onClick={() => {
-            if (inspect && window.matchMedia('(max-width: 1120px)').matches) {
-              setInspect(false)
+            if (panel && window.matchMedia('(max-width: 1120px)').matches) {
+              setPanel(null)
               collapse(false)
             } else collapse(!collapsed)
           }}><PanelLeft/></button>
           <b>C</b>main.c
           <small className="push" role="status">{notice}</small>
+          <button className="inspect execute" title="Simulate" aria-pressed={panel === 'execution'}
+            onClick={() => setPanel(panel === 'execution' ? null : 'execution')}><Play/><span>Simulate</span></button>
           <button className="inspect" title="Inspect AST" aria-pressed={inspect}
-            onClick={() => setInspect(!inspect)}><Network/><span>Inspect AST</span></button>
+            onClick={() => setPanel(inspect ? null : 'ast')}><Network/><span>Inspect AST</span></button>
           <button title="Copy source" onClick={copy}>{notice === 'Copied' ? <Check/> : <Copy/>}</button>
           <button title="Reset example" disabled={source === examples[active]} onClick={reset}><RotateCcw/></button>
         </div>
@@ -121,8 +125,10 @@ export function App() {
           <span className="push">Ln {line}, Col {column}</span><span>Spaces: 4</span><span>UTF-8</span>
         </footer>
       </section>
+      {panel === 'execution' && <ExecutionPanel key={active + ':' + source} source={source}
+        editor={editor} close={() => setPanel(null)}/>}
       {inspect && <AstInspector source={source} from={state.selection.main.from} to={state.selection.main.to}
-        close={() => setInspect(false)}
+        close={() => setPanel(null)}
         select={({ start, end }) => {
           editor.current?.dispatch({ selection: { anchor: start, head: end }, scrollIntoView: true })
           editor.current?.focus()

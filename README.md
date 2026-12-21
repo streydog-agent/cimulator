@@ -12,7 +12,17 @@ Supported syntax includes function definitions, named parameters, globals, block
 
 - Use one declarator per declaration. Prototypes, casts, structs, macros and general preprocessing are outside this subset. Top-level include directives are displayed without loading headers.
 - The parser limits nested expressions and statements to 128 levels. The inspector accepts up to 50,000 source characters and displays up to 1,000 expanded rows at a time.
-- This milestone checks syntax only. Name resolution, type checking and execution are still pending. The explicit-stack interpreter and AST-based expression reduction come before virtual memory and pointers.
+
+## Milestone 3 · Stepping through a program
+
+Open **Arithmetic**, click **Simulate** (the triangle), then **Step forward**. Watch `b * 2` evaluate to 20 before addition produces 25. The highlighted source, event description, and variables update together. Reset starts over with the current draft. Editing, switching examples or closing the panel ends the session.
+
+Execution currently supports one parameterless `int main`, nested blocks, local signed 32-bit integers, unsuffixed in-range integer literals, arithmetic, comparisons, short-circuit logic, standalone assignments and updates, and integer returns. Falling off the end returns zero. Operands evaluate left to right. Writes inside expressions are rejected. Division truncates toward zero. Uninitialized reads, division by zero and signed overflow stop execution. Other examples are available for syntax inspection only.
+
+- The semantic pass in `src/language/semantic` checks this subset and lexical scopes before stepping.
+- `ExecutionMachine.stepForward()` emits one located event or null at rest after completion or failure. Pending frames hold AST IDs, statement cursors and intermediate typed values. `snapshot()` deep-copies the session. `ExecutionMachine.resume(snapshot)` rebuilds the syntax index from the original source and restores the entire continuation.
+- The browser sends typed requests to a dedicated worker. Only the current event, scopes and status travel back. Limits are 50,000 source characters, 10,000 steps by default (configurable in the constructor), and five seconds per worker request.
+- Variable storage uses scoped bindings until the virtual memory milestone. Progressive expression replacement, function calls, control flow, pointer execution and reverse playback are still pending.
 
 ## Development
 

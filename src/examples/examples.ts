@@ -1,7 +1,5 @@
 export const examples = {
-  'Arithmetic': `#include <stdio.h>
-
-int main(void) {
+  'Arithmetic': `int main(void) {
     // Set the starting values
     int a = 5;
     int b = 10;
@@ -9,8 +7,7 @@ int main(void) {
     // Multiplication happens before addition
     int result = a + b * 2;
 
-    printf("Result: %d\\n", result);
-    return 0;
+    return result;
 }
 `,
   'Functions': `#include <stdio.h>
