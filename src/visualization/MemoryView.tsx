@@ -129,13 +129,11 @@ interface Props {
   animate: boolean
 }
 
-const basicTabs = ['Variables', 'Memory', 'Pointers']
+const tabs = ['Variables', 'Memory', 'Pointers', 'Heap']
 const toggle = (items: number[], id: number) => items.includes(id) ? items.filter(i => i !== id) : [...items, id]
 
 export function MemoryView({ revealFunction, seek, view, frameId, animate }: Props) {
-  const [requested, setTab] = useState('Variables')
-  const tabs = view.heapReport ? [...basicTabs, 'Heap'] : basicTabs
-  const tab = tabs.includes(requested) ? requested : 'Variables'
+  const [tab, setTab] = useState('Variables')
   const [open, setOpen] = useState(true)
   const [bytes, setBytes] = useState(true)
   const [history, showHistory] = useState<HistoryTarget>()

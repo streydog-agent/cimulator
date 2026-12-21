@@ -83,7 +83,10 @@ function Preview({ view, block, aliases, animate, inspect }: Omit<Props,'seek'> 
 export function HeapView({ view, animate, inspect, seek }: Props) {
   const [limit, setLimit] = useState(12)
   const report = view.heapReport
-  if (!report) return null
+  if (!report) return <div className="heap-report">
+    <p>No heap allocations at this step.</p>
+    <p>Try the <strong>Malloc and free</strong> example to watch a block appear when <code>malloc</code> succeeds.</p>
+  </div>
   const aliases = new Map<number, Link[]>()
   const stale = report.links.filter(link => link.offset === undefined)
   for (const link of report.links) {

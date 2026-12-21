@@ -1,6 +1,6 @@
 # Heap lifetimes
 
-The [Heap inspector](heap-inspector.md) appears after the first successful allocation. Use **Malloc and free** to watch a pointer on the stack name a separate block on the heap. The pointer is an ordinary variable with its own address. Copying the pointer creates a second way to reach the same bytes. Leaving the scope of a pointer ends its own lifetime, but the heap allocation survives until the program releases it.
+The [Heap inspector](heap-inspector.md) is available from the start of every simulation. Use **Malloc and free** to watch a pointer on the stack name a separate block on the heap. The pointer is an ordinary variable with its own address. Copying the pointer creates a second way to reach the same bytes. Leaving the scope of a pointer ends its own lifetime, but the heap allocation survives until the program releases it.
 
 ## Try a resize
 

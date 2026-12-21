@@ -1,6 +1,6 @@
 # Following heap lifetimes
 
-Open **Memory leak** under **Dynamic memory**, choose **Simulate** and step past the first successful allocation. **Heap** appears beside **Variables**, **Memory** and **Pointers**. The summary shortcut also opens the report.
+Open **Memory leak** under **Dynamic memory**, choose **Simulate** and open **Heap**. Step through the first allocation to see the block appear. Rewinding past it keeps the tab open and shows the empty heap again.
 
 1. At the allocation step, a new numbered block appears. While the call returns, the interpreter holds its address. Once the assignment completes an arrow connects the stack pointer to the block.
 2. After `*p = 42`, the integer preview shows 42 and its first four bytes show `2A 00 00 00`. A pair of question marks means that a byte has no initialized value. Select a byte to inspect its address in **Memory**.
