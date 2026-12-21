@@ -1,6 +1,6 @@
 # Built-in function reference
 
-Cimulator provides 26 functions. Each call creates a stack frame and returns to the expression that called it. The library operation itself is one simulation step unless it waits for input or emits output. The examples below [run in the test suite](../src/tests/integration/reference.test.ts).
+Cimulator provides the following functions. Each call creates a stack frame and returns to the expression that called it. The library operation itself is one simulation step unless it waits for input or emits output, calls a comparator or changes heap storage. The examples below [run in the test suite](../src/tests/integration/reference.test.ts).
 
 ## Try a writable string
 
@@ -40,6 +40,12 @@ See [console formats and reversible input](console.md) for supported flags, fiel
 
 | Signature | Example | Returns | What happens |
 | --- | --- | --- | --- |
+| `void* malloc(size_t size)` | `malloc(0)` | `NULL` | Reserves uninitialized bytes. Zero size and exhaustion return NULL in Cimulator. |
+| `void* calloc(size_t count, size_t size)` | `calloc(0, 4)` | `NULL` | Reserves zeroed bytes. Checks the full product before allocating. |
+| `void* realloc(void* ptr, size_t size)` | `realloc(NULL, 0)` | `NULL` | Preserves the common prefix. Success invalidates old pointers. With zero size Cimulator frees the old block. |
+| `void qsort(void* base, size_t count, size_t size, int (*compare)(const void*, const void*))` | `qsort(&n, 1, sizeof n, compare)` | `void` | Sorts a typed array using adjacent insertion swaps. Each comparison calls your function. |
+| `void* bsearch(const void* key, const void* base, size_t count, size_t size, int (*compare)(const void*, const void*))` | `bsearch(&n, &n, 0, sizeof n, compare)` | `NULL` | Searches a sorted array, comparing the key with the middle element of each remaining interval. |
+| `void free(void* ptr)` | `free(NULL)` | `void` | Releases a live heap block at its base. NULL has no effect. See [heap lifetimes](heap.md). |
 | `int abs(int n)` | `abs(-7)` | `7` | Takes the absolute value. The most negative `int` causes overflow. |
 | `int atoi(const char* s)` | `atoi(" -12x")` | `-12` | Reads a signed decimal prefix. No digits gives zero. Out-of-range results stop execution. |
 | `double atof(const char* s)` | `atof("2.5e1")` | `25` | Reads a decimal prefix with optional exponent. No number gives zero. |

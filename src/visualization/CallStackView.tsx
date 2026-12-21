@@ -58,10 +58,10 @@ export function CallStackView({ source, view, preview, animate, selected, select
             transition={{ duration }} className="stack-frame" data-executing={call === active}>
             <button data-frame={call.id} aria-pressed={inspecting} onClick={() => select(call === active ? undefined : call.id)}>
               <code>{call.name}({call.args.map((arg, i) =>
-                <span key={call.argNodes[i].id}>{i > 0 && ', '}
+                <span key={i}>{i > 0 && ', '}
                   <span data-argument={i}
                     data-binding={call === active && event?.type === 'ParameterBound' && event.argIndex === i}>
-                    {display(arg)}
+                    {display(arg, view.enums)}
                   </span>
                 </span>)})</code>
               {(call.file || call.static) && <small>{call.static && 'static '}{call.file ?? 'main.c'}</small>}

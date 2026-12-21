@@ -38,7 +38,7 @@ Each section gives the stage. The last column describes the **What can I try?** 
 | Missing opening or closing delimiter, comma, colon or other required token | No |
 | Missing expression, type, declarator name or named parameter in a function definition | No |
 | Invalid combination of type specifiers | No |
-| Unsupported syntax such as `struct`, `union`, `enum`, `typedef` or `goto` | No |
+| Unsupported syntax such as `goto` | No |
 | Parser nesting limit, source or token limit, inconsistent project source or no C source file | No |
 
 A parser often discovers a missing semicolon at the **next** token. Check the preceding statement first.
@@ -52,7 +52,9 @@ A parser often discovers a missing semicolon at the **next** token. Check the pr
 | Calling an undefined function | Only when there is one likely visible spelling match |
 | Calling a variable as a function | Yes |
 | Function defined in another file but missing a visible prototype in this one | Yes |
-| Call target is not a named function | No |
+| Call target is neither a function nor a function pointer | Yes |
+| Incompatible callback assignment or argument signature | Yes |
+| Variadic function pointer, invalid function pointer arithmetic or conversion to an object pointer | No |
 | Wrong number of arguments, including too few fixed arguments to a variadic function | Yes |
 | Missing value in a non-void return or returning a value from a void function | Yes |
 | Duplicate global, definition, parameter or declaration in the same block | No |
@@ -61,6 +63,20 @@ A parser often discovers a missing semicolon at the **next** token. Check the pr
 | Missing definition for an extern object or initializer on a block-scope extern | No |
 | Void object or named void parameter | No |
 | Function call in global initialization or non-constant initializer for static storage | No |
+
+## Compiler · Structs, unions, enums and aliases
+
+| Problem | What can I try? |
+| --- | --- |
+| Missing tag or definition, conflicting tag kinds, duplicate definitions or conflicting layouts | No |
+| Empty record, duplicate field, incomplete object or field type, invalid field dimensions or excessive layout size | No |
+| Unknown enumeration, conflicting enumeration definitions or enumerator outside the signed int range | No |
+| Invalid declaration constant, unknown member in `offsetof` or incomplete type in `_Alignof` | No |
+| Accessing, advancing over or measuring an incomplete target through a pointer | Yes |
+| Using `.` on a pointer or `->` on a record | Yes |
+| Unknown member, invalid index or member designator, excess values or too many fields in initialization | No |
+| Mismatched record types in assignment, arguments or return values | Yes |
+| Record in a scalar expression, invalid record cast or write to a const field | No |
 
 ## Compiler · Expressions, arrays and control flow
 
@@ -86,16 +102,22 @@ Unsequenced access is a C **undefined behavior** warning caught by the compiler.
 
 | Problem | What can I try? |
 | --- | --- |
-| Reading a variable or array element before initialization | Yes |
+| Reading a variable, member or array element before initialization | Yes |
 | Division or remainder by zero, signed overflow or non-finite numeric result | Yes |
 | Numeric result outside the destination range, invalid shift count or left shift of a negative value | Yes |
 | Null pointer dereference, invalid or expired pointer, or write through a pointer to read-only storage | Yes |
+| Reading uninitialized heap bytes, misaligned access or insufficient storage for the pointed-to type | Yes |
+| Dereferencing a freed block or an alias invalidated by successful realloc | Yes |
+| Double free, resizing a stale allocation, or passing an interior, stack or global address to free or realloc | Yes |
+| Expired member or compound literal pointer, out-of-bounds subscript on an array field | Yes |
 | Array or subarray bounds violation, invalid pointer arithmetic or dereferencing a one-past pointer | Yes |
 | Subtracting or ordering pointers from different allocations | Yes |
 | Runtime conversion failure, invalid unary or binary operation, non-integer bitwise operand or offset | No |
 | Expected pointer, incompatible pointer target or comparison, invalid pointer operation | No |
 | Invalid array length, invalid element target or non-integer index caught by a runtime guard | No |
 | Missing runtime variable binding reported as “has not been declared” | Yes |
+| Null or incompatible function pointer called | Yes |
+| qsort or bsearch with the wrong element size or an invalid array range | Yes |
 | Unknown function, invalid call target, non-void function reaching its end without a value or invalid main result | No |
 | Step, call depth, memory region or array allocation limit | No |
 
@@ -138,8 +160,17 @@ In a fresh program, try each body inside `int main(void) { … }`.
 | `int score = 8; return scroe;` | Compiler | Yes |
 | `int x; int x; return 0;` | Compiler | No |
 | `int x; return x;` | Runtime | Yes |
+| `struct S { int n; } s; return s->n;` | Compiler | Yes |
+| `struct S { int n; } s; return s.m;` | Compiler | No |
+| `struct S { int n; } s; return s.n;` | Runtime | Yes |
+| `enum E { BIG = 2147483648 }; return 0;` | Compiler | No |
 | `int a[3] = {1, 2, 3}; return a[3];` | Runtime | Yes |
+| `int *p = malloc(4); free(p); return *p;` | Runtime | Yes |
+| `int *p = malloc(4); free(p); free(p);` | Runtime | Yes |
+| `int *p = malloc(4); return *p;` | Runtime | Yes |
+| `int n; free(&n);` | Runtime | Yes |
 | `printf("%d"); return 0;` | Runtime | No |
+| `int (*op)(int) = NULL; return op(1);` | Runtime | Yes |
 
 ## Maintaining the reference
 

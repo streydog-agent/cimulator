@@ -1,7 +1,13 @@
+import { isPointer, isRecord, pointee, sizeOf } from '../language/Types'
 import { variableTransfer } from './Transfer'
 import type { View } from '../worker/WorkerMessages'
 import type { Transfer } from './Transfer'
 import { display } from './format'
+
+function copyLabel(type: string) {
+  if (isRecord(type)) return ' · Copy ' + sizeOf(type) + ' B'
+  return isPointer(type) && isRecord(pointee(type)) ? ' · Copy address' : ''
+}
 
 export function functionTransfer(view: View): Transfer | undefined {
   const { event } = view
@@ -13,7 +19,7 @@ export function functionTransfer(view: View): Transfer | undefined {
     return {
       from: { selector: `[data-frame="${frame.id}"] [data-argument="${event.argIndex}"]` },
       to: { address: event.address },
-      value, label: `${frame.name} #${frame.id} · Argument ${event.argIndex + 1} → ${event.name} = ${value}`,
+      value, label: `${frame.name} #${frame.id} · Argument ${event.argIndex + 1} → ${event.name} = ${value}${copyLabel(event.value.type)}`,
     }
   }
   if (event?.type === 'FunctionReturned' && event.value &&
@@ -22,7 +28,7 @@ export function functionTransfer(view: View): Transfer | undefined {
     return {
       from: { selector: `[data-return-frame="${event.frameId}"]` },
       to: { selector: `.cm-reduction[data-node="${event.callId}"]` },
-      value, label: `${event.name} #${event.frameId} → ${value} at line ${event.callSite.line}, column ${event.callSite.column}`,
+      value, label: `${event.name} #${event.frameId} → ${value} at line ${event.callSite.line}, column ${event.callSite.column}${copyLabel(event.value.type)}`,
     }
   }
 }

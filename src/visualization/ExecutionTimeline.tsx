@@ -2,12 +2,13 @@ import { AboutContext } from '../app/AboutContext'
 import { useSetting } from '../app/preferences'
 import { visualTransfer } from './FunctionTransfer'
 import { GitBranch, Pause, Play, RotateCcw, StepBack, StepForward } from 'lucide-react'
-import { useEffect, useState, useContext, useRef } from 'react'
+import { useEffect, useState, useContext, useRef, useImperativeHandle, type Ref } from 'react'
 import { hasTransition, timingAt, type Timing } from './Timing'
 import type { PlaybackRequest, View } from '../worker/WorkerMessages'
 import './timeline.css'
 
 interface Props {
+  seekRef?: Ref<(step: number) => void>
   state?: View
   timing: Timing
   animate: boolean
@@ -16,7 +17,7 @@ interface Props {
   reset: () => void
 }
 
-export function ExecutionTimeline({ state, busy, send, reset, animate, timing }: Props) {
+export function ExecutionTimeline({ seekRef, state, busy, send, reset, animate, timing }: Props) {
   const about = useContext(AboutContext)
   const [playing, play] = useState(false)
   const [speed, setSpeed] = useSetting<number>('speed', 1, [0.5,1,2,4,16])
@@ -45,6 +46,8 @@ export function ExecutionTimeline({ state, busy, send, reset, animate, timing }:
       if (target !== step || busy) send({ type: 'SEEK', step: target })
     })
   }
+
+  useImperativeHandle(seekRef, () => seek)
 
   // Only schedule the next operation after the previous worker response.
   // Motion and its completion callbacks are deliberately outside this loop.

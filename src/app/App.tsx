@@ -25,6 +25,7 @@ import { projectNames, useFiles } from './useFiles'
 import { ExampleLibrary } from '../examples/ExampleLibrary'
 
 const icons: Partial<Record<Project, typeof FileCode>> = {
+  'Function pointers': SquareFunction, 'Malloc and free': Layers, 'Struct padding': Brackets,
   Workspace: FileCode, Statics: Layers, Headers: Files, Macros: Hash, Strings: TextQuote, Console: Terminal, Switch: ListTree,
   Arithmetic: Calculator, Functions: SquareFunction, Conditionals: GitBranch,
   Loops: Repeat2, Arrays: Brackets, Pointers: ArrowUpRight,

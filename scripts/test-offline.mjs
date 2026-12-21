@@ -30,6 +30,16 @@ try {
   await page.getByTitle('Simulate', { exact: true }).click()
   await button('Play').click()
   await expect(page.locator('.operation')).toContainText('main returned 3')
+  for (const [name, result] of [['Malloc and free', 20], ['Function pointers', 4], ['Struct padding', 20]]) {
+    await page.getByTitle('Close execution').click()
+    await page.locator('nav').getByText(name, { exact: true }).click()
+    await page.getByTitle('Simulate', { exact: true }).click()
+    await button('Play').click()
+    await expect(page.locator('.operation')).toHaveText('main returned ' + result)
+    await button('Step backward').click()
+    await button('Step forward').click()
+    await expect(page.locator('.operation')).toHaveText('main returned ' + result)
+  }
   await page.getByRole('link', { name: 'About', exact: true }).click()
   await button('Next').click()
   await expect(page.locator('.demo-title')).toContainText('Step 1')

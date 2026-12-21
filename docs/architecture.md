@@ -36,3 +36,9 @@ The [runtime expression state](../src/runtime/ExpressionState.ts) tracks the out
 The [execution panel](../src/visualization/ExecutionPanel.tsx) connects worker responses to the inspector, preview timing and playback controls. The editor, tree and inspectors must agree on the selected frame. Animation completion never advances the machine. Verify each new event with motion disabled and after rewind.
 
 See [language and limits](language.md), [diagnostics](diagnostics.md) and [contributor checks](../CONTRIBUTING.md).
+
+## Storage and callback continuations
+
+[Heap allocation](../src/runtime/Heap.ts) tracks distinct allocation lifetimes even when addresses are reused. [Heap reachability](../src/runtime/HeapReport.ts) traverses pointer metadata and live evaluator temporaries at event boundaries. The controller maps the resulting event locations to visible timeline steps. [Record values](../src/runtime/Records.ts) preserve byte initialization and pointer metadata when an object is copied. Field views read the original backing storage.
+
+[Code addresses](../src/runtime/Code.ts) are reconstructed from the immutable program on resume. A call frame retains the chosen definition ID, including for indirect recursion. [Sorting and searching](../src/runtime/Algorithms.ts) store their cursors in an evaluation frame and request a normal comparator invocation. Its result resumes the library operation without reducing the outer call prematurely.

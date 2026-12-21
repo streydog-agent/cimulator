@@ -1,4 +1,6 @@
-import { maxArrayElements, isConst, isPointer, sizeOf, unqualified, unsigned } from '../language/Types'
+import { markUnions, readRecord, writeRecord } from './Records'
+import type { HeapSite, HeapState } from './Heap'
+import { alignOf, isEnum, isRecord, maxArrayElements, isConst, isPointer, sizeOf, unqualified, unsigned } from '../language/Types'
 import { compact, convert, UndefinedBehavior, ResourceLimit, type CType, type ObserveConversion, type RuntimeValue } from './Values'
 
 export { sizeOf }
@@ -15,17 +17,26 @@ export interface Allocation {
   address: number
   scopeId: number
   frameId: number
-  region: 'global' | 'stack'
+  region: 'global' | 'stack' | 'heap'
+  heapId?: number
+  allocatedAt?: HeapSite
+  freedAt?: HeapSite
+  /** Transient typed views share the allocation's bytes and are never stored in Memory. */
+  root?: Allocation
+  byteOffset?: number
+  member?: RuntimeValue['member']
   bytes: Uint8Array
   initialized: Uint8Array
   count: number
   array: boolean
   dimensions: number[]
   readOnly: boolean
-  pointerInfo?: Map<number, Pick<RuntimeValue, 'dimensions' | 'extent'>>
+  unions?: Map<number, Record<string, string>>
+  pointerInfo?: Map<number, Pick<RuntimeValue, 'dimensions' | 'extent' | 'heapId' | 'member' | 'type' | 'functionName'>>
 }
 
 export interface Memory {
+  heap?: HeapState
   limitKiB: number
   allocations: Map<number, Allocation>
   next: { global: number; stack: number }
@@ -42,7 +53,8 @@ export function allocate(mem: Memory, name: string, type: CType, scopeId: number
   const dimensions = Array.isArray(length) ? length : length === undefined ? [] : [length]
   if (dimensions.some(n => !Number.isSafeInteger(n) || n < 1)) throw new Error('Array length must be a positive integer.')
   const count = dimensions.reduce((n, d) => n * d, 1)
-  const address = Math.ceil(mem.next[region] / width) * width
+  const alignment = alignOf(type)
+  const address = Math.ceil(mem.next[region] / alignment) * alignment
   const size = width * count
   if (count > maxArrayElements || address + size > (frameId ? 0x20000 : 0x1000) + mem.limitKiB * 1024) {
     throw new ResourceLimit('Memory limit reached (' + mem.limitKiB + ' KiB per region, 1024 elements per array).')
@@ -51,7 +63,7 @@ export function allocate(mem: Memory, name: string, type: CType, scopeId: number
   mem.next[region] = address + size + 1
   const allocation: Allocation = {
     revision: 0, name, type, address, scopeId, frameId, region, count, array: dimensions.length > 0, dimensions, readOnly: isConst(type),
-    bytes: new Uint8Array(size), initialized: new Uint8Array(count).fill(frameId ? 0 : 1),
+    bytes: new Uint8Array(size), initialized: new Uint8Array(isRecord(type) ? size : count).fill(frameId ? 0 : 1),
   }
   mem.allocations.set(address, allocation)
   return allocation
@@ -60,6 +72,51 @@ export function allocate(mem: Memory, name: string, type: CType, scopeId: number
 export function release(mem: Memory, address: number) {
   mem.released.push(mem.allocations.get(address)!)
   mem.allocations.delete(address)
+}
+
+// Heap memory and records have byte-level initialization flags. Interpret a
+// bounded range through the requested C type without copying its stored value.
+export function typedView(block: Allocation, type: CType, offset = 0, dimensions?: number[]): Allocation {
+  const root = block.root ?? block
+  const byteOffset = (block.byteOffset ?? 0) + offset
+  const width = sizeOf(type)
+  const available = block.bytes.length - offset
+  const shape = dimensions ?? [Math.floor(available / width)]
+  const count = shape.reduce((n, d) => n * d, 1)
+  const size = count * width
+  if (offset < 0 || !Number.isSafeInteger(size) || size <= 0 || size > available) {
+    throw new UndefinedBehavior('Insufficient storage for ' + type + ' in ' + block.name + '.')
+  }
+  const address = block.address + offset
+  if (address % alignOf(type)) throw new UndefinedBehavior('Misaligned pointer into ' + block.name + '.')
+  const flags = root.initialized.subarray(byteOffset, byteOffset + size)
+  let initialized = flags
+  if (width > 1 && !isRecord(type)) {
+    initialized = new Uint8Array(count)
+    for (let i = 0; i < count; i++) {
+      const end = (i + 1) * width
+      let j = i * width
+      while (j < end && flags[j]) j++
+      if (j === end) initialized[i] = 1
+    }
+  }
+  return { ...block, root, byteOffset, address, type, count, dimensions: shape, initialized,
+    array: shape.length > 0, bytes: block.bytes.subarray(offset, offset + size), readOnly: block.readOnly || isConst(type) }
+}
+
+// A byte write through another type invalidates any overlapping pointer metadata.
+export function markWritten(block: Allocation, offset: number, length: number) {
+  const root = block.root ?? block
+  const start = (block.byteOffset ?? 0) + offset
+  if (root.pointerInfo && length) {
+    for (const at of root.pointerInfo.keys()) {
+      if (at < start + length && at + 8 > start) root.pointerInfo.delete(at)
+    }
+  }
+  if (root.region === 'heap' || isRecord(root.type)) root.initialized.fill(1, start, start + length)
+  markUnions(root, block.member?.unions)
+  root.revision++
+  block.revision = root.revision
 }
 
 function offsetOf(block: Allocation, index: number) {
@@ -71,11 +128,20 @@ function offsetOf(block: Allocation, index: number) {
 
 export function read(block: Allocation, index = 0): RuntimeValue {
   const offset = offsetOf(block, index)
-  if (!block.initialized[index]) throw new Error(block.name + ' was declared but has not been initialized.')
-  const view = new DataView(block.bytes.buffer)
+  if (isRecord(block.type)) return readRecord(block, index)
+  // An earlier typed view may now see bytes initialized through a second alias.
+  const start = (block.byteOffset ?? 0) + offset
+  const ready = block.root
+    ? !block.root.initialized.subarray(start, start + sizeOf(block.type)).includes(0)
+    : block.initialized[index]
+  if (block.region === 'heap' && !ready) {
+    throw new UndefinedBehavior('Uninitialized bytes in ' + block.name + '. Write the value before reading it.')
+  }
+  if (!ready) throw new Error(block.name + ' was declared but has not been initialized.')
+  const view = new DataView(block.bytes.buffer, block.bytes.byteOffset, block.bytes.byteLength)
   const type = unqualified(block.type)
   let value: number | bigint
-  switch (type) {
+  switch (isEnum(type) ? 'int' : type) {
     case 'bool': case 'unsigned char': value = view.getUint8(offset); break
     case 'char': case 'signed char': value = view.getInt8(offset); break
     case 'short': value = view.getInt16(offset, true); break
@@ -87,7 +153,8 @@ export function read(block: Allocation, index = 0): RuntimeValue {
     default:
       value = compact(unsigned(type) ? view.getBigUint64(offset, true) : view.getBigInt64(offset, true))
   }
-  return { type, value, ...block.pointerInfo?.get(index) }
+  const info = isPointer(type) && (block.root ?? block).pointerInfo?.get((block.byteOffset ?? 0) + offset)
+  return info ? { ...info, type, value } : { type, value }
 }
 
 export function write(block: Allocation, input: RuntimeValue, index = 0, observe?: ObserveConversion) {
@@ -98,8 +165,13 @@ export function write(block: Allocation, input: RuntimeValue, index = 0, observe
 // Declaration and static literal initialization are permitted even for const storage.
 export function initialize(block: Allocation, input: RuntimeValue, index = 0, observe?: ObserveConversion) {
   const offset = offsetOf(block, index)
-  const view = new DataView(block.bytes.buffer)
-  const { type, value, dimensions, extent } = convert(block.type, input, observe)
+  if (isRecord(block.type)) {
+    const value = writeRecord(block, input, index)
+    markUnions(block, block.member?.unions)
+    return value
+  }
+  const view = new DataView(block.bytes.buffer, block.bytes.byteOffset, block.bytes.byteLength)
+  const { type, value, dimensions, extent, heapId, member, functionName } = convert(block.type, input, observe)
   switch (type) {
     case 'float': view.setFloat32(offset, Number(value), true); break
     case 'double': view.setFloat64(offset, Number(value), true); break
@@ -111,12 +183,12 @@ export function initialize(block: Allocation, input: RuntimeValue, index = 0, ob
         case 8: view.setBigUint64(offset, BigInt(value), true)
       }
   }
-  // Preserve subarray boundaries across pointer stores without changing C object bytes.
-  if (isPointer(type) && (extent || dimensions)) {
-    block.pointerInfo ??= new Map()
-    block.pointerInfo.set(index, { dimensions, extent })
-  } else block.pointerInfo?.delete(index)
-  block.revision++
+  markWritten(block, offset, sizeOf(type))
+  if (isPointer(type)) {
+    const root = block.root ?? block
+    root.pointerInfo ??= new Map()
+    root.pointerInfo.set((block.byteOffset ?? 0) + offset, { type, dimensions, extent, heapId, member, functionName })
+  }
   block.initialized[index] = 1
   return read(block, index)
 }

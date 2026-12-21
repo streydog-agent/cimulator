@@ -1,3 +1,4 @@
+import type { RevealFunction } from './FunctionTarget'
 import { defaultLimits, validLimits } from '../execution/Limits'
 import { load, save } from '../app/preferences'
 import { LimitSettings } from './LimitSettings'
@@ -53,6 +54,11 @@ function describe(event: ExecutionEvent, source: string) {
     case 'Continue': return 'Continue · skip the rest of this iteration'
     case 'PointerDereferenced': return 'Dereferenced ' + hex(event.address) + ' → ' + event.name
     case 'AddressResolved': return event.name + ' is at ' + hex(event.address)
+    case 'HeapAllocated': return 'Allocated ' + event.size + ' bytes at ' + hex(event.address)
+    case 'HeapFreed': return 'Freed ' + event.size + ' bytes at ' + hex(event.address)
+    case 'HeapResized': return 'Resized to ' + event.size + ' bytes at ' + hex(event.address)
+    case 'FunctionResolved': return 'Resolved function pointer → ' + event.name
+    case 'ElementsSwapped': return 'Swapped elements ' + event.left + ' and ' + event.right
     case 'FunctionEntered': return 'Called ' + event.name
     case 'ParameterBound': return 'Bound ' + event.name + ' = ' + display(event.value)
     case 'FunctionReturned': return event.name + ' returned ' + (event.value ? display(event.value) : 'without a value')
@@ -87,6 +93,8 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
   const [selected, select] = useState<number>()
   const [response, setResponse] = useState<Response>()
   const [generation, restart] = useState(0)
+  const seekFromHeap = useRef<((step: number) => void) | null>(null)
+  const seek = useCallback((step: number) => seekFromHeap.current?.(step), [])
   const [resetCount, setResetCount] = useState(0)
   const [busy, setBusy] = useState(true)
   const worker = useRef<WorkerClient | null>(null)
@@ -206,6 +214,14 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
     return () => setHoverValues(view)
   }, [editor, state, frame])
 
+  const revealFunction = useCallback<RevealFunction>(range => {
+    clock.cancel()
+    setReverse(undefined)
+    setPreview(false)
+    expand(false)
+    reveal(editor.current, range)
+  }, [clock, editor])
+
   function inspect(id?: number, reveal = false) {
     const view = editor.current
     if (!view || !state || busy || view.state.doc.toString() !== source) return
@@ -286,9 +302,9 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
         preview={preview || !!reverse} animate={animate && !fast}/>}
       {state && <CallStackView source={source} preview={preview} view={state} selected={frame?.id}
         select={inspect} jump={id => inspect(id, true)} animate={animate && !fast}/>}
-      {state && <MemoryView key={resetCount} view={state} frameId={frame?.id} animate={animate && !fast}/>}
+      {state && <MemoryView seek={busy ? undefined : seek} revealFunction={revealFunction} key={resetCount} view={state} frameId={frame?.id} animate={animate && !fast}/>}
     </div>
-    <ExecutionTimeline key={resetCount} timing={timing} animate={animate} state={state} busy={busy} send={send} reset={() => {
+    <ExecutionTimeline seekRef={seekFromHeap} key={resetCount} timing={timing} animate={animate} state={state} busy={busy} send={send} reset={() => {
       setResetCount(n => n + 1)
       if (state) send({ type: 'RESET' })
       else {

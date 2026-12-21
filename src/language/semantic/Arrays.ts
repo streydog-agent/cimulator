@@ -70,14 +70,27 @@ export function arrayLayout(
 
   function fill(list: InitializerList, depth: number, start: number, size: number) {
     let offset = 0
-    for (const element of list.elements) {
+    let high = 0
+    for (const [i, element] of list.elements.entries()) {
+      const path = list.designators?.[i] ?? []
+      if (path.length) {
+        offset = 0
+        for (const [level, subscript] of path.entries()) {
+          const axis = depth + level
+          if (axis >= rank || typeof subscript !== 'number' || !Number.isSafeInteger(subscript) ||
+              subscript < 0 || (dimensions[axis] && subscript >= dimensions[axis])) {
+            fail(element, 'Invalid array designator for ' + node.name + '.')
+          }
+          offset += subscript * strides[axis]
+        }
+      }
       if (size && offset >= size) fail(element, 'Too many values in array initializer.')
       const index = start + offset
       checkSize(index + 1)
       if (element.kind === 'InitializerList') {
         // A brace at a subarray boundary initializes that entire subarray.
         // Otherwise it surrounds the current scalar or smaller subobject.
-        let d = depth
+        let d = depth + Math.max(0, path.length - 1)
         while (d < rank && offset % strides[d]) d++
         const width = strides[d] ?? 1
         fill(element, d + 1, index, width)
@@ -93,8 +106,9 @@ export function arrayLayout(
         offset++
       }
       checkSize(start + offset)
+      high = Math.max(high, offset)
     }
-    return offset
+    return high
   }
 
   let used: number

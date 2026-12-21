@@ -1,3 +1,7 @@
+import { markUnions, memberPointer } from './Records'
+import { trackHeap, type HeapReport } from './HeapReport'
+import { algorithmStep, type AlgorithmState } from './Algorithms'
+import { codeTable, resolveCode } from './Code'
 import { defaultLimits, type Limits } from '../execution/Limits'
 import { appendInput, consoleState, WaitingForInput, type ConsoleState } from './Console'
 import { stdio } from './Stdio'
@@ -10,12 +14,15 @@ import { children, type ASTNode, type FunctionDefinition, type NodeInfo, type De
 import type { ProjectFiles } from '../language/parser/Project'
 import { parseProgram } from '../language/parser/Parser'
 import { checkProgram, storageKey } from '../language/semantic/CheckProgram'
-import { type Allocation, allocate, initialize, memory, read, release, write, type Memory } from './Memory'
+import { type Allocation, allocate, initialize, memory, read, release, typedView, write, type Memory } from './Memory'
 import { resolve, type Scope } from './Environment'
 import { addressOf, decay, locate, operate, shift } from './Pointers'
 import { cast, literal, character, convert, declaredType, int, numeric, ResourceLimit, unary, UndefinedBehavior, type ObserveConversion, type RuntimeValue } from './Values'
 
 interface EvaluationFrame {
+  target?: RuntimeValue
+  callback?: boolean
+  algorithm?: AlgorithmState
   reference?: 'address' | 'write'
   nodeId: number
   phase: 'start' | 'children' | 'finish' | 'init' | 'test' | 'decide' | 'body' | 'update' | 'exit'
@@ -27,6 +34,8 @@ interface EvaluationFrame {
 }
 
 export interface CallFrame {
+  targetId?: number
+  callback?: boolean
   id: number
   name: string
   scopeBase: number
@@ -37,6 +46,8 @@ export interface CallFrame {
 }
 
 export interface ExecutionSnapshot {
+  temporaryRecords?: { address: number; root: number }[]
+  heapReport?: HeapReport
   io: ConsoleState
   memory: Memory
   globals: Scope
@@ -67,14 +78,21 @@ export class ExecutionMachine {
   private readonly nodes = new Map<number, ASTNode>()
   private readonly checked: ReturnType<typeof checkProgram>
   private state: ExecutionSnapshot
+  private readonly program: ReturnType<typeof parseProgram>
+  private readonly code: ReturnType<typeof codeTable>
 
   constructor(source: string, maxSteps = 10000, files?: ProjectFiles, limits: Pick<Limits, 'depth' | 'memoryKiB' | 'consoleKiB'> = defaultLimits) {
     if (source.length > 50000) throw new RangeError('Source exceeds 50,000 characters.')
     if (!Number.isSafeInteger(maxSteps) || maxSteps < 1) throw new RangeError('Invalid step limit.')
-    this.checked = checkProgram(parseProgram(source, files))
+    this.program = parseProgram(source, files)
+    this.checked = checkProgram(this.program)
+    this.code = codeTable(this.checked.designators.values())
     const { main, functions, globals } = this.checked
     for (const entries of this.checked.initializers.values()) {
       for (const expr of entries) if (expr) this.nodes.set(expr.id, expr)
+    }
+    for (const entries of this.checked.recordInitializers.values()) {
+      for (const { expr } of entries) if (expr) this.nodes.set(expr.id, expr)
     }
     const startup = [...globals, ...Array.from(this.checked.staticLocals.values(), entry => entry.declaration)]
     const pending: ASTNode[] = [...functions.values(), ...globals]
@@ -107,7 +125,8 @@ export class ExecutionMachine {
     this.state = structuredClone(snapshot)
   }
 
-  private definition(site?: NodeInfo): FunctionDefinition | undefined {
+  private definition(site?: NodeInfo, targetId?: number) {
+    if (targetId !== undefined) return this.nodes.get(targetId) as FunctionDefinition
     return site ? this.checked.targets.get(site.id) : this.checked.main
   }
 
@@ -134,12 +153,12 @@ export class ExecutionMachine {
 
   currentView() {
     const { status, event, scopes, expression } = this.state
-    const calls = this.state.calls.map(({ id, name, scopeBase, callSite, args, suspended }) => {
+    const calls = this.state.calls.map(({ id, name, scopeBase, callSite, args, suspended, targetId, callback }) => {
       const site = callSite && this.nodes.get(callSite.id)
-      const argNodes = site?.kind === 'Call' ? site.args.map(({ id, range }) => ({ id, range })) : []
-      const fn = this.definition(callSite)
+      const argNodes = !callback && site?.kind === 'Call' ? site.args.map(({ id, range }) => ({ id, range })) : []
+      const fn = this.definition(callSite, targetId)
       const lib = fn ? undefined : builtin(name)
-      return { id, name, scopeBase, callSite, args, suspended, argNodes, file: fn?.range.file, static: fn?.static,
+      return { id, name, targetId, scopeBase, callSite, args, suspended, argNodes, file: fn?.range.file, static: fn?.static,
         parameterNames: fn?.parameters.map(parameter => parameter.name),
         library: lib && (lib.header ?? 'Educational extension') }
     })
@@ -152,11 +171,15 @@ export class ExecutionMachine {
     })
     // Recursive calls occupy the same source ranges. Only the innermost
     // invocation of each function can be drawn in the editor at once.
-    const visible = new Set(new Map(calls.map(call => [this.definition(call.callSite)?.id ?? call.name, call.id])).values())
+    const visible = new Set(new Map(calls.map(call => [this.definition(call.callSite, call.targetId)?.id ?? call.name, call.id])).values())
     const retained = this.state.reductions.flatMap(({ frameId, frontier }) =>
       frontier !== expression?.frontier && (!frameId || visible.has(frameId) || status === 'completed')
         ? frontier : [])
-    return structuredClone({ leaving: this.leavingStorage(), status, event, scopes, expression, calls, allocations, released, loops, retained, io: this.state.io })
+    return structuredClone({
+      heapReport: this.state.heapReport,
+      records: this.program.records, enums: this.program.enums,
+      functions: this.code.symbols.size ? this.code.symbols : undefined,
+      leaving: this.leavingStorage(), status, event, scopes, expression, calls, allocations, released, loops, retained, io: this.state.io })
   }
 
   isLiteral(event: ExecutionEvent) {
@@ -187,6 +210,7 @@ export class ExecutionMachine {
     if (state.status === 'waiting' || state.status === 'completed' || state.status === 'error') return null
     state.status = 'running'
     state.memory.released = []
+    if (state.memory.heap) state.memory.heap.change = undefined
     if (state.expression) state.expression.transition = undefined
     const step = (state.event?.step ?? 0) + 1
     const conversions: ConversionDetail[] = []
@@ -208,7 +232,19 @@ export class ExecutionMachine {
           message: error instanceof Error ? error.message : 'Execution failed.',
         }
       }
+      // Array fields of returned structs can decay into pointers, but the backing
+      // temporary only lives until the enclosing full expression completes.
+      while (state.temporaryRecords?.length && state.temporaryRecords.at(-1)!.root >= state.stack.length) {
+        release(state.memory, state.temporaryRecords.pop()!.address)
+      }
       if (!change) continue
+      // A callee load and its name resolution form one visible reduction.
+      // Leave argument loads and all side effects as independent events.
+      if (change.type === 'VariableRead' || change.type === 'ExpressionEvaluated') {
+        const parent = state.stack.at(-1)
+        const call = parent && this.nodes.get(parent.nodeId)
+        if (call?.kind === 'Call' && call.callee === node && this.checked.indirectCalls.has(call.id)) continue
+      }
       if (change.type === 'ScopeEntered' || change.type === 'ScopeExited' || node.kind === 'Block') {
         state.expression = undefined
       }
@@ -218,7 +254,7 @@ export class ExecutionMachine {
       if (state.expression && change.type === 'VariableAssigned' && change.result) {
         this.reduce(state.expression, node, change.result)
       }
-      if (state.expression && change.type === 'FunctionReturned' && change.value) {
+      if (state.expression && change.type === 'FunctionReturned' && !change.callback && change.value) {
         this.reduce(state.expression, this.nodes.get(change.callId)!, change.value)
       }
       if ('message' in change) state.status = 'error'
@@ -228,6 +264,7 @@ export class ExecutionMachine {
         ...(node.kind === 'Group' && { grouped: true }),
         step, eventId: step, nodeId: change.type === 'ParameterBound' ? change.parameterId : node.id,
         range: 'focus' in change ? change.focus : node.range }
+      trackHeap(state)
       return structuredClone(state.event)
     }
   }
@@ -269,6 +306,22 @@ export class ExecutionMachine {
       this.state.reductions = this.state.reductions.filter(entry => entry.depth <= this.state.scopes.length)
     }
     for (const address of scope.variables.values()) release(this.state.memory, address)
+  }
+
+  private materializeRecord(value: RuntimeValue) {
+    const { stack, memory, calls, scopes } = this.state
+    let root = stack.length - 1
+    while (root > 0) {
+      const parent = this.nodes.get(stack[root - 1].nodeId)!
+      if (!['Member', 'Cast', 'Call', 'Assignment', 'Group', 'Binary', 'Subscript', 'Unary', 'Conditional'].includes(parent.kind)) break
+      root--
+    }
+    const block = allocate(memory, '<temporary>', value.type, scopes.at(-1)?.id ?? 0, calls.at(-1)!.id)
+    initialize(block, value)
+    block.readOnly = true
+    const temporaries = this.state.temporaryRecords ??= []
+    temporaries.push({ address: block.address, root })
+    return addressOf(block)
   }
 
   private advance(top: EvaluationFrame, node: ASTNode, conversions: ConversionDetail[]): Change | undefined {
@@ -477,45 +530,67 @@ export class ExecutionMachine {
           switchTarget: this.nodes.get(loop.nodeId)?.kind === 'Switch' }
       }
       case 'Call': {
-        if (node.callee.kind !== 'Identifier') throw new Error('Expected a function name.')
-        const fn = this.checked.targets.get(node.id)
-        const lib = fn ? undefined : builtin(node.callee.name)
-        if (!fn && !lib) throw new Error('Unknown function ' + node.callee.name)
-        const name = node.callee.name
+        if (!top.target && this.checked.indirectCalls.has(node.id)) {
+          if (!values.length) return evaluate(node.callee)
+          top.target = values.pop()!
+          const target = resolveCode(this.code, top.target)
+          const value = { ...top.target, functionName: target.name }
+          if (this.state.expression) this.reduce(this.state.expression, node.callee, value)
+          return { type: 'FunctionResolved', name: target.name, focus: node.callee.range, value }
+        }
+        const target = top.target ? resolveCode(this.code, top.target) : this.checked.targets.get(node.id)
+        const fn = target && 'kind' in target ? target : undefined
+        const name = target?.name ?? (node.callee.kind === 'Identifier' ? node.callee.name : '')
+        const lib = fn ? undefined : builtin(name)
+        if (!fn && !lib) throw new Error('Unknown function ' + name)
         if (top.phase === 'start') {
-          if (values.length < node.args.length) return evaluate(node.args[values.length])
+          if (!top.callback && values.length < node.args.length) return evaluate(node.args[values.length])
           if (this.state.calls.length >= this.state.maxDepth) return {
             type: 'ResourceLimit',
             message: 'Call stack limit of ' + this.state.maxDepth + ' reached while calling ' + name + '(). Each nested call needs a frame. ' +
-              (fn && this.state.calls.some(call => this.definition(call.callSite) === fn)
+              (fn && this.state.calls.some(call => this.definition(call.callSite, call.targetId) === fn)
                 ? 'Check that recursion reaches its base case.' : 'Try reducing the nesting depth.'),
           }
           const id = this.state.nextCall++
           this.state.calls.push({
-            id, name, scopeBase: scopes.length, stackBase: stack.length - 1,
-            callSite: { id: node.id, range: node.range }, suspended: this.state.expression, args: values,
+            id, name, targetId: fn?.id, callback: top.callback, scopeBase: scopes.length, stackBase: stack.length - 1,
+            callSite: { id: node.id, range: node.range }, suspended: this.state.expression, args: values.slice(),
           })
           scopes.push({ id: fn?.body.id ?? node.id, variables: new Map() })
           top.phase = 'children'
           return { type: 'FunctionEntered', name, frameId: id }
         }
         if (!fn) {
-          if (top.phase === 'finish') return this.complete(values.at(-1))
+          if (top.phase === 'finish') return this.complete(lib!.result === 'void' ? undefined : values.at(-1))
+          if (name === 'qsort' || name === 'bsearch') {
+            const action = algorithmStep(name, memory, values, top)
+            if ('done' in action) return this.complete(action.done)
+            if ('type' in action) return action
+            stack.push({ ...frame(node), callback: true, target: action.comparator, temporaries: action.args })
+            return
+          }
           const io = this.state.io
           const offset = io.output.length
-          const result = lib!.io ? stdio(name, values, memory, io) : runBuiltin(memory, name, values)
+          const result = lib!.io ? stdio(name, values, memory, io) : runBuiltin(memory, name, values, {
+            step: (this.state.event?.step ?? 0) + 1, nodeId: node.id, range: node.range,
+          })
+          if (memory.heap?.change) {
+            top.phase = 'finish'
+            top.temporaries = [...values, result]
+            return memory.heap.change
+          }
           if (io.output.length > offset) {
             top.phase = 'finish'
             top.temporaries = [...values, result]
             return { type: 'OutputWritten', text: io.output.slice(offset) }
           }
-          return this.complete(result)
+          return this.complete(lib!.result === 'void' ? undefined : result)
         }
         if (top.cursor < fn.parameters.length) {
           const argIndex = top.cursor
           const parameter = fn.parameters[argIndex]
           const block = this.allocate(parameter)
-          const value = initialize(block, values[top.cursor], 0, record(node.args[top.cursor], 'Parameter'))
+          const value = initialize(block, values[top.cursor], 0, record(top.callback ? node : node.args[top.cursor], 'Parameter'))
           // Keep the caller’s evaluated arguments intact. Only parameter storage receives the converted value.
           top.cursor++
           return { type: 'ParameterBound', argIndex, name: parameter.name, value, address: block.address,
@@ -538,8 +613,8 @@ export class ExecutionMachine {
         }
         if (stack.length === 1) return this.complete(int(0))
         const active = this.state.calls.at(-1)!
-        if (this.definition(active.callSite)!.body === node) {
-          if (declaredType(this.definition(active.callSite)!) !== 'void') throw new Error(active.name + ' ended without returning a value.')
+        if (this.definition(active.callSite, active.targetId)!.body === node) {
+          if (declaredType(this.definition(active.callSite, active.targetId)!) !== 'void') throw new Error(active.name + ' ended without returning a value.')
           return this.complete()
         }
         stack.pop()
@@ -553,15 +628,36 @@ export class ExecutionMachine {
         const init = node.initializer
         if (top.phase === 'start') {
           if (!scopes.length) this.state.expression = beginStatement(node)
-          const allocated = this.allocate(node, this.checked.dimensions.get(node.id))
+          // A compound literal denotes one object per occurrence in this
+          // enclosing scope. Re-executing the literal reinitializes that object.
+          const enclosing = stack.at(-2)
+          const literal = enclosing && this.nodes.get(enclosing.nodeId)?.kind === 'CompoundLiteral'
+          const existing = literal && (scopes.at(-1) ?? this.state.globals).variables.get(storageKey(node))
+          const allocated = existing ? memory.allocations.get(existing)! : this.allocate(node, this.checked.dimensions.get(node.id))
           if (!init) stack.pop()
           else {
             top.phase = 'finish'
-            if (init.kind !== 'InitializerList' && !allocated.array) evaluate(init)
+            if (init.kind !== 'InitializerList' && !allocated.array && !this.checked.recordInitializers.has(node.id)) evaluate(init)
           }
           return { type: 'VariableDeclared', focus: node.declaratorRange, name: node.name, address: allocated.address }
         }
         const block = this.lookup(storageKey(node))
+        const fields = this.checked.recordInitializers.get(node.id)
+        if (fields) {
+          const field = fields[top.cursor]
+          if (!field) {
+            stack.pop()
+            return
+          }
+          if (field.expr && !values.length) return evaluate(field.expr)
+          const view = typedView(block, field.type, field.offset, [])
+          const previous = view.initialized[0] ? read(view) : undefined
+          const value = initialize(view, values.pop() ?? int(0), 0, field.expr && record(field.expr, 'Initialization'))
+          markUnions(block, field.unions)
+          if (++top.cursor >= fields.length) stack.pop()
+          return { type: 'VariableAssigned', previous, sourceRange: field.expr?.range,
+            name: block.name + field.name, value, address: view.address }
+        }
         if (block.array && init?.kind === 'Literal' && init.type === 'string') {
           initializeString(block, init.raw)
           stack.pop()
@@ -588,6 +684,21 @@ export class ExecutionMachine {
       case 'Return':
         if (node.value && !values.length) return evaluate(node.value)
         return this.complete(values[0], node.value && record(node.value, 'Return'))
+      case 'CompoundLiteral': {
+        if (top.phase === 'start') {
+          top.phase = 'finish'
+          return evaluate(node.declaration)
+        }
+        const block = this.lookup(storageKey(node.declaration))
+        return block.array ? deliver(decay(block)) : access(addressOf(block), false)
+      }
+      case 'Member': {
+        if (!values.length) return evaluate(node.base, node.operator === '.' ? 'address' : undefined)
+        const base = values[0].record ? this.materializeRecord(values[0]) : values[0]
+        const pointer = memberPointer(locate(memory, base), node.member, this.checked.records)
+        if (pointer.member!.dimensions.length) return deliver(pointer)
+        return access(pointer, node.operator === '->')
+      }
       case 'Literal':
         if (node.type === 'character') return deliver(character(node.raw))
         if (node.type === 'string') {
@@ -595,6 +706,8 @@ export class ExecutionMachine {
         }
         return deliver(literal(node.raw))
       case 'Identifier': {
+        const fn = this.checked.designators.get(node.id)
+        if (fn) return deliver(this.code.addresses.get(fn)!)
         const key = this.checked.globalUses.get(node.id)
         const block = key
           ? memory.allocations.get(this.state.globals.variables.get(key)!)!
@@ -663,6 +776,7 @@ export class ExecutionMachine {
         if (!values.length) return evaluate(node.operand, update ? 'write' : node.operator === '&' ? 'address' : undefined)
         if (node.operator === '&') return deliver(values[0])
         if (node.operator === '*') {
+          if (this.checked.functionExpressions.has(node.id)) return deliver(values[0])
           if (top.reference === 'address') {
             deliver(values[0])
             return
@@ -710,7 +824,7 @@ export class ExecutionMachine {
   private complete(value?: RuntimeValue, observe?: ObserveConversion): Change {
     const state = this.state
     const call = state.calls.at(-1)!
-    const definition = this.definition(call.callSite)
+    const definition = this.definition(call.callSite, call.targetId)
     if (value && definition) value = convert(declaredType(definition), value, observe)
     // Keep the final main calculation visible until the session resets.
     while (state.scopes.length > call.scopeBase) this.leaveScope(!call.callSite)
@@ -720,7 +834,7 @@ export class ExecutionMachine {
       state.scopes.length = call.scopeBase
       state.expression = call.suspended
       if (value) state.stack.at(-1)!.temporaries.push(value)
-      return { type: 'FunctionReturned', name: call.name, frameId: call.id, value,
+      return { type: 'FunctionReturned', callback: call.callback, name: call.name, frameId: call.id, value,
         callId: call.callSite.id, callSite: call.callSite.range }
     }
     if (!value) throw new Error('main must return an integer.')

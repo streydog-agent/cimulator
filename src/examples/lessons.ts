@@ -1,9 +1,12 @@
+import { advanced } from './advanced'
+import { heapLessons } from './heapLessons'
 // Keep each program small enough to follow one expression at a time.
 function main(body: string) {
   return 'int main(void) {\n' + body.split('\n').map(line => '    ' + line).join('\n') + '\n}\n'
 }
 
 export const lessons = {
+  ...heapLessons, ...advanced,
   'Nested calls': `#include <stdio.h>
 
 // stoi and max are Cimulator teaching extensions.

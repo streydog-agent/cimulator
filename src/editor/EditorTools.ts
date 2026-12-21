@@ -5,9 +5,9 @@ import { type EditorState, type Text, Facet } from '@codemirror/state'
 import { closeHoverTooltips, Decoration, EditorView, hasHoverTooltips, hoverTooltip } from '@codemirror/view'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import type { layout } from '../language/parser/Project'
-import { builtins } from '../runtime/Builtins'
+import { builtins, builtinSignature } from '../runtime/Builtins'
 import { read, type Allocation } from '../runtime/Memory'
-import { display } from '../visualization/format'
+import { declarationLabel, display } from '../visualization/format'
 import './tools.css'
 
 export const sections = Facet.define<ReturnType<typeof layout>['units']>()
@@ -99,11 +99,9 @@ export function bindingAt(state: EditorState, pos: number) {
   return word && symbols(state).occurrences.get(word.from)
 }
 
-const keywords = 'int short long char float double void const signed unsigned size_t bool static extern if else for while do switch case default break continue return sizeof'.split(' ')
+const keywords = 'int short long char float double void const signed unsigned size_t bool static extern if else for while do switch case default break continue return sizeof struct union enum typedef offsetof _Alignof'.split(' ')
 const library = new Map(builtins.map(fn => {
-  const params = fn.params.map(param => param.type + ' ' + param.name)
-  if (fn.variadic) params.push('...')
-  const detail = fn.result + ' ' + fn.name + '(' + (params.join(', ') || 'void') + ')'
+  const detail = builtinSignature(fn)
   const info = fn.header ? '#include <' + fn.header + '>' : 'Cimulator extension'
   return [fn.name, { label: fn.name, type: 'function', detail, info }]
 }))
@@ -156,7 +154,7 @@ export function hintAt(state: EditorState, pos: number, live?: LiveValues) {
     const content = block.array
       ? '{ ' + Array.from({ length: Math.min(6, block.count) }, (_, i) => value(i)).join(', ') +
         (block.count > 6 ? ', …' : '') + ' }' : value(0)
-    return block.type + ' ' + block.name + block.dimensions.map(n => '[' + n + ']').join('') + ' = ' + content
+    return declarationLabel(block.type, block.name, block.dimensions.map(n => '[' + n + ']').join('')) + ' = ' + content
   }
 }
 

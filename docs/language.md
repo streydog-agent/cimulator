@@ -17,7 +17,9 @@ int main(void) {
 | --- | --- |
 | Entry point | `int main(void)` or `int main()`. Reaching the end returns 0. |
 | Storage | File, function and block scopes, shadowing, multiple declarators, `static`, `extern`, `const` on an object or a pointer level |
-| Functions | Named definitions, prototypes, recursion, pass by value, array parameters, scalar, pointer or `void` results |
+| Functions | Named definitions, prototypes, recursion, pass by value, array parameters, function pointers and callbacks, scalar, record, pointer or `void` results |
+| Dynamic allocation | `malloc`, `calloc`, `realloc`, `free` and heap lifetime checks |
+| Aggregates and names | Structs, unions, enums, typedefs, member access, designated initializers and compound literals |
 | Decisions | `if`, `else`, `switch` with `case` and `default` directly in its block, fallthrough, conditional `?:` |
 | Loops and jumps | `while`, `do … while`, `for`, `break`, `continue`, `return` |
 | Literals | Decimal, octal and hexadecimal integers with integer suffixes, decimal floating point and exponents, single-byte characters and strings, `true`, `false`, `NULL` |
@@ -103,11 +105,74 @@ int main(void) {
 
 **Stops at index 3.** Valid indices are 0 through 2. This address is four bytes beyond the start of the last element. Step back to inspect the array, then use `numbers[2]` to return 30. The [error reference](diagnostics.md) distinguishes compiler checks from runtime stops and lists available hints.
 
+## Structs, typedefs and layout
+
+```c
+#include <stddef.h>
+
+typedef struct Student {
+    char grade;
+    int score;
+    double average;
+} Student;
+
+Student improve(Student copy) {
+    copy.score += 5;
+    return copy;
+}
+
+int main(void) {
+    Student a = {.grade = 'B', .score = 80, .average = 79.5};
+    Student b = improve(a);
+    Student *p = &b;
+    p->score++;
+    return a.score + b.score;
+}
+```
+
+**Returns 166.** `typedef` introduces a name for a type. In **Variables**, expand `a` and `b`. Watch the parameter `copy` change without changing `a`. Passing, assigning or returning a struct by value copies its members, including any pointer addresses. The copied pointers still point at the original targets. Here `p->score` means `(*p).score`, so incrementing it changes `b.score` to 86.
+
+Select `a` to see its byte layout in **Memory**. Field offsets start at zero. The simulator aligns each scalar to its byte width, each array like its elements and each struct or union to its most strictly aligned member. The size includes trailing padding to maintain that alignment in arrays.
+
+| Offset | Width | Contents |
+| ---: | ---: | --- |
+| 0 | 1 | grade |
+| 1 | 3 | padding |
+| 4 | 4 | score |
+| 8 | 8 | average |
+
+Try returning `sizeof(Student)` (16), `_Alignof(Student)` (8) or `offsetof(Student, score)` (4). A different compiler or target may use other sizes or alignments. Padding separates fields and holds no student value. A field marked **uninitialized** still needs a write.
+
+- Use a forward declaration such as `struct Node;` to introduce a tag. A pointer to that type has a known size even before the definition. An embedded object requires a complete definition, so use `struct Node *next;` for a link to another node.
+- Arrays of records, nested members and function pointer fields use the same memory model. Initializers can designate members and indices, for example `.students[1].score = 90`. Omitted members of an initialized struct are zero-initialized.
+- A compound literal such as `(Student){ .score = 80 }` creates an object. A pointer to a block-local compound literal expires when execution leaves its block. A pointer to a const object permits reading members but prevents changing them through that pointer.
+
+## Enums and unions
+
+```c
+#include <stdint.h>
+
+enum Kind { NUMBER = 3, BYTES };
+union Data { int number; uint8_t bytes[4]; };
+
+int main(void) {
+    enum Kind kind = NUMBER;
+    union Data data = {.number = 42};
+    data.bytes[1] = 1;
+    kind = BYTES;
+    return kind + data.bytes[1];
+}
+```
+
+**Returns 5.** An enum constant without an explicit value starts at zero or follows the previous value by one. The inspector shows `BYTES (4)`. Equal-valued names appear together. An unnamed value appears numerically. Cimulator uses signed 32-bit `int` for enums. The fixed-width aliases `int8_t` through `int64_t` and their unsigned counterparts correspond to signed or unsigned char, short, int and long.
+
+In **Memory**, both union members start at offset zero. Watch the shared bytes change from `2A 00 00 00` to `2A 01 00 00`. The active member follows writes, including writes through pointers. Other interpretations depend on the stored representation and may be invalid on other targets. Rewind the write to restore both the bytes and the active member.
+
 ## Boundaries
 
 See [execution limits and playback](performance.md) to adjust the defaults or measure a long run.
 
-Cimulator targets short classroom programs. Unsupported features include structs, unions, enums, typedefs, variable-length arrays, function pointers, `goto`, user-defined variadic functions, heap allocation, file I/O and operating-system calls. The preprocessor can demonstrate token sequences outside the executable subset.
+Cimulator targets short classroom programs. Unsupported features include pointers to array typedefs, bit-fields, flexible array members, variable-length arrays, `goto`, user-defined variadic functions, file I/O and operating-system calls. The preprocessor can demonstrate token sequences outside the executable subset.
 
 | Resource | Default | Maximum in the browser |
 | --- | ---: | ---: |
@@ -117,4 +182,4 @@ Cimulator targets short classroom programs. Unsupported features include structs
 | Input and output, each | 64 KiB | 64 KiB |
 | Estimated checkpoint budget | 32 MiB | 64 MiB |
 
-The project source limit is 50,000 UTF-16 code units in the combined execution view. The parser limits nesting to 128 levels. An array may contain at most 1,024 scalar elements. Static storage starts at `0x1000` and automatic storage at `0x20000`. Each allocation is naturally aligned and followed by a guard byte. Released addresses stay reserved until reset, so repeatedly entering a block can exhaust the region even when few objects are live. The checkpoint budget controls snapshot spacing, not the browser's total memory use.
+The project source limit is 50,000 UTF-16 code units in the combined execution view. The parser limits nesting to 128 levels. An array may contain at most 1,024 scalar elements. Static storage starts at `0x1000` and automatic storage at `0x20000`. Each allocation is naturally aligned. A guard byte separates adjacent allocations. Released stack addresses stay reserved until reset, so repeatedly entering a block can exhaust the region even when few objects are live. The [heap](heap.md) starts at `0x40000` and uses an eight-byte-aligned first-fit allocator. Reusing a freed heap address gives the block a fresh identity. Use the [Heap inspector](heap-inspector.md) to find leaks and stale pointers. The checkpoint budget controls snapshot spacing, not the browser's total memory use.

@@ -14,6 +14,8 @@ export type Expr = NodeInfo & (
   | { kind: 'Conditional'; test: Expr; consequent: Expr; alternate: Expr }
   | { kind: 'Unary'; operator: string; operatorRange: SourceRange; operand: Expr; postfix: boolean }
   | { kind: 'Binary' | 'Assignment'; operator: string; operatorRange: SourceRange; left: Expr; right: Expr }
+  | { kind: 'Member'; base: Expr; member: string; operator: '.' | '->'; operatorRange: SourceRange }
+  | { kind: 'CompoundLiteral'; declaration: Declaration }
   | { kind: 'Call'; callee: Expr; args: Expr[] }
   | { kind: 'Subscript'; base: Expr; index: Expr }
 )
@@ -21,6 +23,19 @@ export type Expr = NodeInfo & (
 export type TypeName = 'int' | 'unsigned int' | 'short' | 'long' | 'char' | 'float' | 'double' | 'void'
   | 'signed char' | 'unsigned char' | 'unsigned short' | 'unsigned long'
   | 'long long' | 'unsigned long long' | 'bool' | 'size_t'
+  | `struct ${string}` | `union ${string}` | `enum ${string}` | `${string}(${string})`
+export interface RecordField {
+  name: string
+  type: string
+  dimensions?: number[]
+  offset: number
+}
+export interface RecordLayout {
+  type: string
+  size: number
+  align: number
+  fields: RecordField[]
+}
 export interface TypeRef {
   type: TypeName
   pointers: number
@@ -35,7 +50,7 @@ export interface Declarator extends TypeRef {
   dimensions?: (Expr | null)[]
 }
 export type Parameter = NodeInfo & Declarator & { kind: 'Parameter' }
-export type InitializerList = NodeInfo & { kind: 'InitializerList'; elements: (Expr | InitializerList)[] }
+export type InitializerList = NodeInfo & { kind: 'InitializerList'; designators?: (string | number)[][]; elements: (Expr | InitializerList)[] }
 export type Declaration = NodeInfo & Declarator & {
   kind: 'Declaration'
   declaratorRange: SourceRange
@@ -64,6 +79,8 @@ export type Include = NodeInfo & { kind: 'Include'; text: string; header: string
 export type Program = NodeInfo & {
   kind: 'Program'
   source: string
+  records?: Record<string, RecordLayout>
+  enums?: Record<string, Record<string, number>>
   items: (Include | Prototype | Declaration | FunctionDefinition)[]
 }
 export type ASTNode = Program | Program['items'][number] | Stmt | Parameter | InitializerList | Expr

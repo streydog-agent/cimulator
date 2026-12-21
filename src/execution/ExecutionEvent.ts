@@ -3,6 +3,9 @@ import type { NodeInfo } from '../language/parser/AST'
 import type { Conversion, RuntimeValue } from '../runtime/Values'
 
 type Change = (
+  | import('../runtime/Heap').HeapChange
+  | { type: 'FunctionResolved'; name: string; focus: SourceRange; value: RuntimeValue }
+  | { type: 'ElementsSwapped'; left: number; right: number }
   | { type: 'InputSupplied'; text: string; eof: boolean }
   | { type: 'WaitingForInput' }
   | { type: 'OutputWritten'; text: string }
@@ -15,7 +18,7 @@ type Change = (
   | { type: 'AddressResolved' | 'PointerDereferenced'; address: number; name: string }
   | { type: 'FunctionEntered'; name: string; frameId: number }
   | { type: 'ParameterBound'; argIndex: number; parameterId: number; address: number; focus: SourceRange; name: string; value: RuntimeValue }
-  | { type: 'FunctionReturned'; name: string; frameId: number; value?: RuntimeValue; callId: number; callSite: SourceRange }
+  | { type: 'FunctionReturned'; callback?: boolean; name: string; frameId: number; value?: RuntimeValue; callId: number; callSite: SourceRange }
   | { type: 'ScopeEntered' | 'ScopeExited'; scopeId: number }
   | { type: 'VariableDeclared'; focus: SourceRange; address: number; name: string }
   | { type: 'VariableAssigned' | 'VariableRead'; previous?: RuntimeValue; result?: RuntimeValue; sourceRange?: SourceRange; address: number; name: string; value: RuntimeValue }

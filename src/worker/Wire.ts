@@ -14,7 +14,8 @@ export function pack(request: Request, next: Response, previous?: Response): Pac
   const unchanged: number[] = []
   const allocations: View['allocations'] = new Map()
   for (const [address, block] of next.allocations) {
-    if (previous.allocations.get(address)?.revision === block.revision) unchanged.push(address)
+    const old = previous.allocations.get(address)
+    if (old?.revision === block.revision && old.heapId === block.heapId) unchanged.push(address)
     else allocations.set(address, block)
   }
   const a = previous.io, b = next.io

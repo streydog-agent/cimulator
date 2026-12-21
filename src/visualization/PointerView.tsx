@@ -1,3 +1,4 @@
+import { FunctionTarget, type RevealFunction } from './FunctionTarget'
 import { isPointer } from '../language/Types'
 import { motion } from 'motion/react'
 import { ArrowRight } from 'lucide-react'
@@ -6,12 +7,13 @@ import { display } from './format'
 import { pointerPath } from './StorageDetails'
 
 interface Props {
+  revealFunction?: RevealFunction
   view: View
   animate: boolean
   inspect: (address: number) => void
 }
 
-export function PointerView({ view, animate, inspect }: Props) {
+export function PointerView({ view, animate, inspect, revealFunction }: Props) {
   const pointers = [...view.allocations.values()].filter(block => isPointer(block.type))
   if (!pointers.length) return <p>No pointers in scope.</p>
   const event = view.event
@@ -20,13 +22,14 @@ export function PointerView({ view, animate, inspect }: Props) {
     const path = pointerPath(view, owner, i)
     const active = touched !== undefined && path.some(n => n.address === touched)
     return <div className="connection" data-active={active} key={path[0].address}>
-      {path.map(({ address, label, detail }, j) => <div key={j}>
+      {path.map(({ address, label, detail, code }, j) => <div key={j}>
         {j > 0 && <motion.span key={detail + (active ? event?.step : '')}
           initial={animate ? { x: -12, opacity: .1 } : false} animate={{ x: 0, opacity: 1 }}
           transition={{ duration: animate ? .32 : 0 }}>
           <ArrowRight aria-label="points to" size={23} strokeWidth={2.5}/>
         </motion.span>}
-        {address === undefined ? <div className="pointer-warning">{label}<small>{detail}</small></div> :
+        {code ? <FunctionTarget arrow={false} view={view} type={code.type} address={Number(code.value)} revealFunction={revealFunction}/> :
+         address === undefined ? <div className="pointer-warning">{label}<small>{detail}</small></div> :
           <button onClick={() => inspect(address)} data-touched={address === touched}>
             {label}<small>{detail}</small>
           </button>}

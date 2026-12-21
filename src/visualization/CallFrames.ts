@@ -6,15 +6,17 @@ type Frame = View['calls'][number]
 
 export function frameArguments(source: string, view: View, frame: Frame) {
   return frame.args.map((arg, index) => {
-    const { start, end } = frame.argNodes[index].range
+    // qsort and bsearch supply virtual addresses without source arguments.
+    const range = frame.argNodes[index]?.range
+    const argument = display(arg, view.enums)
     const parameter = frame.parameterNames?.[index]
     const address = parameter && view.scopes[frame.scopeBase]?.variables.get(parameter)
     const block = address ? view.allocations.get(address) : undefined
     return {
-      source: source.slice(start, end),
-      argument: display(arg),
+      source: range ? source.slice(range.start, range.end) : argument,
+      argument,
       parameter,
-      current: block?.initialized[0] ? display(read(block)) : undefined,
+      current: block?.initialized[0] ? display(read(block), view.enums) : undefined,
     }
   })
 }

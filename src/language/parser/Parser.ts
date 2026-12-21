@@ -1,10 +1,14 @@
 import { projectTokens, type ProjectFiles } from './Project'
 import { preprocess, type PreprocessOptions } from '../lexer/Preprocess'
 import { SyntaxDiagnostic, type SourceRange, type Token } from '../lexer/Token'
+import { declarationConstant } from './DeclarationConstants'
+import { recordLayout, TagLayouts } from './TagLayouts'
+import { alignOf, functionPointer, isFunction, typeName, unqualified, maxArrayElements, sizeOf } from '../Types'
 import type {
-  Block, Declaration, Declarator, Expr, NodeInfo, Parameter, Program, Stmt, TypeName, TypeRef, InitializerList,
+  Block, RecordField, Declaration, Declarator, Expr, NodeInfo, Parameter, Program, Stmt, TypeName, TypeRef, InitializerList,
 } from './AST'
 
+const tags = new Set(['struct', 'union', 'enum'])
 const specifiers = new Set(['int', 'short', 'long', 'char', 'float', 'double', 'void',
   'const', 'unsigned', 'signed', 'size_t', 'bool', '_Bool'])
 const assignments = ['=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>=']
@@ -22,7 +26,54 @@ export function parseProgram(source: string, files?: ProjectFiles) {
   return files ? new Parser(projectTokens(source, files)).program(source) : parse(source)
 }
 
+type Alias = TypeRef & { extents?: number[] }
+type Binding = Alias | number | null
+const fixedWidth = new Map<string, TypeName>([
+  ['int8_t','signed char'], ['uint8_t','unsigned char'], ['int16_t','short'], ['uint16_t','unsigned short'],
+  ['int32_t','int'], ['uint32_t','unsigned int'], ['int64_t','long'], ['uint64_t','unsigned long'],
+])
+
 class Parser {
+  // Typedef names and enumeration constants share the ordinary identifier namespace.
+  private readonly tags = new TagLayouts()
+  private scopes = [new Map<string, Binding>()]
+  private readonly returnsCallback = new WeakMap<Declarator, Parameter[]>()
+
+  private binding(name: string): Binding | undefined {
+    for (let i = this.scopes.length - 1; i >= 0; i--) {
+      const value = this.scopes[i].get(name)
+      if (value !== undefined) return value
+    }
+    const type = fixedWidth.get(name)
+    return type && { type, pointers: 0 }
+  }
+
+  private bind(name: string, value: Binding) {
+    const scope = this.scopes.at(-1)!
+    const previous = scope.get(name)
+    const alias = previous && value && typeof previous === 'object' && typeof value === 'object'
+      && typeName(previous) === typeName(value) && previous.extents?.join() === value.extents?.join()
+    if (previous !== undefined && !(previous === null && value === null) && !alias)
+      this.fail('Conflicting declaration of ' + name + '.')
+    scope.set(name, value)
+  }
+
+  private typedef() {
+    const base = this.baseType(true)
+    do {
+      const decl = this.declarator(base)
+      const extents = this.fieldDimensions(decl.dimensions ?? this.dimensions())
+      if (this.match('(')) {
+        const type = this.functionType(decl)
+        this.bind(decl.name, { type, pointers: 0 })
+      } else {
+        const { type, pointers, name, constLevels } = decl
+        this.bind(name, { type, pointers, constLevels, extents })
+      }
+    } while (this.match(','))
+    this.expect(';')
+  }
+
   private readonly tokens: Token[]
   private cursor = 0
   private nextId = 1
@@ -65,6 +116,7 @@ class Parser {
     try {
       const program = this.parseProgram(source)
       if (this.problem) throw this.problem
+      this.tags.finish(program)
       return program
     } catch (error) {
       if (this.problem && error instanceof SyntaxDiagnostic) throw this.problem
@@ -74,7 +126,14 @@ class Parser {
 
   private parseProgram(source: string): Program {
     const items: Program['items'] = []
+    let file: string | undefined
     while (this.current.kind !== 'eof') {
+      if (this.current.range.file !== file) {
+        file = this.current.range.file
+        this.scopes = [new Map()]
+        this.tags.resetUnit()
+      }
+      if (this.match('typedef')) { this.typedef(); continue }
       const start = this.current.range
       if (this.current.kind === 'include') {
         const text = this.take().text
@@ -83,37 +142,26 @@ class Parser {
         continue
       }
       const storage = this.storage()
+      const tag = tags.has(this.current.text)
       const base = this.baseType()
+      if (!storage && tag && this.match(';')) continue
       const decl = this.declarator(base)
       if (storage) decl[storage] = true
-      if (!this.match('(')) {
+      const returned = this.returnsCallback.get(decl)
+      if (!returned && !this.match('(')) {
         const declarations = this.declarations(start, base, decl)
         if (storage) for (const item of declarations) item[storage] = true
         items.push(...declarations)
         continue
       }
-      const parameters: Parameter[] = []
-      if (this.current.text === 'void' && this.tokens[this.cursor + 1].text === ')') {
-        this.take()
-      } else if (this.current.text !== ')') {
-        do {
-          const position = this.current.range
-          const parameter = this.declarator(this.baseType(), true)
-          const dimensions = this.dimensions()
-          if (dimensions) {
-            parameter.dimensions = dimensions
-            parameter.pointers++
-          }
-          parameters.push({ kind: 'Parameter', ...parameter, ...this.info(position) })
-        } while (this.match(','))
-      }
-      this.expect(')')
+      const parameters = returned ?? this.parameters()
+      this.bind(decl.name, null)
       if (this.match(';')) {
         items.push({ kind: 'Prototype', ...decl, parameters, ...this.info(start) })
         continue
       }
       if (parameters.some(p => !p.name)) this.fail('A function definition requires parameter names.')
-      const body = this.block()
+      const body = this.block(parameters)
       items.push({ kind: 'Function', ...decl, parameters, body, ...this.info(start) })
     }
     return {
@@ -127,15 +175,95 @@ class Parser {
     if (this.match('extern')) return 'extern'
   }
 
-  private startsType() {
-    return specifiers.has(this.current.text)
+  private startsType(text = this.current.text) {
+    const binding = this.binding(text)
+    return tags.has(text) || specifiers.has(text) || (binding && typeof binding === 'object')
   }
 
-  private baseType(): TypeRef {
+  private identifier() {
+    if (this.current.kind !== 'identifier') this.fail('Expected an identifier.')
+    return this.take().text
+  }
+
+  private fieldDimensions(dimensions?: (Expr | null)[]) {
+    let count = 1
+    return dimensions?.map(dim => {
+      if (!dim) this.fail('Expected a field array size.')
+      const n = declarationConstant(dim)
+      count *= n
+      if (n < 1 || count > maxArrayElements) this.fail('Invalid field array size.')
+      return n
+    })
+  }
+
+  // Give an anonymous typedef a useful display name, including when it is
+  // declared by a header expanded in more than one translation unit.
+  private anonymousAlias() {
+    for (let i = this.cursor, depth = 1; i < this.tokens.length; i++) {
+      if (this.tokens[i].text === '{') depth++
+      if (this.tokens[i].text === '}' && --depth === 0) {
+        const alias = this.tokens[i + 1]
+        return alias?.kind === 'identifier' ? '<' + alias.text + '>' : ''
+      }
+    }
+    return ''
+  }
+
+  private taggedType(typedef: boolean): TypeRef {
+    const { text: kind, range } = this.take()
+    const name = this.current.kind === 'identifier' ? this.take().text : ''
+    const defining = this.match('{')
+    if (!name && !defining) this.fail('Expected a tag or a definition.')
+    const tag = this.tags.tag(kind, name || (typedef ? this.anonymousAlias() : ''), defining, this.current.text === ';', range)
+    if (defining) {
+      this.descend()
+      if (kind === 'enum') {
+        const constants: Record<string, number> = Object.create(null)
+        let next = 0
+        do {
+          const key = this.identifier()
+          if (this.match('=')) next = declarationConstant(this.expression())
+          if (next < -2147483648 || next > 2147483647) this.fail('Enumeration constants must fit in int.')
+          this.bind(key, next)
+          constants[key] = next++
+        } while (this.match(',') && this.current.text !== '}')
+        this.expect('}')
+        const old = this.tags.enums[tag]
+        if (old && JSON.stringify(old) !== JSON.stringify(constants)) this.fail('Conflicting enum definitions.')
+        this.tags.enums[tag] = constants
+      } else {
+        const fields: RecordField[] = []
+        while (!this.match('}')) {
+          const base = this.baseType()
+          do {
+            const field = this.declarator(base)
+            const dimensions = this.fieldDimensions(field.dimensions ?? this.dimensions())
+            fields.push({ name: field.name, type: typeName(field), dimensions, offset: 0 })
+          } while (this.match(','))
+          this.expect(';')
+        }
+        this.tags.defineRecord(recordLayout(tag, fields, range), range)
+      }
+      this.depth--
+    }
+    if (kind === 'enum' && !this.tags.enums[tag]) this.fail('Unknown enumeration ' + name + '.')
+    return { type: this.tags.resolve(tag), pointers: 0 }
+  }
+
+  private baseType(typedef = false): Alias {
     const start = this.current.range
     const words: string[] = []
     let immutable = false
-    while (this.startsType()) {
+    while (this.match('const')) immutable = true
+    const tagged = tags.has(this.current.text)
+    const binding = tagged ? this.taggedType(typedef) : this.binding(this.current.text)
+    if (binding && typeof binding === 'object') {
+      if (!tagged) this.take()
+      const resolved = { ...binding, type: this.tags.resolve(binding.type) }
+      while (this.match('const')) immutable = true
+      return immutable ? { ...resolved, constLevels: [...new Set([...(binding.constLevels ?? []), binding.pointers])] } : resolved
+    }
+    while (specifiers.has(this.current.text)) {
       if (this.match('const')) immutable = true
       else words.push(this.take().text)
     }
@@ -161,7 +289,7 @@ class Parser {
   }
 
   private pointerType(base: TypeRef): TypeRef {
-    let pointers = 0
+    let pointers = base.pointers
     const constLevels = [...(base.constLevels ?? [])]
     while (this.match('*')) {
       pointers++
@@ -170,8 +298,76 @@ class Parser {
     return constLevels.length ? { type: base.type, pointers, constLevels } : { type: base.type, pointers }
   }
 
-  private declarator(base: TypeRef, optionalName = false): Declarator {
+  private parameters(): Parameter[] {
+    this.descend()
+    const parameters: Parameter[] = []
+    if (this.current.text === 'void' && this.tokens[this.cursor + 1].text === ')') {
+      this.take()
+    } else if (this.current.text !== ')') {
+      do {
+        const position = this.current.range
+        let parameter = this.declarator(this.baseType(), true)
+        if (this.match('(')) parameter = { name: parameter.name, type: this.functionType(parameter), pointers: 1 }
+        else if (isFunction(typeName(parameter))) parameter.pointers++
+        const dimensions = parameter.dimensions ?? this.dimensions()
+        if (dimensions) {
+          parameter.dimensions = dimensions
+          parameter.pointers++
+        }
+        parameters.push({ kind: 'Parameter', ...parameter, ...this.info(position) })
+      } while (this.match(','))
+    }
+    this.expect(')')
+    this.depth--
+    return parameters
+  }
+
+  private functionType(result: TypeRef) {
+    const params = this.parameters()
+    if (params.some(p => typeName(p) === 'void')) this.fail('A callback parameter cannot have type void.')
+    const signature = functionPointer(typeName(result), params.map(typeName))
+    if (signature.length > 4096) this.fail('Function signature is too long.')
+    return signature.slice(0, -1) as TypeName
+  }
+
+  private declarator(base: Alias, optionalName = false): Declarator {
+    if (!base.extents) return this.plainDeclarator(base, optionalName)
+    const token = this.tokens[this.cursor - 1]
+    const decl = this.plainDeclarator(base, optionalName)
+    if (decl.pointers !== base.pointers || decl.type !== base.type)
+      this.fail('Pointers to array typedefs are not supported.')
+    const dimensions = this.dimensions() ?? []
+    for (const extent of base.extents) {
+      dimensions.push({kind: 'Literal', type: 'integer', raw: String(extent), range: token.range, id: this.nextId++})
+    }
+    return { ...decl, dimensions }
+  }
+
+  private plainDeclarator(base: TypeRef, optionalName: boolean): Declarator {
     const type = this.pointerType(base)
+    if (this.current.text === '(' && this.tokens[this.cursor + 1]?.kind === 'identifier' && !this.startsType(this.tokens[this.cursor + 1].text)) {
+      this.take()
+      const name = this.identifier()
+      this.expect(')')
+      return { ...type, name }
+    }
+    if (this.current.text === '(' && this.tokens[this.cursor + 1]?.text === '*') {
+      this.take()
+      const levels = this.pointerType({ type: 'void', pointers: 0 })
+      const name = this.current.kind === 'identifier' ? this.take().text : ''
+      if (!name && !optionalName) this.fail('Expected a function pointer name.')
+      const dimensions = this.dimensions()
+      const factory = name && this.match('(') ? this.parameters() : undefined
+      this.expect(')')
+      if (!factory && !dimensions && this.current.text !== '(') {
+        const constLevels = [...(type.constLevels ?? []), ...(levels.constLevels ?? []).map(n => n + type.pointers)]
+        return { type: type.type, pointers: type.pointers + levels.pointers, name, constLevels }
+      }
+      this.expect('(')
+      const decl: Declarator = { ...levels, name, type: this.functionType(type), dimensions }
+      if (factory) this.returnsCallback.set(decl, factory)
+      return decl
+    }
     const name = this.current.kind === 'identifier' ? this.take().text : ''
     if (!name && !optionalName) this.fail('Expected a name after the type.')
     return { ...type, name }
@@ -193,17 +389,37 @@ class Parser {
     const start = this.current.range
     if (!this.match('{')) return this.expression()
     this.descend()
-    const elements = [this.initializer()]
-    while (this.match(',') && this.current.text !== '}') elements.push(this.initializer())
+    const elements: (Expr | InitializerList)[] = []
+    const paths: (number | string)[][] = []
+    do {
+      const path: (number | string)[] = []
+      while (this.current.text === '.' || this.current.text === '[') {
+        if (this.match('.')) path.push(this.identifier())
+        else {
+          this.expect('[')
+          const index = declarationConstant(this.expression())
+          if (index < 0 || index >= maxArrayElements) this.fail('Array designator is outside the supported range.')
+          path.push(index)
+          this.expect(']')
+        }
+      }
+      if (path.length) this.expect('=')
+      paths.push(path)
+      elements.push(this.initializer())
+    } while (this.match(',') && this.current.text !== '}')
+    const designators = paths.some(path => path.length) ? paths : undefined
     this.expect('}')
     this.depth--
-    return { kind: 'InitializerList', elements, ...this.info(start) }
+    return { kind: 'InitializerList', elements, designators, ...this.info(start) }
   }
 
   private declarations(start = this.current.range, base = this.baseType(), decl = this.declarator(base)) {
     const declarations: Declaration[] = []
     while (true) {
-      const dimensions = this.dimensions()
+      if (isFunction(typeName(decl))) this.fail('Use a pointer to declare a callback object.')
+      this.tags.checkObject(typeName(decl), start)
+      this.bind(decl.name, null)
+      const dimensions = decl.dimensions ?? this.dimensions()
       const arraySize = dimensions?.[0] ?? undefined
       const declaratorRange = { ...start, end: this.tokens[this.cursor - 1].range.end }
       const initializer = this.match('=') ? this.initializer() : undefined
@@ -217,7 +433,10 @@ class Parser {
     }
   }
 
-  private block(): Block {
+  private block(parameters: Parameter[] = []): Block {
+    this.scopes.push(new Map())
+    this.tags.enter()
+    for (const param of parameters) this.bind(param.name, null)
     const start = this.current.range
     this.expect('{')
     const statements: Stmt[] = []
@@ -226,12 +445,16 @@ class Parser {
       const before = this.cursor
       const depth = this.depth
       try {
+        if (this.match('typedef')) { this.typedef(); continue }
         const position = this.current.range
         const storage = this.storage()
         if (storage) {
           const declarations = this.declarations(position)
           for (const item of declarations) item[storage] = true
           statements.push(...declarations)
+        } else if (tags.has(this.current.text)) {
+          const base = this.baseType()
+          if (!this.match(';')) statements.push(...this.declarations(position, base))
         } else if (this.startsType()) statements.push(...this.declarations())
         else statements.push(this.statement())
       } catch (error) {
@@ -251,6 +474,8 @@ class Parser {
         throw this.problem
       }
     }
+    this.scopes.pop()
+    this.tags.leave()
     return { kind: 'Block', statements, ...this.info(start) }
   }
 
@@ -296,6 +521,8 @@ class Parser {
       return { kind: 'If', test, consequent: body, alternate, elseRange, ...this.info(start) }
     }
     if (this.match('for')) {
+      this.scopes.push(new Map())
+      this.tags.enter()
       this.expect('(')
       const declarations = this.startsType() ? this.declarations() : undefined
       const init = declarations
@@ -304,6 +531,8 @@ class Parser {
       const test = this.optionalExpression(';')
       const update = this.optionalExpression(')')
       const body = this.statement()
+      this.scopes.pop()
+      this.tags.leave()
       return { kind: 'For', init, test, update, body, ...this.info(start) }
     }
     if (this.match('break') || this.match('continue')) {
@@ -342,6 +571,10 @@ class Parser {
         const index = this.expression()
         this.expect(']')
         left = { kind: 'Subscript', base: left, index, ...this.info(start) }
+      } else if (operator === '.' || operator === '->') {
+        this.take()
+        const member = this.identifier()
+        left = { kind: 'Member', base: left, member, operator, operatorRange, ...this.info(start) }
       } else if (this.match('++') || this.match('--')) {
         left = { kind: 'Unary', operator, operatorRange, operand: left, postfix: true, ...this.info(start) }
       } else {
@@ -367,13 +600,59 @@ class Parser {
     return left
   }
 
+  private abstractType(): TypeRef & { dimensions?: (Expr | null)[] } {
+    const base = this.baseType()
+    const { type, pointers, constLevels, name, dimensions } = this.declarator(base, true)
+    if (name) this.fail('Expected a type without a variable name.')
+    return { type, pointers, constLevels, dimensions }
+  }
+
+  private offsetOf(type: string) {
+    let offset = 0
+    do {
+      const member = this.identifier()
+      const field = this.tags.records[unqualified(type)]?.fields.find(f => f.name === member)
+      if (!field) this.fail('Unknown member ' + member + ' in offsetof.')
+      offset += field.offset
+      type = field.type
+      const dimensions = field.dimensions ?? []
+      let count = 0
+      while (this.match('[')) {
+        const index = declarationConstant(this.expression())
+        if (count >= dimensions.length || index < 0 || index >= dimensions[count]) this.fail('Invalid index in offsetof.')
+        offset += index * dimensions.slice(++count).reduce((n, d) => n * d, sizeOf(type))
+        this.expect(']')
+      }
+      if (count < dimensions.length) break
+    } while (this.match('.'))
+    return offset
+  }
+
   private atom(): Expr {
     const { range: start, text, kind } = this.current
+    if (this.match('_Alignof') || (text === 'offsetof' && this.tokens[this.cursor + 1]?.text === '(' && this.match('offsetof'))) {
+      this.expect('(')
+      const type = typeName(this.abstractType())
+      let number: number
+      if (text === 'offsetof') {
+        this.expect(',')
+        number = this.offsetOf(type)
+      } else {
+        this.fieldDimensions(this.dimensions())
+        try { number = alignOf(type) } catch { this.fail('Expected a complete object type in _Alignof.') }
+      }
+      this.expect(')')
+      return { kind: 'Literal', type: 'integer', raw: number + 'UL', ...this.info(start) }
+    }
     if (this.match('sizeof')) {
-      if (this.current.text === '(' && specifiers.has(this.tokens[this.cursor + 1].text)) {
+      if (this.current.text === '(' && this.startsType(this.tokens[this.cursor + 1].text)) {
         this.take()
-        const target = this.pointerType(this.baseType())
+        const { dimensions: aliasDimensions, ...target } = this.abstractType()
         const dimensions: Expr[] = []
+        for (const dim of aliasDimensions ?? []) {
+          if (!dim) this.fail('Expected an array size in sizeof.')
+          dimensions.push(dim)
+        }
         while (this.match('[')) {
           dimensions.push(this.expression())
           this.expect(']')
@@ -386,8 +665,18 @@ class Parser {
     }
     if (this.match('(')) {
       if (this.startsType()) {
-        const target = this.pointerType(this.baseType())
+        const { dimensions: aliasDimensions, ...target } = this.abstractType()
+        const dimensions = aliasDimensions ?? this.dimensions()
         this.expect(')')
+        if (this.current.text === '{') {
+          const declaratorRange = { ...start, end: this.tokens[this.cursor - 1].range.end }
+          const initializer = this.initializer()
+          const info = this.info(start)
+          const declaration: Declaration = { kind: 'Declaration', ...target, name: '<literal #' + info.id + '>',
+            initializer, dimensions, arraySize: dimensions?.[0] ?? undefined, declaratorRange, ...info}
+          return { kind: 'CompoundLiteral', declaration, ...this.info(start) }
+        }
+        if (dimensions) this.fail('Cannot cast to an array type.')
         const operand = this.expression(precedence.length)
         return { kind: 'Cast', target, operand, ...this.info(start) }
       }
@@ -407,6 +696,8 @@ class Parser {
     }
     if (kind === 'identifier') {
       this.take()
+      const binding = this.binding(text)
+      if (typeof binding === 'number') return { kind: 'Literal', type: 'integer', raw: String(binding), ...this.info(start) }
       return { kind: 'Identifier', name: text, ...this.info(start) }
     }
     if (kind === 'integer' || kind === 'float' || kind === 'character' || kind === 'string') {

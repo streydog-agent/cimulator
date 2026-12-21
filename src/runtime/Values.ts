@@ -1,10 +1,15 @@
-import { bounds, commonType, isInteger, isPointer, pointerCompatible, promote, sizeOf, typeName, unqualified, unsigned } from '../language/Types'
+import type { MemberBounds, RecordValue } from './Records'
+import { isRecord, bounds, commonType, isInteger, isPointer, pointerCompatible, promote, sizeOf, typeName, unqualified, unsigned } from '../language/Types'
 import type { TypeName, TypeRef } from '../language/parser/AST'
 import { decodeLiteral } from '../language/lexer/Lexer'
 
 export type Scalar = Exclude<TypeName, 'void'>
 export type CType = string
 export type RuntimeValue = {
+  readonly heapId?: number
+  readonly member?: MemberBounds
+  readonly record?: RecordValue
+  readonly functionName?: string
   readonly type: CType
   // Safe integers (including zero) are numbers. Wider values stay exact through structured cloning.
   readonly value: number | bigint
@@ -67,6 +72,10 @@ export function convert(type: CType, source: RuntimeValue, observe?: ObserveConv
 }
 
 function converted(type: CType, source: RuntimeValue): RuntimeValue {
+  if (isRecord(type) || source.record) {
+    if (!source.record || type !== unqualified(source.type)) throw new Error('Incompatible aggregate conversion.')
+    return source
+  }
   if (type === 'bool') return numeric(type, source.value)
   if (isPointer(type) || isPointer(source.type)) {
     if (pointerCompatible(type, source.type) || (isPointer(type) && isInteger(source.type) && !source.value)) {
@@ -85,7 +94,13 @@ function converted(type: CType, source: RuntimeValue): RuntimeValue {
 export function cast(type: CType, source: RuntimeValue): RuntimeValue {
   type = unqualified(type)
   if (type === 'void') return { type, value: 0 }
-  if (isPointer(type) && isPointer(source.type)) return { ...source, type }
+  if (isPointer(type) && isPointer(source.type)) {
+    // Casting an array member's row pointer to a byte pointer changes its stride.
+    if (source.dimensions && /^(?:const )?(?:(?:un)?signed )?char\*$/.test(type)) {
+      return { ...source, type, dimensions: undefined }
+    }
+    return { ...source, type }
+  }
   // Explicit signed integer narrowing keeps the low bits in this two's complement model.
   if (type !== 'bool' && isInteger(type) && isInteger(source.type) && !unsigned(type)) {
     return numeric(type, BigInt.asIntN(8 * sizeOf(type), BigInt(source.value)))

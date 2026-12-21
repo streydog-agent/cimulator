@@ -30,7 +30,12 @@ function point(endpoint: Endpoint, editor: EditorView, panel: Element, view: Vie
   } else {
     const selector = 'address' in endpoint ? '[data-address="' + endpoint.address + '"]' : endpoint.selector
     const scope = selector.startsWith('.cm-') ? editor.dom : panel
-    anchor = scope.querySelector(selector)
+    // A record and its first field share an address. Target the member
+    // for scalar operations and the containing object for full copies.
+    const event = view.event
+    const scalar = event && 'value' in event && event.value && !event.value.record
+    anchor = scalar && 'address' in endpoint ? scope.querySelector('.record-field' + selector) : null
+    anchor ??= scope.querySelector(selector)
     if ('address' in endpoint && anchor) {
       // Aim for the displayed value rather than the label or address.
       anchor = anchor.querySelector(':scope > code:last-of-type') ?? anchor

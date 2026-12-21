@@ -4,6 +4,7 @@ const keywords = new Set([
   'int', 'unsigned', 'short', 'long', 'char', 'float', 'double', 'void',
   'true', 'false', 'NULL', 'EOF',
   'static', 'extern', 'const', 'signed', 'bool', '_Bool', 'size_t', 'sizeof', 'do', 'switch', 'case', 'default',
+  'struct', 'union', 'enum', 'typedef', '_Alignof',
   'if', 'else', 'while', 'for', 'return', 'break', 'continue',
 ])
 
@@ -18,7 +19,7 @@ const rules: [TokenKind | 'space', RegExp][] = [
   ['integer', /(?:0[xX][a-fA-F0-9]+|0[bB][01]+|0[0-7]*|[1-9]\d*)(?:[uU](?:ll|LL|[lL])?|(?:ll|LL|[lL])[uU]?)?/y],
   ['character', /'(?:[^'\\\r\n]|\\(?:x[\da-fA-F]+|[0-7]{1,3}|[^\r\n]))'/y],
   ['string', /"(?:[^"\\\r\n]|\\[^\r\n])*"/y],
-  ['operator', /<<=?|>>=?|\+\+|--|&&|\|\||[=!<>+*/%&|^-]=|[=<>!+*/%&|^~?:-]/y],
+  ['operator', /->|\.|<<=?|>>=?|\+\+|--|&&|\|\||[=!<>+*/%&|^-]=|[=<>!+*/%&|^~?:-]/y],
   ['punctuation', /[()[\]{},;]/y],
 ]
 

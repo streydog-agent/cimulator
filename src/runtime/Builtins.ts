@@ -1,10 +1,11 @@
-import { bounds } from '../language/Types'
+import { allocateHeap, freeHeap, type HeapSite } from './Heap'
+import { bounds, functionPointer, signature, displayType } from '../language/Types'
 import { write, type Memory } from './Memory'
 import { locate } from './Pointers'
 import { copyString, readString } from './Strings'
 import { convert, numeric, type CType, type RuntimeValue, UndefinedBehavior } from './Values'
 
-type Implementation = (mem: Memory, args: RuntimeValue[]) => number | bigint | RuntimeValue
+type Implementation = (mem: Memory, args: RuntimeValue[], site?: HeapSite) => number | bigint | RuntimeValue
 
 export interface Builtin {
   name: string
@@ -15,6 +16,15 @@ export interface Builtin {
   io: boolean
 }
 
+export function builtinSignature(fn: Builtin) {
+  const args = fn.params.map(({ type, name }) => {
+    const callback = signature(type)
+    return callback ? displayType(callback.result) + ' (*' + name + ')(' + callback.params.map(displayType).join(', ') + ')' : type + ' ' + name
+  })
+  if (fn.variadic) args.push('...')
+  return fn.result + ' ' + fn.name + '(' + (args.join(', ') || 'void') + ')'
+}
+
 const registry = new Map<string, Builtin>()
 const implementations = new Map<string, Implementation>()
 
@@ -22,7 +32,7 @@ const implementations = new Map<string, Implementation>()
 function register(header: string | null, name: string, result: CType, params: Record<string, CType>,
   run?: Implementation, variadic = false) {
   const signature = Object.entries(params).map(([name, type]) => ({ name, type }))
-  registry.set(name, { name, header, params: signature, result, variadic, io: !run })
+  registry.set(name, { name, header, params: signature, result, variadic, io: header === 'stdio.h' })
   if (run) implementations.set(name, run)
 }
 
@@ -33,6 +43,18 @@ register('stdio.h', 'puts', 'int', { s: string })
 register('stdio.h', 'putchar', 'int', { c: 'int' })
 register('stdio.h', 'getchar', 'int', {})
 
+register('stdlib.h', 'malloc', 'void*', { size: 'size_t' },
+  (mem, [size], site) => allocateHeap(mem, BigInt(size.value), false, site))
+register('stdlib.h', 'calloc', 'void*', { count: 'size_t', size: 'size_t' },
+  (mem, [count, size], site) => allocateHeap(mem, BigInt(count.value) * BigInt(size.value), true, site))
+register('stdlib.h', 'realloc', 'void*', { ptr: 'void*', size: 'size_t' },
+  (mem, [ptr, size], site) => allocateHeap(mem, BigInt(size.value), false, site, ptr))
+register('stdlib.h', 'free', 'void', { ptr: 'void*' },
+  (mem, [ptr], site) => freeHeap(mem, ptr, site))
+// The machine suspends these calls to run each comparator in its own frame.
+const compare = functionPointer('int', ['const void*', 'const void*'])
+register('stdlib.h', 'qsort', 'void', { base: 'void*', count: 'size_t', size: 'size_t', compare })
+register('stdlib.h', 'bsearch', 'void*', { key: 'const void*', base: 'const void*', count: 'size_t', size: 'size_t', compare })
 register('stdlib.h', 'abs', 'int', { n: 'int' }, (_, [n]) => Math.abs(Number(n.value)))
 register('math.h', 'pow', 'double', { x: 'double', y: 'double' }, (_, [x, y]) => Math.pow(Number(x.value), Number(y.value)))
 for (const name of ['sqrt', 'floor', 'ceil', 'round'] as const) {
@@ -112,11 +134,11 @@ export const headers = new Set(['stdbool.h', 'stddef.h', 'stdint.h', 'limits.h']
 for (const item of builtins) if (item.header) headers.add(item.header)
 export function builtin(name: string) { return registry.get(name) }
 
-export function runBuiltin(mem: Memory, name: string, args: RuntimeValue[]): RuntimeValue {
+export function runBuiltin(mem: Memory, name: string, args: RuntimeValue[], site?: HeapSite): RuntimeValue {
   const spec = builtin(name)
   const run = implementations.get(name)
   if (!spec || !run) throw new Error('Unsupported library call ' + name + '.')
   if (args.length !== spec.params.length) throw new Error(name + ' expects ' + spec.params.length + ' arguments.')
-  const result = run(mem, spec.params.map(({ type }, i) => convert(type, args[i])))
+  const result = run(mem, spec.params.map(({ type }, i) => convert(type, args[i])), site)
   return typeof result === 'object' ? convert(spec.result, result) : numeric(spec.result, result)
 }

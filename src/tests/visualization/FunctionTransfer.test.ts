@@ -61,3 +61,13 @@ test('caller argument is preserved when binding converts the parameter', () => {
   expect(binding.calls.at(-1)?.args[0]).toMatchObject({ type: 'double', value: 3.75 })
   expect(functionTransfer(binding)).toMatchObject({ value: '3' })
 })
+
+test('struct parameter transfer distinguishes a value copy from an address copy', () => {
+  const { views } = run(`
+    typedef struct { int x; int y; } Point;
+    void move(Point copy, Point *original) { copy.x++; original->y++; }
+    int main(){Point p={1,2}; move(p,&p); return p.y;}`)
+  const transfers = views.filter(view => view.event?.type === 'ParameterBound').map(functionTransfer)
+  expect(transfers[0]?.label).toContain('Copy 8 B')
+  expect(transfers[1]?.label).toContain('Copy address')
+})

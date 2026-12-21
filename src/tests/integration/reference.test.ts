@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import reference from '../../../docs/library.md?raw'
 import consoleGuide from '../../../docs/console.md?raw'
 import { ExecutionController } from '../../execution/ExecutionController'
-import { builtins } from '../../runtime/Builtins'
+import { builtins, builtinSignature } from '../../runtime/Builtins'
 import { originalSource } from '../../language/parser/Project'
 import { prepareTrace } from '../../worker/prepareTrace'
 import { createSession } from '../../worker/session'
@@ -12,11 +12,7 @@ const rows = [...reference.matchAll(/^\| `([^`]+)` \| `([^`]+)` \| `([^`]+)` \|/
   .map(([, signature, expression, expected]) => ({ signature, expression, expected }))
 
 test('the published examples cover the complete registry, including extensions', () => {
-  const signatures = builtins.map(fn => {
-    const params = fn.params.map(p => p.type + ' ' + p.name)
-    if (fn.variadic) params.push('...')
-    return fn.result + ' ' + fn.name + '(' + (params.join(', ') || 'void') + ')'
-  })
+  const signatures = builtins.map(builtinSignature)
   expect(rows.map(row => row.signature).sort()).toEqual(signatures.sort())
 })
 
@@ -24,7 +20,9 @@ test.each(rows)('$expression returns $expected and replays from a sparse checkpo
   const name = expression.slice(0, expression.indexOf('('))
   const fn = builtins.find(spec => spec.name === name)!
   const header = fn.header ? '#include <' + fn.header + '>\n' : ''
-  const program = header + 'int main(void){char buf[8]="A"; int n=0; return ' + expression + ' == ' + expected + ';}'
+  const outcome = expected === 'void' ? expression + ';return 1;' : 'return ' + expression + ' == ' + expected + ';'
+  const comparator = name === 'qsort' || name === 'bsearch' ? 'int compare(const void *a,const void *b){return 0;}' : ''
+  const program = header + comparator + 'int main(void){char buf[8]="A"; int n=0; ' + outcome + '}'
   const controller = new ExecutionController(program, 1000, 1)
   controller.supplyInput('7', true)
   const initial = controller.getCurrentState()
@@ -105,7 +103,7 @@ test('expanded and original projects agree across input, rewind, branch and sign
 
 test('the complete language examples agree with their documented outcomes', () => {
   const programs = language.split('```c\n').slice(1).map(chunk => chunk.split('```')[0])
-  const expected = [25, 1, 16, 3, undefined]
+  const expected = [25, 1, 16, 3, undefined, 166, 5]
   expect(programs).toHaveLength(expected.length)
   programs.forEach((source, i) => {
     const session = createSession()

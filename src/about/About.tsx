@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Search } from 'lucide-react'
-import { builtins } from '../runtime/Builtins'
+import { builtins, builtinSignature } from '../runtime/Builtins'
 import { defaultLimits } from '../execution/Limits'
 import { Guide } from './Guide'
 import { filterEntries } from './reference'
@@ -42,10 +42,20 @@ function Language() {
     <h2>How the machine works</h2>
     <p>Use if, switch, for, while and do–while to control execution. Each function call gets a stack frame. Static locals retain their values. File-level static names are private to a translation unit. Use extern to refer to a shared definition.</p>
     <p>Memory is little-endian. A char takes 1 byte, short takes 2, int and float take 4, and long, double and pointers take 8. Pointer arithmetic advances by the size of the pointed-to object.</p>
-    <p>The simulator uses a deterministic evaluation order and stops for detected undefined behavior. Other C implementations can make different choices. Structs, unions, arbitrary system calls and dynamic allocation are outside this subset.</p>
+    <p>The simulator uses a deterministic evaluation order and stops for detected undefined behavior. Other C implementations can make different choices. Arbitrary system calls and file I/O are outside this subset.</p>
+    <h2>Heap memory</h2>
+    <p>Choose Malloc and free. Open Heap after allocation to inspect live storage, aliases and lost references. malloc leaves bytes uninitialized, calloc clears them and free ends the lifetime. A successful realloc starts a new lifetime even at the same address. Jump back to the last reachable step to investigate a leak.</p>
+    <h2>Function pointers</h2>
+    <p>In <code>int (*op)(int, int) = add</code>, the parentheses make op a pointer to a function. Without them, <code>int *op(int, int)</code> declares a function returning an integer pointer. Select the target to find its definition. Watch <code>op(2, 3)</code> resolve to <code>add(2, 3)</code> before entering add.</p>
+    <p>Try Pass a callback and Dispatch table in Browse. The qsort and bsearch examples enter a comparator with two addresses. A negative result places the first element before the second. Zero means they compare equal.</p>
+    <h2>Structs, unions and enums</h2>
+    <p>Expand a struct to see its fields. Memory shows the gaps between them. Passing a struct copies its value, while a pointer lets the callee modify the original. Union members share bytes. The last written member is marked and other views depend on this simulator’s representation. Enum names appear beside their numbers.</p>
+    <p>Use typedef for aliases, designated initializers for selected fields, sizeof for object size, _Alignof for alignment and offsetof from stddef.h for a field’s byte position.</p>
     <h2>Default limits</h2>
     <p>{defaultLimits.steps.toLocaleString('en-US')} operations, {defaultLimits.depth} nested calls, {defaultLimits.memoryKiB} KiB per memory region, {defaultLimits.consoleKiB} KiB per console stream and a {defaultLimits.historyMiB} MiB history budget. Change these under Execution limits. Applying changes restarts the run.</p>
     <div className="references">
+      <a href={docs + 'heap.md'}>Heap lifetimes ↗</a>
+      <a href={docs + 'callbacks.md'}>Function pointers ↗</a>
       <a href={docs + 'language.md'}>Language reference ↗</a>
       <a href={docs + 'preprocessor.md'}>Macros and files ↗</a>
       <a href={docs + 'performance.md'}>Limits and playback ↗</a>
@@ -64,9 +74,7 @@ function Functions() {
         <h2>{header ?? 'Teaching extensions'}</h2>
         {!header && <p>These helpers are specific to Cimulator and are outside standard C.</p>}
         {builtins.filter(b => b.header === header).map(fn => {
-          const args = fn.params.map(p => p.type + ' ' + p.name)
-          if (fn.variadic) args.push('...')
-          return <code className="signature" key={fn.name}>{fn.result} {fn.name}({args.join(', ') || 'void'})</code>
+          return <code className="signature" key={fn.name}>{builtinSignature(fn)}</code>
         })}
       </div>)}
     <a href={docs + 'console.md'}>Console and formatting ↗</a>

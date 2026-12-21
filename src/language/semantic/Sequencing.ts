@@ -18,7 +18,7 @@ export function sequencing(source: string, fail: (node: ASTNode, message: string
   for (const parent of order) {
     switch (parent.kind) {
       case 'Group': case 'Cast': case 'Unary': case 'Assignment': case 'Subscript':
-      case 'Binary': case 'Conditional': case 'Call':
+      case 'Binary': case 'Conditional': case 'Call': case 'Member':
         for (const child of children(parent)) nested.add(child.id)
     }
   }
@@ -99,6 +99,12 @@ export function sequencing(source: string, fail: (node: ASTNode, message: string
       case 'Assignment':
         address = write(node.left, merge(access(node.left).address, read(node.right)))
         break
+      case 'Member': {
+        address = node.operator === '.' ? access(node.base).address : read(node.base)
+        const owner = node.operator === '.' ? access(node.base).object : element(node.base)
+        if (owner) object = owner + '.' + node.member
+        break
+      }
       case 'Subscript':
         address = merge(read(node.base), read(node.index))
         object = element(node.base, node.index)
@@ -119,6 +125,7 @@ export function sequencing(source: string, fail: (node: ASTNode, message: string
         break
       }
       case 'Call':
+        if (summaries.has(node.callee.id)) address = read(node.callee)
         for (const arg of node.args) address = merge(address, read(arg))
         complete(address)
         break

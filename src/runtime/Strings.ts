@@ -1,13 +1,13 @@
 import { decodeLiteral } from '../language/lexer/Lexer'
 import { unqualified } from '../language/Types'
-import { allocate, type Allocation, type Memory } from './Memory'
+import { allocate, markWritten, type Allocation, type Memory } from './Memory'
 import { addressOf, locate } from './Pointers'
 import { UndefinedBehavior, type RuntimeValue } from './Values'
 
 // One JS code unit per simulated byte. Keep embedded zeroes during initialization.
 function store(block: Allocation, index: number, text: string, count: number) {
   for (let i = 0; i < count; i++) block.bytes[index + i] = i < text.length ? text.charCodeAt(i) : 0
-  block.revision++
+  markWritten(block, index, count)
   block.initialized.fill(1, index, index + count)
 }
 

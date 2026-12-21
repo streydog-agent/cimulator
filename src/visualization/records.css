@@ -1,0 +1,10 @@
+.record-fields { max-height: 310px; overflow: auto; margin: 0 6px 6px }
+.nested-fields { padding-left: 7px; border-left: 1px solid var(--line) }
+.record-field { display: grid; width: 100%; grid-template-columns: minmax(0,1fr) fit-content(56%); gap: 3px; padding: 6px; text-align: left; font-size: 13px; overflow-wrap: anywhere }
+.record-field small, .record-field .field-bytes { grid-column: 1 / -1 }
+.record-field small strong, .record-field .field-bytes { color: var(--accent) }
+.record-field[data-focused=true] { box-shadow: inset 3px 0 var(--accent); background: var(--active) }
+.record-fields .padding-row { display: block; padding: 4px 6px; background: repeating-linear-gradient(-45deg,transparent,transparent 5px,var(--line) 6px,transparent 7px) }
+.code-target { display: flex; gap: 6px; align-items: center; color: var(--accent); padding: 0 6px; overflow-wrap: anywhere }
+.code-target button, .code-target div { display: grid; gap: 3px; min-width: 0; text-align: left; padding: 6px; font-size: 13px }
+.code-target button code { text-decoration: underline; text-underline-offset: 3px }

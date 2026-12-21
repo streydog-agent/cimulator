@@ -1,5 +1,5 @@
-import { isInteger, isPointer, pointee, pointerCompatible, unqualified } from '../language/Types'
-import { sizeOf, type Allocation, type Memory } from './Memory'
+import { isInteger, isPointer, isRecord, pointee, pointerCompatible, unqualified } from '../language/Types'
+import { sizeOf, typedView, type Allocation, type Memory } from './Memory'
 import { binary, convert, int, numeric, type ObserveConversion, type RuntimeValue, UndefinedBehavior } from './Values'
 
 export const NULL = 0
@@ -12,7 +12,8 @@ function cells(dimensions: number[] = []) {
 export function addressOf(block: Allocation, index = 0, dimensions: number[] = []): PointerValue {
   const value = block.address + index * sizeOf(block.type)
   const type = block.type + '*'
-  return dimensions.length ? { type, value, dimensions } : { type, value }
+  const pointer: PointerValue = dimensions.length ? { type, value, dimensions } : { type, value }
+  return { ...pointer, ...(block.heapId && { heapId: block.heapId }), ...(block.member && { member: block.member }) }
 }
 
 // A decayed array points at its first element. For a matrix this element is itself a row.
@@ -24,11 +25,25 @@ export function decay(block: Allocation, index = 0, dimensions = block.dimension
   return { ...pointer, extent: { start: index, end } }
 }
 
+function character(type: string) {
+  return ['char', 'signed char', 'unsigned char'].includes(type)
+}
+
+// A char view of a row inherits its bounds in bytes.
+function boundsOf(block: Allocation, pointer: RuntimeValue) {
+  if (!pointer.extent) return { start: 0, end: block.count }
+  if (block.root && character(block.type)) {
+    const width = sizeOf(block.member?.type ?? block.root.type)
+    return { start: pointer.extent.start * width, end: pointer.extent.end * width }
+  }
+  return pointer.extent
+}
+
 // Distances are relative to an actual element, in units of the pointed-to
 // type. For an array of rows, one step spans an entire row.
 function outside(block: Allocation, pointer: RuntimeValue, position: bigint): never {
   const stride = cells(pointer.dimensions)
-  const { start, end } = pointer.extent ?? { start: 0, end: block.count }
+  const { start, end } = boundsOf(block, pointer)
   const count = BigInt((end - start) / stride)
   const distance = position < 0n ? -position : position - (count - 1n)
   const bytes = distance * BigInt(stride * sizeOf(block.type))
@@ -41,27 +56,51 @@ function outside(block: Allocation, pointer: RuntimeValue, position: bigint): ne
 export function locate(memory: Pick<Memory, 'allocations'>, pointer: RuntimeValue, allowEnd = false) {
   if (!isPointer(pointer.type)) throw new Error('Expected a pointer.')
   if (pointer.value === NULL) throw new UndefinedBehavior('Cannot dereference a null pointer.')
-  for (const block of memory.allocations.values()) {
-    const offset = Number(pointer.value) - block.address
-    if (offset < 0 || offset > block.bytes.length) continue
+  for (const allocation of memory.allocations.values()) {
+    const offset = Number(pointer.value) - allocation.address
+    if (offset < 0 || offset > allocation.bytes.length || allocation.heapId !== pointer.heapId) continue
     const target = unqualified(pointee(pointer.type))
-    const stored = unqualified(block.type)
-    if (target === 'void' || !pointerCompatible(target + '*', stored + '*') || offset % sizeOf(block.type)) {
-      throw new Error('Incompatible pointer target.')
+    if (target === 'void') throw new Error('Incompatible pointer target.')
+    let block = allocation
+    if (pointer.member) {
+      const member = pointer.member
+      let shape = member.dimensions
+      const source = unqualified(member.type)
+      if (!pointerCompatible(target + '*', source + '*')) {
+        if (!character(target)) throw new UndefinedBehavior('Incompatible pointer target.')
+        shape = [sizeOf(source) * cells(shape)]
+      }
+      block = typedView(allocation, target, member.start - allocation.address, shape)
+      block.member = member
+      block.name = member.name
+      block.readOnly ||= !!member.readonly
+    } else if (isRecord(allocation.type) && character(target)) {
+      block = typedView(allocation, target)
+    } else if (allocation.region === 'heap') {
+      // An aligned subregion need not start on a whole-object multiple
+      // of the allocation, e.g. a record after a smaller header.
+      block = typedView(allocation, target, offset % sizeOf(target))
     }
-    const index = offset / sizeOf(block.type)
-    if (index === (pointer.extent?.end ?? block.count) && !allowEnd) {
-      outside(block, pointer, BigInt((index - (pointer.extent?.start ?? 0)) / cells(pointer.dimensions)))
+    const stored = unqualified(block.type)
+    if (!pointerCompatible(target + '*', stored + '*')) throw new Error('Incompatible pointer target.')
+    const index = (Number(pointer.value) - block.address) / sizeOf(block.type)
+    if (!Number.isInteger(index) || index < 0 || index > block.count) {
+      throw new UndefinedBehavior('Misaligned or out-of-bounds pointer into ' + block.name + '.')
+    }
+    const { start, end } = boundsOf(block, pointer)
+    if (index < start || index > end || (index === end && !allowEnd)) {
+      outside(block, pointer, BigInt((index - start) / cells(pointer.dimensions)))
     }
     return { block, index }
   }
+  if (pointer.heapId) throw new UndefinedBehavior('Use after free. Heap allocation #' + pointer.heapId + ' was freed or resized.')
   throw new UndefinedBehavior('Invalid pointer. Its target may have gone out of scope.')
 }
 
 export function shift(memory: Memory, pointer: RuntimeValue, delta: number | bigint, allowEnd: boolean): PointerValue {
   const { block, index } = locate(memory, pointer, true)
   const stride = cells(pointer.dimensions)
-  const { start, end } = pointer.extent ?? { start: 0, end: block.count }
+  const { start, end } = boundsOf(block, pointer)
   const next = index + Number(delta) * stride
   if (!Number.isInteger(next) || next < start || next > end || (!allowEnd && next === end)) {
     outside(block, pointer, BigInt((index - start) / stride) + BigInt(delta))

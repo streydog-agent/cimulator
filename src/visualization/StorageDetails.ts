@@ -1,4 +1,4 @@
-import { isPointer, pointee, sizeOf, unqualified } from '../language/Types'
+import { isFunctionPointer, isPointer, pointee, sizeOf, unqualified } from '../language/Types'
 import { read, type Allocation, type Memory } from '../runtime/Memory'
 import { locate } from '../runtime/Pointers'
 import type { RuntimeValue } from '../runtime/Values'
@@ -41,7 +41,7 @@ export function offsetLabel(base: RuntimeValue, target: RuntimeValue) {
     (stride === 1 ? ' byte → ' : ' bytes → ') + display(target)
 }
 
-interface Link { address?: number; label: string; detail: string }
+interface Link { code?: RuntimeValue; address?: number; label: string; detail: string }
 
 export function pointerPath(state: Pick<Memory, 'allocations'>, owner: Allocation, i: number) {
   const path: Link[] = []
@@ -59,7 +59,15 @@ export function pointerPath(state: Pick<Memory, 'allocations'>, owner: Allocatio
       path.push(value ? { label: 'NULL', detail: 'No target' } : { label: 'uninitialized', detail: 'No address assigned' })
       break
     }
+    if (isFunctionPointer(value.type)) {
+      path.push({ code: value, label: 'Function', detail: hex(Number(value.value)) })
+      break
+    }
     if (unqualified(pointee(value.type)) === 'void') {
+      if (value.heapId && !Array.from(state.allocations.values()).some(b => b.heapId === value.heapId)) {
+        path.push({ label: 'dangling', detail: display(value) + ' · target no longer live' })
+        break
+      }
       path.push({ label: display(value), detail: 'Cast to an object pointer before reading' })
       break
     }

@@ -1,4 +1,5 @@
-import { builtin, builtins, headers } from '../../runtime/Builtins'
+import type { RecordInitializer } from './Records'
+import { builtin, builtins, headers, type Builtin } from '../../runtime/Builtins'
 import { typeName, unqualified } from '../Types'
 import { children, type ASTNode, type Block, type Declaration, type Parameter, type Expr, type FunctionDefinition, type Program, type Prototype } from '../parser/AST'
 import { checkTypes } from './TypeRules'
@@ -77,6 +78,12 @@ export function checkProgram(program: Program) {
     fail(main ?? program, 'Start with int main(void) { ... }.')
   }
   const analysis = {
+    records: program.records ?? {},
+    enums: program.enums ?? {},
+    recordInitializers: new Map<number, RecordInitializer[]>(),
+    designators: new Map<number, FunctionDefinition | Builtin>(),
+    functionExpressions: new Set<number>(),
+    indirectCalls: new Set<number>(),
     types: new Map<number, string>(),
     sizes: new Map<number, number>(),
     dimensions: new Map<number, number[]>(),
@@ -90,7 +97,7 @@ export function checkProgram(program: Program) {
   const params = [...signatures.values()].flat(1).flatMap(fn => fn.parameters)
   // Check global initializers once, in declaration order, before typing function bodies.
   for (const fn of new Set([main, ...functions.values()])) {
-    const bindings = resolve(fn, functions, globals, params, objects, references, key, declared, targets, problems)
+    const bindings = resolve(fn, functions, globals, params, objects, references, key, declared, targets, problems, analysis)
     for (const node of bindings.order) {
       if (node.kind === 'Declaration' && node.static && node !== objects.get(key(node, node.name)))
         staticLocals.set(node.id, { declaration: node, owner: fn.name })
@@ -129,7 +136,8 @@ export function storageKey(node: Declaration | Parameter) {
 
 function resolve(fn: FunctionDefinition, functions: Map<string, FunctionDefinition>, globals: Declaration[], params: Parameter[], objects: Map<string, Declaration>, references: Declaration[],
   key: (node: ASTNode, name: string) => string, declared: (node: ASTNode, name: string) => boolean,
-  targets: Map<number, FunctionDefinition>, problems: Problems): Bindings {
+  targets: Map<number, FunctionDefinition>, problems: Problems,
+  { designators, indirectCalls }: { designators: Map<number, FunctionDefinition | Builtin>; indirectCalls: Set<number> }): Bindings {
   const unevaluatedIds = new Set<number>()
   const symbols = new Map<number, Declaration | Parameter>()
   const order: ASTNode[] = []
@@ -159,6 +167,7 @@ function resolve(fn: FunctionDefinition, functions: Map<string, FunctionDefiniti
         scopes.push(new Map())
         break
       case 'Declaration': {
+        if (parent?.kind === 'CompoundLiteral') break
         if (node.type === 'void' && !node.pointers) fail(node, 'Expected a non-void type.')
         const local = scopes.at(-1)!
         if (node.extern && (scopes.length > 1 || !node.initializer)) {
@@ -190,6 +199,15 @@ function resolve(fn: FunctionDefinition, functions: Map<string, FunctionDefiniti
             (symbol?.kind === 'Declaration' && symbol.extern && !symbol.initializer))
           fail(node, 'Missing definition for extern ' + node.name + '. Define it in a .c file.', symbol ?? objects.get(key(node, node.name)))
         if (!symbol) {
+          const id = key(node, node.name)
+          const target = functions.get(id)
+          if (target && !declared(node, node.name))
+            fail(node, node.name + ' is not declared in this file. Add a function prototype or include its header.', target)
+          const fn = target ?? (id === node.name ? builtin(node.name) : undefined)
+          if (fn) {
+            designators.set(node.id, fn)
+            break
+          }
           if (problems.repeated(node, node.name)) continue
           const visible = new Map<string, ASTNode>()
           for (const decl of scopes[0].values()) {
@@ -206,21 +224,22 @@ function resolve(fn: FunctionDefinition, functions: Map<string, FunctionDefiniti
       }
       case 'Call': {
         if (scopes.length === 1 && !unevaluated) fail(node, 'Global initializers cannot call functions.')
-        if (node.callee.kind !== 'Identifier') fail(node, 'Expected a named function.')
+        if (node.callee.kind !== 'Identifier') {
+          indirectCalls.add(node.id)
+          break
+        }
         const name = node.callee.name
         const symbol = key(node, name)
+        if (scopes.slice(1).some(scope => scope.has(name)) || (declared(node, name) && scopes[0].has(symbol))) {
+          indirectCalls.add(node.id)
+          break
+        }
         const target = functions.get(symbol)
         if (target && !declared(node, name))
           fail(node, name + ' is not declared in this file. Add a function prototype or include its header.', target)
         if (target) targets.set(node.id, target)
-        if ((!target && (symbol !== name || !builtin(name))) || scopes[0].has(symbol) || scopes.slice(1).some(scope => scope.has(name))) {
+        if (!target && (symbol !== name || !builtin(name))) {
           if (problems.repeated(node, name)) continue
-          const variable = scopes.slice(1).reverse().find(scope => scope.has(name))?.get(name) ?? scopes[0].get(symbol)
-          if (variable) {
-            problems.report(node, new ProgramDiagnostic(node, name + ' is not a defined function.',
-              variable, name + ' names a variable here. Only a function can be called with parentheses.'))
-            continue
-          }
           const visible = new Map<string, ASTNode | undefined>(builtins.map(b => [b.name, undefined]))
           for (const fn of functions.values()) {
             if (declared(node, fn.name) && functions.get(key(node, fn.name)) === fn) visible.set(fn.name, fn)

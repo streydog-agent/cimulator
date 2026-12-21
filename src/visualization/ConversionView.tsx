@@ -1,3 +1,4 @@
+import { displayType } from '../language/Types'
 import type { ExecutionEvent } from '../execution/ExecutionEvent'
 import { display } from './format'
 import './conversions.css'
@@ -9,7 +10,7 @@ export function ConversionView({ event, source }: { event: ExecutionEvent; sourc
       const operand = source.slice(range.start, range.end)
       return <div key={id + '-' + target} data-node={id}>
         <span>{context} · L{range.line} · <code title={operand}>{operand}</code></span>
-        <code>{before.type} {display(before)} → {target} {after
+        <code>{displayType(before.type)} {display(before)} → {displayType(target)} {after
           ? <b>{display(after)}</b>
           : <b className="fault">conversion failed</b>}</code>
       </div>

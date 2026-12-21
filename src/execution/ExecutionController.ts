@@ -23,7 +23,25 @@ export class ExecutionController {
   getCurrentState() { return this.machine.snapshot() }
 
   currentView() {
-    return { ...this.machine.currentView(), history: this.position }
+    const view = this.machine.currentView()
+    // Map raw event numbers on the detached view only. Literal events can
+    // occur between visible stops, so the prior reachable stop may be earlier.
+    if (view.heapReport?.blocks.length) {
+      const visible = (event: number) => {
+        let lo = 0, hi = this.cursor + 1
+        while (lo + 1 < hi) {
+          const mid = (lo + hi) >>> 1
+          if (this.stops[mid] <= event) lo = mid
+          else hi = mid
+        }
+        return lo
+      }
+      for (const block of view.heapReport.blocks) {
+        block.allocated = visible(block.allocated)
+        if (block.lastReachable !== undefined) block.lastReachable = visible(block.lastReachable)
+      }
+    }
+    return { ...view, history: this.position }
   }
 
   seek(step: number) {

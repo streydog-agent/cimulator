@@ -33,6 +33,9 @@ int i = 10;
 | Console | Send a number when prompted. Rewind to the input request and enter a different value to replace the recorded future. |
 | Macros and Headers | Choose **Preprocess** to inspect definitions and expansions. Compare **Expanded** and **Unexpanded** when running. |
 | Statics | Compare two file-private functions with the same name, a shared `extern` object and a persistent local variable. |
+| Malloc and free, Memory leak | Open Heap to follow aliases or jump to the last reachable step. |
+| Function pointers | Resolve an indirect call, reassign the pointer and rewind. Try the callback, dispatch, sorting and search examples in Browse. |
+| Struct padding, Copy or point, Union bytes | Expand an object and compare fields, shared storage and padding. |
 
 **Example guide** shows the objective, expected outcome and a challenge. **Editor tools** lets you start a blank program, upload a C file or adjust the text size. Drafts and preferences stay in this browser when storage is available. Download each file to keep an independent copy. Reloading clears execution and undo histories.
 
@@ -40,6 +43,8 @@ int i = 10;
 
 - [Using the editor, playback and inspectors](docs/walkthrough.md)
 - [Supported C language, data model and limits](docs/language.md)
+- [Heap storage](docs/heap.md) and [leak inspection](docs/heap-inspector.md)
+- [Function pointers and callbacks](docs/callbacks.md)
 - [Built-in function signatures and examples](docs/library.md)
 - [Console input, output and format strings](docs/console.md)
 - [Preprocessor, multiple files and linkage](docs/preprocessor.md)

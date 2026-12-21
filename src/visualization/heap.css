@@ -1,0 +1,26 @@
+.heap-brief, .heap-metrics, .heap-title, .heap-jumps, .heap-alias, .heap-bytes {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+}
+.heap-brief, .heap-metrics, .heap-title { justify-content: space-between }
+.heap-brief, .heap-metrics { background: var(--panel); width: 100%; padding: 8px 10px; margin-block: 6px }
+.heap-brief, .heap-report button { color: var(--blue); font-size: 13px; text-align: left; overflow-wrap: anywhere }
+.heap-report button { padding: 6px; max-width: 100% }
+.heap-report .heap-metrics b { display: block; margin: 0; font-size: 15px }
+.heap-title small, .heap-alias { color: var(--accent) }
+.heap-card, .heap-metrics { border: 1px solid var(--line); border-radius: 9px }
+.heap-card { padding: 6px; margin-top: 8px; overflow-wrap: anywhere }
+.heap-title { border-bottom: 1px solid var(--line); padding-right: 5px }
+.heap-card[data-lost=true] .heap-title small, .heap-retired, .heap-alias[data-stale=true] { color: var(--orange) }
+.heap-alias { font-size: 12px; margin-block: 4px }
+.heap-alias span { display: flex }
+.heap-alias button { background: var(--panel); flex-wrap: wrap; gap: 6px }
+.heap-bytes { margin-block: 5px }
+.heap-bytes button { flex-direction: column; background: var(--panel); gap: 2px; min-width: 32px }
+.heap-bytes code { color: var(--accent) }
+.heap-jumps { border-top: 1px solid var(--line) }
+.heap-jumps button { text-decoration: underline; text-underline-offset: 3px }
+.heap-report { container-type: inline-size }
+.heap-bytes.raw { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)) }
+@container (max-width: 315px) {
+  .heap-bytes.raw { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+}

@@ -1,16 +1,19 @@
 import { Eye, ChevronDown, ChevronRight } from 'lucide-react'
 import { indexLabel, offsetLabel, representations } from './StorageDetails'
-import { unqualified } from '../language/Types'
+import { displayType, isFunctionPointer, isRecord, unqualified } from '../language/Types'
 import { PointerView } from './PointerView'
-import { display, hex } from './format'
+import { RecordFields } from './RecordFields'
+import { FunctionTarget, type RevealFunction } from './FunctionTarget'
+import { declarationLabel, display, hex } from './format'
 import { useState, useEffect, useRef } from 'react'
 import { motion } from 'motion/react'
 import { read, sizeOf, type Allocation } from '../runtime/Memory'
 import type { View } from '../worker/WorkerMessages'
+import { HeapView, heapSummary } from './HeapView'
 import './memory.css'
 
 function label(block: Allocation) {
-  return (block.static ? 'static ' : '') + block.type + ' ' + block.name + block.dimensions.map(n => '[' + n + ']').join('')
+  return (block.static ? 'static ' : '') + declarationLabel(block.type, block.name, block.dimensions.map(n => '[' + n + ']').join(''))
 }
 
 function stringSummary(block: Allocation) {
@@ -21,11 +24,12 @@ function stringSummary(block: Allocation) {
   return JSON.stringify(text) + ' · ' + suffix
 }
 
-function show(block: Allocation, index = 0) {
+function show(view: View, block: Allocation, index = 0) {
+  if (isRecord(block.type)) return block.initialized.some(Boolean) ? '{…}' : 'uninitialized'
   if (!block.initialized[index]) return 'uninitialized'
   const value = read(block, index)
   if (value.type === 'char' && value.value >= 32 && value.value < 127) return "'" + String.fromCharCode(Number(value.value)) + "'"
-  return display(value)
+  return display(value, view.enums)
 }
 
 function Details({ block, index, byte }: { block: Allocation; index: number; byte?: number }) {
@@ -43,6 +47,8 @@ function Details({ block, index, byte }: { block: Allocation; index: number; byt
 }
 
 interface CellProps {
+  view: View
+  revealFunction?: RevealFunction
   block: Allocation
   bytes: boolean
   animate: boolean
@@ -53,7 +59,7 @@ interface CellProps {
   byte?: number
 }
 
-function Cells({ block, bytes, animate, focus, selected, previous, inspect, byte }: CellProps) {
+function Cells({ view, revealFunction, block, bytes, animate, focus, selected, previous, inspect, byte }: CellProps) {
   const width = sizeOf(block.type)
   const active = useRef<HTMLDivElement>(null)
   const [page, setPage] = useState(0)
@@ -84,7 +90,7 @@ function Cells({ block, bytes, animate, focus, selected, previous, inspect, byte
         const name = indexLabel(block, index)
         return <div key={index} data-address={block.array ? address : undefined}
           data-focused={current} ref={destination === address ? active : null}>
-          <button onClick={() => inspect(address)} title={name + ' = ' + show(block, index)}>
+          <button onClick={() => inspect(address)} title={name + ' = ' + show(view, block, index)}>
             {hex(address)} {block.array && name.slice(block.name.length)}
           </button>
           {bytes ? <div className="byte-row">
@@ -99,8 +105,10 @@ function Cells({ block, bytes, animate, focus, selected, previous, inspect, byte
                 </motion.code>
               </button>
             })}
-          </div> : <code>{show(block, index)}</code>}
-          {current && <small>{name} · {block.type} · {address === focus && previous}{show(block, index)} · {width} B</small>}
+          </div> : <code>{show(view, block, index)}</code>}
+          {block.array && initialized && isFunctionPointer(block.type) &&
+            <FunctionTarget view={view} type={block.type} address={Number(read(block, index).value)} revealFunction={revealFunction}/>}
+          {current && <small>{name} · {displayType(block.type)} · {address === focus && previous}{show(view, block, index)} · {width} B</small>}
           {selected === address && <Details block={block} index={index} byte={bytes ? byte : undefined}/>}
         </div>
       })}
@@ -109,16 +117,20 @@ function Cells({ block, bytes, animate, focus, selected, previous, inspect, byte
 }
 
 interface Props {
+  revealFunction?: RevealFunction
+  seek?: (step: number) => void
   view: View
   frameId?: number
   animate: boolean
 }
 
-const tabs = ['Variables', 'Memory', 'Pointers']
+const basicTabs = ['Variables', 'Memory', 'Pointers']
 const toggle = (items: number[], id: number) => items.includes(id) ? items.filter(i => i !== id) : [...items, id]
 
-export function MemoryView({ view, frameId, animate }: Props) {
-  const [tab, setTab] = useState('Variables')
+export function MemoryView({ revealFunction, seek, view, frameId, animate }: Props) {
+  const [requested, setTab] = useState('Variables')
+  const tabs = view.heapReport ? [...basicTabs, 'Heap'] : basicTabs
+  const tab = tabs.includes(requested) ? requested : 'Variables'
   const [open, setOpen] = useState(true)
   const [bytes, setBytes] = useState(true)
   const [selection, select] = useState<{ address: number; byte?: number }>()
@@ -134,7 +146,7 @@ export function MemoryView({ view, frameId, animate }: Props) {
     }
   }, [selection, tab])
   const blocks = Array.from(view.allocations.values())
-  const variables = blocks.filter(b => !b.frameId || b.frameId === frameId)
+  const variables = blocks.filter(b => b.region !== 'heap' && (!b.frameId || b.frameId === frameId))
   const items = tab === 'Memory' ? [...blocks, ...view.released] : tab === 'Variables' ? variables : []
   const event = view.event
   const touched = event && 'address' in event ? event.address : undefined
@@ -182,30 +194,35 @@ export function MemoryView({ view, frameId, animate }: Props) {
           const b = view.allocations.get(address)
           return <div key={address}>
             <button disabled={!b} onClick={() => inspect(address)}>
-              {b ? b.name + ' = ' + (b.array ? hex(address) : show(b)) : 'Out of scope'} · {hex(address)}
+              {b ? b.name + ' = ' + (b.array ? hex(address) : show(view, b)) : 'Out of scope'} · {hex(address)}
             </button>
             <button className="push" aria-label={'Stop watching ' + hex(address)} onClick={() => setWatch(toggle(watch, address))}>×</button>
           </div>
         })}
       </div>}
-      {tab === 'Pointers' && <PointerView view={view} animate={animate} inspect={inspect}/>}
-      {tab !== 'Pointers' && !items.length && <p>No variables in scope.</p>}
+      {tab === 'Heap' && <HeapView view={view} animate={animate} inspect={inspect} seek={seek}/>}
+      {tab !== 'Heap' && view.heapReport && <button className="heap-brief" onClick={() => setTab('Heap')}>
+        {heapSummary(view.heapReport)}<ChevronRight/>
+      </button>}
+      {tab === 'Pointers' && <PointerView revealFunction={revealFunction} view={view} animate={animate} inspect={inspect}/>}
+      {tab !== 'Pointers' && tab !== 'Heap' && !items.length && <p>No variables in scope.</p>}
       {items.map(block => {
-        const released = !view.allocations.has(block.address)
+        const released = view.allocations.get(block.address) !== block
         const contains = (n?: number) => n !== undefined && n >= block.address && n < block.address + block.bytes.length
         const active = tab === 'Memory' && contains(selected)
         const changed = contains(touched)
-        const value = block.array ? hex(block.address) : show(block)
+        const value = block.array ? hex(block.address) : show(view, block)
         const summary = stringSummary(block)
-        const visible = !block.array || !collapsed.includes(block.address) || active
-        const role = block.static ? (block.owner ? 'local static' : 'file static') :
+        const record = isRecord(block.type)
+        const visible = !(block.array || record) || !collapsed.includes(block.address) || active
+        const role = block.region === 'heap' ? 'heap #' + block.heapId : block.static ? (block.owner ? 'local static' : 'file static') :
           block.parameter ? 'parameter' : block.region === 'stack' ? 'local' : 'global'
         const watchTitle = 'Watch ' + block.name + ' at ' + hex(block.address)
-        return <motion.div className="allocation" key={block.address} data-active={active || changed}
+        return <motion.div className="allocation" key={block.heapId === undefined ? block.address : 'heap-' + block.heapId} data-active={active || changed}
           initial={animate ? { opacity: 0, y: -4 } : false}
           animate={{ opacity: released ? .75 : 1, y: 0 }} transition={{ duration: animate ? .18 : 0 }}>
           <div className="allocation-head">
-            {block.array && <button aria-label={'Toggle elements of ' + block.name} aria-expanded={visible}
+            {(block.array || record) && <button aria-label={'Toggle elements of ' + block.name} aria-expanded={visible}
               onClick={() => {
                 if (active) select(undefined)
                 setCollapsed(visible ? [...new Set([...collapsed, block.address])] : collapsed.filter(a => a !== block.address))
@@ -216,7 +233,7 @@ export function MemoryView({ view, frameId, animate }: Props) {
               <code>{label(block)}</code>
               <motion.code key={value} data-unset={value === 'uninitialized'} initial={animate ? { opacity: .25, y: -4 } : false}
                 animate={{ opacity: 1, y: 0 }} transition={{ duration: animate ? .32 : 0 }}>
-                {!block.array && changed && previous}{value}
+                {!record && !block.array && changed && previous}{value}
               </motion.code>
               <small>{hex(block.address)} · {block.bytes.length} B · {role}
                 {block.file && ' · ' + block.file}
@@ -227,15 +244,20 @@ export function MemoryView({ view, frameId, animate }: Props) {
                 {view.leaving.includes(block.address) && <span> · Leaving scope next</span>}
               </small>
               {summary && <small className="string-summary">{summary}</small>}
-              {tab === 'Variables' && !block.array && <small className="raw-preview">
+              {tab === 'Variables' && !record && !block.array && <small className="raw-preview">
                 {block.initialized[0] ? Array.from(block.bytes, b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ') : '??'}
               </small>}
             </button>
             {tab === 'Variables' && <button title={watchTitle} aria-label={watchTitle}
               aria-pressed={watch.includes(block.address)} onClick={() => setWatch(toggle(watch, block.address))}><Eye/></button>}
           </div>
-          {visible && (tab === 'Memory' || block.array) &&
-            <Cells block={block} inspect={inspect} focus={changed ? touched : undefined} selected={active ? selected : undefined}
+          {!block.array && isFunctionPointer(block.type) && !!block.initialized[0] &&
+            <FunctionTarget view={view} type={block.type} address={Number(read(block).value)} revealFunction={revealFunction}/>}
+          {visible && record && <RecordFields view={view} block={block} animate={animate} inspect={inspect}
+            revealFunction={revealFunction} bytes={tab === 'Memory' && bytes} selected={active ? selected : undefined}
+            focus={changed ? touched : undefined}/>}
+          {visible && !record && (tab === 'Memory' || block.array) &&
+            <Cells view={view} revealFunction={revealFunction} block={block} inspect={inspect} focus={changed ? touched : undefined} selected={active ? selected : undefined}
               byte={selection?.byte} previous={previous} bytes={tab === 'Memory' && bytes} animate={animate}/>}
         </motion.div>
       })}
