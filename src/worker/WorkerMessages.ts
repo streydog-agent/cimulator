@@ -5,5 +5,5 @@ import type { ExecutionSnapshot } from '../runtime/ExecutionMachine'
 
 export type Request = { type: 'LOAD_PROGRAM'; source: string } | { type: 'STEP_FORWARD' }
 export type Response =
-  | { type: 'STATE'; status: ExecutionSnapshot['status']; scopes: Scope[]; event: ExecutionEvent | null }
+  | { type: 'STATE'; expression?: ExecutionSnapshot['expression']; status: ExecutionSnapshot['status']; scopes: Scope[]; event: ExecutionEvent | null }
   | { type: 'ERROR'; message: string; range?: SourceRange }

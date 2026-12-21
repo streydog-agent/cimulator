@@ -1,3 +1,4 @@
+import { beginStatement, reduceNode, type ExpressionState } from './ExpressionState'
 import type { Change, ExecutionEvent } from '../execution/ExecutionEvent'
 import { children, type ASTNode } from '../language/parser/AST'
 import { parse } from '../language/parser/Parser'
@@ -13,6 +14,7 @@ interface EvaluationFrame {
 }
 
 export interface ExecutionSnapshot {
+  expression?: ExpressionState
   source: string
   maxSteps: number
   stack: EvaluationFrame[]
@@ -50,8 +52,8 @@ export class ExecutionMachine {
   }
 
   currentView() {
-    const { status, event, scopes } = this.state
-    return structuredClone({ status, event, scopes })
+    const { status, event, scopes, expression } = this.state
+    return structuredClone({ status, event, scopes, expression })
   }
 
   snapshot(): ExecutionSnapshot {
@@ -62,6 +64,7 @@ export class ExecutionMachine {
     const state = this.state
     if (state.status === 'completed' || state.status === 'error') return null
     state.status = 'running'
+    if (state.expression) state.expression.transition = undefined
     const step = (state.event?.step ?? 0) + 1
     // Frame transitions without an observable effect are internal bookkeeping.
     while (true) {
@@ -79,6 +82,16 @@ export class ExecutionMachine {
         }
       }
       if (!change) continue
+      if (change.type === 'ScopeEntered' || change.type === 'ScopeExited' || node.kind === 'Block') {
+        state.expression = undefined
+      }
+      if (state.expression && (change.type === 'ExpressionEvaluated' || change.type === 'VariableRead')) {
+        // Assignment targets must remain names even when a compound update reads them.
+        const parent = this.nodes.get(state.stack.at(-1)!.nodeId)
+        const target = (parent?.kind === 'Assignment' && parent.left.id === node.id)
+          || (parent?.kind === 'Unary' && ['++', '--'].includes(parent.operator))
+        if (!target) reduceNode(state.expression, node, change.value)
+      }
       if ('message' in change) state.status = 'error'
       state.event = { ...change, step, eventId: step, nodeId: node.id, range: node.range }
       return structuredClone(state.event)
@@ -109,7 +122,11 @@ export class ExecutionMachine {
           top.phase = 'children'
           return { type: 'ScopeEntered', scopeId: node.id }
         }
-        if (top.cursor < node.statements.length) return evaluate(node.statements[top.cursor++])
+        if (top.cursor < node.statements.length) {
+          const statement = node.statements[top.cursor++]
+          this.state.expression = beginStatement(statement)
+          return evaluate(statement)
+        }
         if (stack.length === 1) return this.complete(int(0))
         stack.pop()
         scopes.pop()

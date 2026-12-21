@@ -1,3 +1,4 @@
+import { ExpressionRenderer } from './ExpressionRenderer'
 import { EditorView } from '@codemirror/view'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { RotateCcw, StepForward, X } from 'lucide-react'
@@ -24,10 +25,12 @@ function describe(event: ExecutionEvent) {
 interface Props {
   source: string
   editor: RefObject<EditorView | null>
+  animate: boolean
+  setAnimate: (enabled: boolean) => void
   close: () => void
 }
 
-export function ExecutionPanel({ source, editor, close }: Props) {
+export function ExecutionPanel({ source, editor, animate, setAnimate, close }: Props) {
   const [response, setResponse] = useState<Response>()
   const [generation, restart] = useState(0)
   const [busy, setBusy] = useState(true)
@@ -64,7 +67,10 @@ export function ExecutionPanel({ source, editor, close }: Props) {
   return <section className="inspector execution" aria-label="Execution">
     <div className="toolbar">
       Execution <small>Step {event?.step ?? 0}</small>
-      <button className="push" title="Close execution" onClick={close}><X/></button>
+      <label className="push motion-toggle">
+        <input type="checkbox" checked={animate} onChange={event => setAnimate(event.target.checked)}/>Motion
+      </label>
+      <button title="Close execution" onClick={close}><X/></button>
     </div>
     <div className="execution-body">
       <div role="status" className={error ? 'fault' : 'operation'}>
@@ -72,7 +78,7 @@ export function ExecutionPanel({ source, editor, close }: Props) {
           state ? 'Ready to step through main' : 'Preparing program…'}
       </div>
       {range && <div className="location">Line {range.line} · Column {range.column}</div>}
-      {event && range && !error && <pre>{source.slice(range.start, range.end).split('\n')[0]}</pre>}
+      {state?.expression && <ExpressionRenderer source={source} expression={state.expression} animate={animate}/>}
       {state && <div className="variables">
         <strong>Variables</strong>
         {variables?.length ? variables.map(({ name, value, depth, id }) =>

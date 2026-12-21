@@ -3,7 +3,7 @@
 .fault { color: var(--pink) }
 .location, .variables p, .variables small { color: var(--muted); font-size: 13px }
 .location { margin-top: 6px }
-.execution pre { padding: 12px; background: var(--panel); overflow: auto; border-radius: 8px }
+
 .variables { margin-top: 22px }
 .variables strong { font-size: 15px; letter-spacing: normal }
 .variables div { display: flex; gap: 10px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line) }
@@ -17,5 +17,22 @@
   .execution-body { padding: 10px }
   .execution footer { padding: 4px 10px }
   .variables { margin-top: 8px }
-  .execution pre { margin: 5px 0; padding: 5px }
+
+}
+.motion-toggle { display: flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); cursor: pointer }
+.motion-toggle input { accent-color: var(--accent); margin: 0; cursor: pointer }
+.reduction {
+  margin-top: 16px; border: 1px solid var(--line); border-radius: 9px;
+  background: var(--panel); padding: 14px; font-size: 15px; line-height: 1.7;
+  white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4;
+}
+.reduction code { display: block }
+.reduction mark { color: var(--accent); background: var(--active); border-radius: 3px; box-shadow: 0 0 0 2px var(--active) }
+.reduction > code mark { display: inline-block; max-width: 100% }
+.previous { color: var(--muted) }
+.previous svg { display: block; margin-block: 7px }
+.previous mark { color: var(--orange); background: #ffaa5515; box-shadow: none }
+@media (max-width: 760px) {
+  .reduction { padding: 8px; margin-top: 8px; font-size: 14px }
+  .previous svg { margin-block: 2px }
 }

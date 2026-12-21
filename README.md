@@ -22,7 +22,13 @@ Execution currently supports one parameterless `int main`, nested blocks, local 
 - The semantic pass in `src/language/semantic` checks this subset and lexical scopes before stepping.
 - `ExecutionMachine.stepForward()` emits one located event or null at rest after completion or failure. Pending frames hold AST IDs, statement cursors and intermediate typed values. `snapshot()` deep-copies the session. `ExecutionMachine.resume(snapshot)` rebuilds the syntax index from the original source and restores the entire continuation.
 - The browser sends typed requests to a dedicated worker. Only the current event, scopes and status travel back. Limits are 50,000 source characters, 10,000 steps by default (configurable in the constructor), and five seconds per worker request.
-- Variable storage uses scoped bindings until the virtual memory milestone. Progressive expression replacement, function calls, control flow, pointer execution and reverse playback are still pending.
+- Variable storage uses scoped bindings until the virtual memory milestone. Function calls, control flow, pointer execution and reverse playback are still pending.
+
+## Milestone 4 · Expression reduction
+
+In **Arithmetic → Simulate**, step to the multiplication. The editor highlights `b * 2`. The execution panel shows `int result = 5 + 10 * 2;` reducing to `int result = 5 + 20;`. The next step produces `int result = 25;`. Toggle **Motion** to disable animation. The default follows the browser’s reduced-motion setting.
+
+The worker tracks the current statement, evaluated node IDs, source ranges and typed results in each snapshot. The renderer interleaves untouched source slices with those values. Only the evaluated span changes, including when identical expressions occur more than once. Animation never controls execution.
 
 ## Development
 
@@ -41,4 +47,4 @@ React components live in `src/app`, CodeMirror integration in `src/editor`, star
 
 ## GitHub Pages
 
-The Static site workflow tests and builds pushes and pull requests. To publish, select **GitHub Actions** under **Settings → Pages → Source**, then run **Actions → Static site → Run workflow** on main. Only a manual run on main deploys. Vite emits relative asset paths for hosting under /cimulator/ or another subdirectory.
+The Static site workflow tests and builds pushes and pull requests. The current site publishes from the root of the `gh-pages` branch. After merging into main, run the tests and production build, then publish the contents of `dist/` to that branch, preserving `.nojekyll`. Check the Pages deployment run before sharing the link. The separate manual Actions deployment job is intended for repositories configured with GitHub Actions as the Pages source.

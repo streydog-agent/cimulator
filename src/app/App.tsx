@@ -29,6 +29,7 @@ export function App() {
   const [panel, setPanel] = useState<'ast' | 'execution' | null>(null)
   const inspect = panel === 'ast'
   const [active, select] = useState<Example>('Arithmetic')
+  const [animate, setAnimate] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [light, toggleLight] = useState(false)
   const [collapsed, collapse] = useState(false)
   const [notice, notify] = useState('')
@@ -126,7 +127,7 @@ export function App() {
         </footer>
       </section>
       {panel === 'execution' && <ExecutionPanel key={active + ':' + source} source={source}
-        editor={editor} close={() => setPanel(null)}/>}
+        editor={editor} animate={animate} setAnimate={setAnimate} close={() => setPanel(null)}/>}
       {inspect && <AstInspector source={source} from={state.selection.main.from} to={state.selection.main.to}
         close={() => setPanel(null)}
         select={({ start, end }) => {
