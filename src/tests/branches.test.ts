@@ -54,7 +54,7 @@ test('nested branches and side effects track each iteration on replay', () => {
   expect(events.filter(e => e.type === 'FunctionEntered')).toHaveLength(1)
   const decisions = events.filter(e => e.skipped)
   expect(decisions.map(e => marks(e.step))).toEqual([
-    ['&&', 'bump()'], ['{ if(0)x=4;else x+=2; }'], ['x=0;'], ['x=4;'],
+    ['&&', 'bump()'], ['{ if(0)x=4;else x+=2; }'], ['else x=0;'], ['x=4;'],
   ])
   expect(marks(decisions[0].step)).toEqual(['&&', 'bump()'])
   expect(marks(0)).toEqual([])
@@ -97,7 +97,7 @@ test('the containing scope owns the mark, including across calls and alternating
     for(int i=0;i<2;i++) if(i){x=f();}else{x=f()+1;}
     return x;}`)
   const calls = events.filter(e => e.type === 'FunctionEntered')
-  expect(calls.map(e => at(e.step))).toEqual([['{x=f();}'], ['{x=f()+1;}']])
+  expect(calls.map(e => at(e.step))).toEqual([['{x=f();}'], ['else{x=f()+1;}']])
   for (const e of events.filter(e => e.type === 'LoopIteration' || e.type === 'LoopExited')) {
     expect(at(e.step)).toEqual([])
   }
@@ -106,8 +106,8 @@ test('the containing scope owns the mark, including across calls and alternating
 test('nested marks clear independently on block exit', () => {
   const { events, at } = skippedTrace('int main(){int x=0;if(1){if(0)x=1;x=2;}else x=3;return x;}')
   const write = events.find(e => e.type === 'VariableAssigned' && e.value.value === 2)!
-  expect(at(write.step)).toEqual(['x=1;', 'x=3;'])
-  expect(at(events.length)).toEqual(['x=3;'])
+  expect(at(write.step)).toEqual(['x=1;', 'else x=3;'])
+  expect(at(events.length)).toEqual(['else x=3;'])
 })
 
 test('Conditionals step 10 highlights the assigned value and leaves earlier results inactive', () => {
@@ -124,4 +124,21 @@ test('Conditionals step 10 highlights the assigned value and leaves earlier resu
     if (deco.spec.widget?.active) active.push(source.slice(from, to))
   })
   expect(active).toEqual(['1'])
+})
+
+test('preview targets the actual else token and the strike includes the whole else-if chain', () => {
+  const source = 'int main(){if(1)return 1; /* else */ else /* why */ if(0)return 2;else return 3;}'
+  const { events, marks } = trace(source)
+  const decision = events.find(e => e.type === 'BranchSelected')
+  if (!decision?.skippedElse) throw Error('Missing else preview')
+  expect(decision.skippedElse.start).toBe(source.indexOf('else /* why'))
+  expect(source.slice(decision.skippedElse.start, decision.skippedElse.end)).toBe('else')
+  expect(marks(decision.step, true)).toEqual([])
+  expect(marks(decision.step)).toEqual(['else /* why */ if(0)return 2;else return 3;'])
+})
+
+test.each(['if(0)return 1;else return 2;', 'if(1)return 1;'])('no skipped else preview for %s', body => {
+  const { events } = trace('int main(){' + body + '}')
+  const decision = events.find(e => e.type === 'BranchSelected')
+  expect(decision?.skippedElse).toBeUndefined()
 })

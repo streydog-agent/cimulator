@@ -7,3 +7,15 @@
   opacity: .62;
   text-decoration: line-through;
 }
+
+/* Draw across each line, then leave the ordinary persistent strike in place. */
+@keyframes strike-branch {
+  from, to {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-repeat: no-repeat;
+    background-position: left center;
+    text-decoration-color: transparent;
+  }
+  from { background-size: 0% 1px; opacity: 1 }
+  to { background-size: 100% 1px; opacity: .62 }
+}

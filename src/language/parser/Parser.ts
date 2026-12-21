@@ -164,8 +164,9 @@ class Parser {
       this.expect(')')
       const body = this.statement()
       if (text === 'while') return { kind: 'While', test, body, ...this.info(start) }
-      const alternate = this.match('else') ? this.statement() : undefined
-      return { kind: 'If', test, consequent: body, alternate, ...this.info(start) }
+      const elseRange = this.current.text === 'else' ? this.take().range : undefined
+      const alternate = elseRange ? this.statement() : undefined
+      return { kind: 'If', test, consequent: body, alternate, elseRange, ...this.info(start) }
     }
     if (this.match('for')) {
       this.expect('(')

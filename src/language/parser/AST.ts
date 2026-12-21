@@ -32,7 +32,7 @@ export type Declaration = NodeInfo & Declarator & {
 export type Block = NodeInfo & { kind: 'Block'; statements: Stmt[] }
 export type Stmt = Declaration | Block | (NodeInfo & (
   | { kind: 'ExpressionStatement'; expression?: Expr }
-  | { kind: 'If'; test: Expr; consequent: Stmt; alternate?: Stmt }
+  | { kind: 'If'; test: Expr; consequent: Stmt; alternate?: Stmt; elseRange?: SourceRange }
   | { kind: 'While'; test: Expr; body: Stmt }
   | { kind: 'For'; init?: Declaration | Expr; test?: Expr; update?: Expr; body: Stmt }
   | { kind: 'Return'; value?: Expr }

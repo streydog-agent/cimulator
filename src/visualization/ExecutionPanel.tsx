@@ -1,4 +1,4 @@
-import { timingAt, RevealTimer, type Timing } from './Timing'
+import { hasTransition, timingAt, RevealTimer, type Timing } from './Timing'
 import { TimingSettings } from './TimingSettings'
 import { ExecutionTimeline } from './ExecutionTimeline'
 import { hex, display } from './format'
@@ -18,6 +18,11 @@ import type { PlaybackRequest, Response } from '../worker/WorkerMessages'
 import { reverseReduction } from './ReverseReduction'
 import './execution.css'
 import './ReverseReduction.css'
+
+function focusRange(event: ExecutionEvent | null | undefined, preview: boolean) {
+  if (preview && event?.type === 'BranchSelected' && event.skippedElse) return event.skippedElse
+  return event?.type === 'FunctionReturned' ? event.callSite : event?.range
+}
 
 function describe(event: ExecutionEvent) {
   switch (event.type) {
@@ -82,7 +87,7 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
 
   const showOperation = useEffectEvent((view: EditorView, data: Response, preview: boolean, reverseDuration = 0) => {
     const event = data.type === 'STATE' ? data.event : undefined
-    const range = data.type === 'ERROR' ? data.range : event?.type === 'FunctionReturned' ? event.callSite : event?.range
+    const range = data.type === 'ERROR' ? data.range : focusRange(event, preview)
     if (view.state.doc.toString() !== source) return
     if (!range) {
       view.dispatch({ effects: highlightOperation.of(null) })
@@ -97,7 +102,8 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
         retained: data.type === 'STATE' ? data.retained : undefined,
         expression: data.type === 'STATE' ? data.expression : undefined,
       }),
-      EditorView.scrollIntoView(range.start),
+      EditorView.scrollIntoView(event?.type === 'BranchSelected' && event.skippedElse
+        ? event.skippedElse.start : range.start),
     ] })
   })
 
@@ -113,7 +119,7 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
         return
       }
     }
-    const pending = timingAt(timing, rate.current, animate).preview > 0 && data.type === 'STATE' && !!data.expression?.transition
+    const pending = timingAt(timing, rate.current, animate).preview > 0 && data.type === 'STATE' && hasTransition(data)
     setPreview(pending)
     if (editor.current) showOperation(editor.current, data, pending)
   })
@@ -151,7 +157,7 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
   const state = response?.type === 'STATE' ? response : undefined
   const event = state?.event
   const error = response?.type === 'ERROR' || state?.status === 'error'
-  const range = response?.type === 'ERROR' ? response.range : event?.type === 'FunctionReturned' ? event.callSite : event?.range
+  const range = response?.type === 'ERROR' ? response.range : focusRange(event, preview)
   const operator = event?.operatorRange && source.slice(event.operatorRange.start, event.operatorRange.end)
   const frame = state?.calls.find(c => c.id === selected) ?? state?.calls.at(-1)
   return <section className="inspector execution" data-expanded={expanded} aria-label="Execution">
@@ -168,7 +174,8 @@ export function ExecutionPanel({ source, editor, animate, setAnimate, timing, se
     </div>
     <div className="execution-body">
       <div role="status" className={error ? 'fault' : 'operation'}>
-        {response?.type === 'ERROR' ? response.message : preview ? (event?.skipped ? 'Short circuit · right operand skipped' : 'Evaluating highlighted expression…') : event ? describe(event) :
+        {response?.type === 'ERROR' ? response.message : preview && event?.type === 'BranchSelected' ? 'True · skip the else branch' :
+          preview ? (event?.skipped ? 'Short circuit · right operand skipped' : 'Evaluating highlighted expression…') : event ? describe(event) :
           state ? 'Ready to step through main' : 'Preparing program…'}
       </div>
       {range && <div className="location">Line {range.line} · Column {range.column}</div>}

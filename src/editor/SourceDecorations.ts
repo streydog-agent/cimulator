@@ -26,7 +26,7 @@ function decorations(doc: Text, operation: Operation) {
   const { range: { start, end }, error, event, animate } = operation
   const preview = operation.preview && !operation.reverse
   const expression = focusExpression(operation.expression, event, preview)
-  const cues = error ? [] : branchDecorations(event, preview)
+  const cues = error ? [] : branchDecorations(event, preview, animate ? operation.duration : 0)
   const source = doc.toString()
   // Earlier statements stay inspectable without replaying highlights or motion.
   for (const node of operation.retained ?? []) {

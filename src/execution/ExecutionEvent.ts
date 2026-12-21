@@ -3,7 +3,7 @@ import type { NodeInfo } from '../language/parser/AST'
 import type { Conversion, RuntimeValue } from '../runtime/Values'
 
 type Change = (
-  | { type: 'BranchSelected'; taken: boolean; hasElse: boolean; focus: SourceRange }
+  | { type: 'BranchSelected'; taken: boolean; hasElse: boolean; skippedElse?: SourceRange; focus: SourceRange }
   | { type: 'LoopIteration' | 'LoopExited' | 'Break' | 'Continue'; iteration: number; focus: SourceRange }
   | { type: 'AddressResolved' | 'PointerDereferenced'; address: number; name: string }
   | { type: 'FunctionEntered'; name: string; frameId: number }

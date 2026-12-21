@@ -2,7 +2,7 @@ import { variableTransfer } from './Transfer'
 import { functionTransfer } from './FunctionTransfer'
 import { GitBranch, Pause, Play, RotateCcw, StepBack, StepForward } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { timingAt, type Timing } from './Timing'
+import { hasTransition, timingAt, type Timing } from './Timing'
 import type { PlaybackRequest, View } from '../worker/WorkerMessages'
 import './timeline.css'
 
@@ -20,7 +20,7 @@ export function ExecutionTimeline({ state, busy, send, reset, animate, timing }:
   const [speed, setSpeed] = useState(1)
   const { step, lastStep } = state?.history ?? { step: 0, lastStep: 0 }
   const transferring = !!state && !!(variableTransfer(state) ?? functionTransfer(state))
-  const { interval } = timingAt(timing, speed, animate, !!state?.expression?.transition, transferring)
+  const { interval } = timingAt(timing, speed, animate, hasTransition(state), transferring)
   const rewound = step < lastStep
   const stopped = !state || state.status === 'error' || state.status === 'completed'
 
