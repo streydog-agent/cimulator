@@ -2,7 +2,7 @@ import { headerGuard, headerMacros } from './HeaderMacros'
 import { lex } from './Lexer'
 import { SyntaxDiagnostic, type SourceRange, type Token } from './Token'
 import { evaluateIf } from './IfExpression'
-import { define, equivalent, Macros, type MacroDefinition } from './Macros'
+import { define, equivalent, Macros, type MacroDefinition, type HeaderLocation } from './Macros'
 import { identifier, render, scan, type PPToken } from './PreprocessingTokens'
 
 export type { PreprocessStep } from './Macros'
@@ -34,11 +34,12 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
     }
   }
 
-  function file(input: string, filename: string, depth: number, origin?: SourceRange): SourceRange {
+  function file(input: string, filename: string, depth: number, origin?: SourceRange, parentInclude?: HeaderLocation): SourceRange {
     inputSize += input.length + 1
     if (origin && (depth > 32 || inputSize > 2_000_000))
       throw new SyntaxDiagnostic(origin, 'Included source exceeds 32 files deep or two million characters.')
-    const parent = { file: macros.file, offset: macros.offset, headerFile: macros.headerFile }
+    const parent = { file: macros.file, offset: macros.offset, headerFile: macros.headerFile, parentInclude: macros.parentInclude }
+    macros.parentInclude = parentInclude
     macros.headerFile = origin ? filename : undefined
     macros.file = filename
     macros.offset = 0
@@ -158,7 +159,7 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
             detail: 'Process the header here, sharing the macros already defined in ' + filename + '.',
             before: render(line), after: contents.trimEnd(), reduction: true })
           else record('include', 'Read ' + header + ' in the current macro environment.', header)
-          file(contents, header, depth + 1, range)
+          file(contents, header, depth + 1, range, macros.headerLocation(first, line.at(-1)!))
           if (insert) macros.record({ range, depth, kind: 'included', title: 'Resume ' + filename,
             detail: 'Keep the emitted tokens. Macros defined in ' + header + ' are available below.',
             before: contents.trimEnd(), after: render(output.slice(start)).trimEnd(), reduction: true, commit: true })

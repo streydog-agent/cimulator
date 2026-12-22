@@ -70,7 +70,7 @@ export function walkLibraries(steps: PreprocessStep[]) {
         const definition = macro && step.definitions?.find(d => d.name === macro)
         expanded.push({
           ...line, range:step.range, depth:step.depth+1, library:name,
-          header: skipped && line.header ? {...line.header, skipped:body} : line.header,
+          header: line.header && {...line.header, parent:step.header, skipped:skipped ? body : undefined},
           title: skipped && line.header?.range.line === 1 ? 'Skip ' + name : line.title,
           detail: skipped && line.header?.range.line === 1 ? step.detail : line.detail,
           after:definition ? definition.value : line.before,

@@ -9,6 +9,14 @@ export interface MacroDefinition {
   library?: string
 }
 
+export interface HeaderLocation {
+  filename: string
+  range: SourceRange
+  // The include directive in the enclosing header, in that file's coordinates.
+  parent?: HeaderLocation
+  skipped?: { start: number; end: number }
+}
+
 export interface PreprocessStep {
   library?: string
   definitions?: MacroDefinition[]
@@ -23,7 +31,7 @@ export interface PreprocessStep {
   reduction?: boolean
   commit?: boolean
   path?: string[]
-  header?: { filename: string; range: SourceRange; skipped?: { start: number; end: number } }
+  header?: HeaderLocation
 }
 
 interface Macro {
@@ -109,10 +117,11 @@ export class Macros {
   file = 'main.c'
   // Keep physical file locations separate from names remapped by #line.
   headerFile?: string
+  parentInclude?: HeaderLocation
 
   headerLocation(first: PPToken, last: PPToken) {
     if (this.headerFile && first.localRange && last.localRange)
-      return { filename: this.headerFile, range: { ...first.localRange, end: last.localRange.end } }
+      return { filename: this.headerFile, parent: this.parentInclude, range: { ...first.localRange, end: last.localRange.end } }
   }
 
   offset = 0

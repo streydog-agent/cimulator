@@ -15,12 +15,12 @@ interface Frame {
 // text instead of applying header offsets to the caller's document.
 class HeaderWidget extends WidgetType {
   constructor(readonly text: string, readonly header: NonNullable<PreprocessStep['header']>,
-    readonly preview = false, readonly duration = 0) {
+    readonly files?: Frame['files'], readonly preview = false, readonly duration = 0) {
     super()
   }
 
   eq(other: HeaderWidget) {
-    return this.header === other.header && this.text === other.text && this.preview === other.preview
+    return this.files === other.files && this.header === other.header && this.text === other.text && this.preview === other.preview
   }
 
   toDOM() {
@@ -45,6 +45,14 @@ class HeaderWidget extends WidgetType {
         widget.append(this.text.slice(0,skipped.start), body, this.text.slice(skipped.end,start), focus, this.text.slice(end))
       }
     } else widget.append(this.text.slice(0, start), focus, this.text.slice(end))
+    // Wrap the highlighted child with each parent's original source. Only
+    // the nested include line disappears, even when two files share a child.
+    for (let parent = this.header.parent; parent; parent = parent.parent) {
+      const source = this.files?.[parent.filename]
+      if (source === undefined) break
+      widget.prepend(source.slice(0, parent.range.start))
+      widget.append(source.slice(parent.range.end).trimEnd())
+    }
     // The editor can only scroll to the include site. The directive may
     // be many screens further down inside this replacement.
     requestAnimationFrame(() => {
@@ -75,7 +83,7 @@ export const macroOverlay = StateField.define<DecorationSet>({
         const text = effect.value.files?.[step.library]
         const {start,end} = step.range
         if (text && start >= 0 && end <= doc.length && start < end) {
-          marks.push(Decoration.replace({widget:new HeaderWidget(text, step.header, preview, duration)}).range(start,end))
+          marks.push(Decoration.replace({widget:new HeaderWidget(text, step.header, effect.value.files, preview, duration)}).range(start,end))
           included.add(start)
         }
       }
@@ -88,7 +96,7 @@ export const macroOverlay = StateField.define<DecorationSet>({
         const active = i === index - 1
         if (inserting && step?.header && step.range.start === start) {
           const text = effect.value.files?.[step.header.filename]?.trimEnd() ?? after
-          marks.push(Decoration.replace({ widget: new HeaderWidget(text, step.header) }).range(start, end))
+          marks.push(Decoration.replace({ widget: new HeaderWidget(text, step.header, effect.value.files) }).range(start, end))
         } else if (inserting || commit || active && reduction) {
           const text = active && preview ? before : after
           const animate = active && !preview && duration > 0
