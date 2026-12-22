@@ -12,7 +12,7 @@ export interface Transfer {
 
 // Addresses are the VM's resolved locations, including the byte offset of
 // a subscript or indirect access. No name lookup or evaluation during replay.
-export function variableTransfer({ event, allocations }: View): Transfer | undefined {
+export function variableTransfer({ event, allocations }: Pick<View, 'event' | 'allocations'>): Transfer | undefined {
   if (event?.type === 'VariableDeclared') {
     // Globals are zero-initialized. A local gets storage before its initializer runs.
     const block = allocations.get(event.address)

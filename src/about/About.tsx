@@ -3,12 +3,16 @@ import { ArrowLeft, Search } from 'lucide-react'
 import { builtins, builtinSignature } from '../runtime/Builtins'
 import { defaultLimits } from '../execution/Limits'
 import { Guide } from './Guide'
+import gifenc from '../../node_modules/gifenc/LICENSE.md?raw'
+import fflate from '../../node_modules/fflate/LICENSE?raw'
+import mp4Muxer from '../../node_modules/mp4-muxer/LICENSE?raw'
 import { filterEntries } from './reference'
 
 const docs = 'https://github.com/streydog-agent/cimulator/blob/main/docs/'
 const topics = [
   ['#about', 'Get started'], ['#about/language', 'C language'],
   ['#about/inspecting', 'Inspecting values'], ['#about/functions', 'Functions'], ['#about/errors', 'Errors'],
+  ['#about/studio', 'Animation Studio'],
 ]
 
 function Intro() {
@@ -33,6 +37,37 @@ function Intro() {
     <h2>Keeping your work</h2>
     <p>Drafts and preferences stay in this browser when local storage is available. Use Download in the editor for each file you want to keep. Reloading clears execution history and undo. Returning from this page keeps your session.</p>
     <a href="https://github.com/streydog-agent/cimulator">Source code and contributor guide ↗</a>
+  </>
+}
+
+function StudioGuide() {
+  return <>
+    <h1>Animation Studio</h1>
+    <p>Turn a few steps into a demonstration for a slide. Cimulator draws each frame locally from recorded operations. It never needs screen recording permission or an upload. Review the preview for private code, input and output before sharing.</p>
+    <h2>Show how multiplication groups before addition</h2>
+    <ol>
+      <li>Open <em>Arithmetic</em>, choose <em>Simulate</em> and step through the initialization of <code>result</code>. Choose <em>Export</em>. For a macro demonstration, open <em>Macros</em> and choose <em>Preprocess</em> instead.</li>
+      <li>Choose <em>Step range</em>. Set <em>First</em> to the step that evaluates <code>10 * 2</code> and <em>Last</em> to the step that stores <code>25</code> in <code>result</code>. Both steps count. If an execution step is missing, close the dialog and run that far first.</li>
+      <li>Choose <em>Code + variables</em> and play the preview. Watch the highlight pause before the expression changes. Scrubbing here leaves the simulator at its original step.</li>
+      <li>Edit a caption to ask a question, or leave it automatic to show the answer after the change. An edit applies only to that step, even inside a loop. <em>Clear</em> hides one caption. <em>Reset caption</em> restores the automatic text. Uncheck <em>Caption</em> to hide all captions.</li>
+      <li>Choose a format and select <em>Download</em> before closing the dialog, which clears caption edits.</li>
+    </ol>
+    <h2>Choose a format for PowerPoint</h2>
+    <ul>
+      <li><em>PNG</em> saves the frame you see. Use Insert → Pictures to add it to a slide. For a sequence, choose <em>ZIP</em> and extract the numbered images. Each shows one completed step.</li>
+      <li><em>PowerPoint</em> creates a widescreen deck. Open the PPTX and advance one slide per step at your own pace. Each slide contains a picture of the completed step.</li>
+      <li><em>GIF</em> is useful for a short loop. Insert it as a picture and start Slide Show to see it move.</li>
+      <li><em>MP4</em> creates a silent H.264 video. Use Insert → Video and choose how to start it under Playback. Check the slideshow on the computer you plan to use.</li>
+    </ul>
+    <h2>If export stalls or a format is unavailable</h2>
+    <p>MP4 depends on the browser and device having a working H.264 encoder at the selected resolution. Try 720p or choose GIF, PNG or a deck. If a job takes too long, cancel it and select fewer steps. Shorter timing and a lower frame rate also reduce GIF work.</p>
+    <p>The standalone HTML includes the export tools. The latest offline release may be older than the live site. If Export is missing, check your version. The linked guide requires internet access.</p>
+    <a href={docs + 'animation-studio.md'}>Export guide, limits and browser support ↗</a>
+    <h2>Export library licenses</h2>
+    <p>These notices are available offline.</p>
+    <details><summary>gifenc · GIF encoding</summary><pre>{gifenc}</pre></details>
+    <details><summary>fflate · ZIP and PowerPoint packaging</summary><pre>{fflate}</pre></details>
+    <details><summary>mp4-muxer · MP4 packaging</summary><pre>{mp4Muxer}</pre></details>
   </>
 }
 
@@ -166,7 +201,7 @@ export default function About({ route }: {route: string}) {
         {topics.map(([path,label]) => <a key={path} href={path} aria-current={route === path ? 'page' : undefined}>{label}</a>)}
       </div>
       {route === '#about/errors' ? <Errors/> : route === '#about/functions' ? <Functions/> :
-        route === '#about/language' ? <Language/> : route === '#about/inspecting' ? <Inspecting/> : <Intro/>}
+        route === '#about/studio' ? <StudioGuide/> : route === '#about/language' ? <Language/> : route === '#about/inspecting' ? <Inspecting/> : <Intro/>}
     </div>
   </article>
 }

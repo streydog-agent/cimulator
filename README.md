@@ -45,6 +45,10 @@ int i = 10;
 
 **Example guide** shows the objective, expected outcome and a challenge. **Editor tools** lets you start a blank program, upload a C file or adjust the text size. Drafts and preferences stay in this browser when storage is available. Download each file to keep an independent copy. Reloading clears execution and undo histories.
 
+## Export a demonstration
+
+After stepping through a program or preprocessing a file, select **Export** to open **Animation Studio**. Preview a range, adjust the captions and download a PNG, animated GIF, numbered PNG sequence, PowerPoint deck or H.264 MP4 where supported. Export runs locally. See the [Animation Studio guide](docs/animation-studio.md) for limits and browser support. The **About → Animation Studio** page includes the export library licenses in both hosted and offline builds.
+
 ## References
 
 - [Inspecting values](https://streydog-agent.github.io/cimulator/#about/inspecting) · [Variable history](docs/variable-history.md) · [Bookmarks](docs/bookmarks.md)

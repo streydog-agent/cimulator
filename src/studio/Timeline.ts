@@ -31,7 +31,7 @@ function milliseconds(value: number) {
   return value
 }
 
-function makePlan(recording: Recording<unknown>, selection: Selection, timing: Timing, signal?: AbortSignal): ExportPlan {
+export function makePlan(recording: Omit<Recording<unknown>, 'read'>, selection: Selection, timing: Timing, signal?: AbortSignal): ExportPlan {
   signal?.throwIfAborted()
   const { runId, revision, first, last } = selection
   if (!runId || runId !== recording.runId || revision !== recording.revision)
@@ -105,23 +105,31 @@ export function timeline<T>(recording: Recording<T>, selection: Selection, timin
     return {...clock, before, after}
   }
   function frameCount(fps: number) {
-    if (!Number.isSafeInteger(fps) || fps < 1 || fps > 120) throw new RangeError('Use 1 to 120 whole frames per second.')
-    return Math.ceil(plan.durationMs * fps / 1000)
+    return countFrames(plan, fps)
   }
   function frame(index: number, fps: number, cancel?: AbortSignal) {
-    const count = frameCount(fps)
-    if (!Number.isInteger(index) || index < 0 || index >= count)
-      throw new RangeError('Frame outside selection.')
-    // Derive each timestamp from its index. Rounding a delta per frame
-    // would drift by 10 ms per second at 30 fps.
-    const ms = Math.floor(index * 1000 / fps)
-    // At low frame rates no frame may land inside the final hold. Give
-    // the completed state priority in that last frame, even for a still.
-    if (index === count-1) {
-      const last = cueAt(plan,ms)
-      if (last.cue.step !== plan.last || last.phase !== 'hold') return at(plan.durationMs,cancel)
-    }
-    return at(ms,cancel)
+    return at(frameTime(plan, index, fps), cancel)
   }
   return { plan, at, frame, frameCount }
+}
+
+function countFrames(plan: ExportPlan, fps: number) {
+  if (!Number.isSafeInteger(fps) || fps < 1 || fps > 120) throw new RangeError('Use 1 to 120 whole frames per second.')
+  return Math.ceil(plan.durationMs * fps / 1000)
+}
+
+// Derive each timestamp from its index. Rounding a delta per frame
+// would drift by 10 ms per second at 30 fps.
+export function frameTime(plan: ExportPlan, index: number, fps: number) {
+  const count = countFrames(plan, fps)
+  if (!Number.isInteger(index) || index < 0 || index >= count)
+    throw new RangeError('Frame outside selection.')
+  const ms = Math.floor(index * 1000 / fps)
+  // At low frame rates no frame may land inside the final hold. Give
+  // the completed state priority in that last frame, even for a still.
+  if (index === count-1) {
+    const last = cueAt(plan,ms)
+    if (last.cue.step !== plan.last || last.phase !== 'hold') return plan.durationMs
+  }
+  return ms
 }

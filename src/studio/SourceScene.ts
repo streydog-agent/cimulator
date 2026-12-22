@@ -1,0 +1,182 @@
+import type { SourceRange } from '../language/lexer/Token'
+import { lex } from '../language/lexer/Lexer'
+import { layout } from '../language/parser/Project'
+import type { ExecutionSnapshot } from '../runtime/ExecutionMachine'
+import { reducedText } from '../visualization/ExpressionSegments'
+import type { Sample } from './StudioTypes'
+
+type Span = Pick<SourceRange, 'start'|'end'>
+type Patch = Span & { text: string }
+export type Ink = 'text'|'accent'|'muted'|'keyword'|'operator'|'number'|'literal'|'function'
+interface Piece { text: string; ink: Ink; active: boolean; skipped: boolean }
+interface Row { number?: number; title?: string; pieces: Piece[] }
+interface Overlay {
+  source: string
+  name: string
+  files?: ExecutionSnapshot['files']
+  focus?: Span
+  replacements: Patch[]
+  strikes: Span[]
+}
+
+function execution(state: ExecutionSnapshot, settled: boolean, reduce: boolean): Overlay {
+  const {source, files, event, expression, calls, reductions} = state
+  const focus = event?.type === 'FunctionReturned' ? event.callSite :
+    event?.type === 'BranchSelected' && event.skippedElse ? event.skippedElse : event?.range
+  // For block entry highlight the opening brace rather than the whole body.
+  const block = event?.type === 'ScopeEntered' || event?.type === 'ScopeExited'
+  const edge = focus && event?.type === 'ScopeExited' ? focus.end-1 : focus?.start
+  const result: Overlay = {source, files, name: focus?.file ?? Object.keys(files ?? {})[0] ?? 'main.c',
+    focus: edge !== undefined && block ? {start:edge, end:edge+1} : focus, replacements:[], strikes:[]}
+  if (!reduce) return result
+
+  // As in the live inspector, recursive invocations share source coordinates.
+  // Show just the innermost invocation of each function.
+  const visible = new Set(new Map(calls.map(c => [c.targetId ?? c.name, c.id])).values())
+  const retained = reductions.flatMap(({frameId,frontier}) =>
+    frontier !== expression?.frontier && (!frameId || visible.has(frameId) || state.status === 'completed') ? frontier : [])
+  const transition = expression?.transition
+  const expose = transition && (!settled || event?.type === 'ExpressionEvaluated' && event.skipped)
+  const current = expression?.frontier ?? []
+  for (const node of [...retained, ...(expose ? [...current.slice(0,-1), ...transition.operands] : current)]) {
+    result.replacements.push({...node.range, text: reducedText(source,node)})
+    if (node.skippedBranch && (settled || node.skippedBranch !== event?.skipped)) result.strikes.push(node.skippedBranch)
+  }
+  if (event?.skipped && settled) result.strikes.push(event.skipped)
+  return result
+}
+
+function overlay(sample: Sample, settled: boolean, reduce: boolean): Overlay {
+  const { after, plan } = sample
+  if ('memory' in after) {
+    // Restore the caller's pre-return operands from its transition. During
+    // entry and exit keep the outgoing frame visible until the change.
+    const view = execution(after,settled,reduce)
+    if (!settled && 'memory' in sample.before && !after.expression?.transition) {
+      const previous = execution(sample.before,true,reduce)
+      view.replacements = previous.replacements
+      view.strikes = previous.strikes
+    }
+    return view
+  }
+  const active = after.step!
+  const header = active.header
+  const name = header?.filename ?? after.filename
+  const source = plan.files[name] ?? plan.source
+  const patches = new Map<number, Patch>()
+  for (let i = 0; reduce && i < after.index; i++) {
+    const step = after.steps[i]
+    if (step.header?.filename !== header?.filename) continue
+    const range = step.header?.range ?? step.range
+    if (step.commit || step.kind === 'insert' || step === active && step.reduction) {
+      const text = step === active && !settled ? step.before : step.after
+      patches.set(range.start, {...range,text:text || '∅'})
+    }
+  }
+  return {name,source,focus:header?.range ?? active.range,replacements:[...patches.values()],strikes:[]}
+}
+
+// Use the language lexer for C. Token pasting and partially expanded directives
+// can be valid preprocessing input without being valid standalone C tokens.
+function syntax(source: string) {
+  const colors = new Map<number,Ink>()
+  try {
+    const tokens = lex(source)
+    tokens.forEach(({range,kind},i) => {
+      const ink = kind === 'keyword' ? 'keyword' : kind === 'integer' || kind === 'float' ? 'number'
+        : kind === 'character' || kind === 'string' ? 'literal' : kind === 'comment' ? 'muted'
+        : kind === 'identifier' && tokens[i+1]?.text === '(' ? 'function'
+        : ['include','operator','define'].includes(kind) ? 'operator' : 'text'
+      colors.set(range.start,ink)
+      colors.set(range.end,'text')
+    })
+  } catch {
+    for (const match of source.matchAll(/#\w+|##|\b(?:int|return|char|void|unsigned|long|short|float|double|if|else)\b|\b\d+\b|\/\/[^\n]*/g)) {
+      colors.set(match.index,match[0].startsWith('//') ? 'muted' : match[0].startsWith('#') ? 'operator' :
+        /^\d/.test(match[0]) ? 'number' : 'keyword')
+      colors.set(match.index + match[0].length,'text')
+    }
+  }
+  return colors
+}
+
+// One trace can contain many frames of the same source. Don't retain traces
+// once the preview and export job have released their plan.
+const syntaxCache = new WeakMap<Sample['plan'],Map<string,ReturnType<typeof syntax>>>()
+
+// During playback many frames share the same rows. Keep just one pair
+// per plan, invalidating on step or geometry changes (including captions).
+const rowsCache = new WeakMap<Sample['plan'], {key:string; frames:Map<boolean, ReturnType<typeof buildRows>>}>()
+
+export function sourceRows(sample:Sample, settled:boolean, reduce:boolean, columns:number, count:number) {
+  const key = [sample.cue.eventId,reduce,columns,count].join('/')
+  let cached = rowsCache.get(sample.plan)
+  if (cached?.key !== key) {
+    cached = {key,frames:new Map()}
+    rowsCache.set(sample.plan,cached)
+  }
+  const frame = cached.frames.get(settled)
+  if (frame) return frame
+  const result = buildRows(sample,settled,reduce,columns,count)
+  cached.frames.set(settled,result)
+  return result
+}
+
+function buildRows(sample:Sample, settled:boolean, reduce:boolean, columns:number, count:number) {
+  const {name,source,files,focus,replacements,strikes} = overlay(sample,settled,reduce)
+  const cache = syntaxCache.get(sample.plan) ?? new Map()
+  syntaxCache.set(sample.plan,cache)
+  const colors = cache.get(source) ?? syntax(source)
+  cache.set(source,colors)
+  const units = files && Object.keys(files).length > 1 ? layout(files).units : []
+  const rows: Row[] = []
+  let line = 1, col = 0, activeRow = -1
+  function next(continuation = false) {
+    const unit = units.find(u => line > u.lines && line <= u.lines + u.lineCount)
+    const number = units.length ? unit && line-unit.lines : line
+    const title = units.find(u => u.lines === line)?.name
+    rows.push({number:continuation ? undefined : number, title, pieces:[]})
+    col = 0
+  }
+  next()
+  const overlaps = (a:Span,b:Span) => a.start < b.end && b.start < a.end
+  function write(text:string, ink:Ink, range:Span, replacement=false) {
+    const active = !!focus && overlaps(focus,range)
+    const skipped = strikes.some(s => overlaps(s,range))
+    for (const char of text) {
+      if (char === '\r') continue
+      if (char === '\n') {
+        if (!replacement) line++
+        next(replacement)
+        continue
+      }
+      const value = char === '\t' ? ' '.repeat(4-col%4) : char
+      const width = /[\u2e80-\u9fff\uac00-\ud7af\u{1f300}-\u{1faff}]/u.test(char) ? 2 : value.length
+      if (col + width > columns) next(true)
+      if (active && activeRow < 0) activeRow = rows.length-1
+      const pieces = rows.at(-1)!.pieces
+      const last = pieces.at(-1)
+      if (last && last.ink === ink && last.active === active && last.skipped === skipped) last.text += value
+      else pieces.push({text:value,ink,active,skipped})
+      col += width
+    }
+  }
+  const patches = new Map(replacements.map(p => [p.start,p]))
+  let ink:Ink = 'text'
+  for (let i=0;i<source.length;) {
+    const patch = patches.get(i)
+    if (patch && patch.end > i && patch.end <= source.length) {
+      write(patch.text,'accent',patch,true)
+      line += source.slice(i,patch.end).split('\n').length-1
+      i = patch.end
+      ink = 'text'
+    } else {
+      ink = colors.get(i) ?? ink
+      const char = String.fromCodePoint(source.codePointAt(i)!)
+      write(char,ink,{start:i,end:i+char.length})
+      i += char.length
+    }
+  }
+  const first = Math.max(0,Math.min(rows.length-count,activeRow-Math.floor(count/2)))
+  return {name, rows:rows.slice(first,first+count)}
+}

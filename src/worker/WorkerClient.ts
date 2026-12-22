@@ -48,6 +48,11 @@ export class WorkerClient {
     }
   }
 
+  openRecording(runId: string, port: MessagePort) {
+    if (!this.worker || this.pending || this.queued) throw Error('Wait for playback to pause and try again.')
+    this.worker.postMessage({ type: 'CAPTURE', runId }, [port])
+  }
+
   navigate(request: PlaybackRequest) {
     if (this.pending === 'RESET' || this.queued?.type === 'RESET') return
     if ((this.pending === 'BRANCH' || this.pending === 'INPUT') && request.type === 'SEEK') return

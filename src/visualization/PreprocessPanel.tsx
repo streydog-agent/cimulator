@@ -1,3 +1,4 @@
+import { Launch } from '../studio/Launch'
 import { preprocessWorker } from '../worker/constructors'
 import { AboutContext } from '../app/AboutContext'
 import { useContext } from 'react'
@@ -220,6 +221,8 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
       <div className="track">
         <input type="range" aria-label="Preprocessing history" min={0} max={end || 1} value={index}
           disabled={!end} onChange={e => seek(e.target.valueAsNumber)}/>
+        {trace && <Launch request={{source, files, filename}} result={trace} step={index}
+          animate={animate} enabled={!!trace.steps.length} pause={() => play(false)}/>}
         <output>{index} / {end}</output>
         <button disabled={!end || finished} onClick={() => seek(end)}>Output</button>
       </div>

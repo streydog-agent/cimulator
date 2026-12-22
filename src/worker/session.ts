@@ -6,7 +6,7 @@ import type { Request, Response } from './WorkerMessages'
 
 export function createSession() {
   let controller: ExecutionController | undefined
-  return (request: Request): Response => {
+  function handle(request: Request): Response {
     try {
       if (request.type === 'LOAD_PROGRAM') {
         controller = undefined
@@ -47,4 +47,10 @@ export function createSession() {
       return { type: 'ERROR', message: error instanceof Error ? error.message : 'Worker failed.' }
     }
   }
+  return Object.assign(handle, {
+    capture(runId: string) {
+      if (!controller) throw new Error('Load a program first.')
+      return controller.capture(runId)
+    },
+  })
 }

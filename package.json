@@ -23,8 +23,11 @@
     "@lezer/common": "^1.5.7",
     "@lezer/highlight": "^1.2.5",
     "codemirror": "^6.0.2",
+    "fflate": "^0.8.4",
+    "gifenc": "^1.0.3",
     "lucide-react": "^1.94.0",
     "motion": "^15.0.3",
+    "mp4-muxer": "^5.2.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

@@ -9,7 +9,7 @@ import { hasTransition, timingAt, RevealTimer, type Timing } from './Timing'
 import { Console } from './Console'
 import { TimingSettings } from './TimingSettings'
 import { ExecutionTimeline } from './ExecutionTimeline'
-import { hex, display } from './format'
+import { describe } from './describe'
 import { MemoryView as Storage } from './MemoryView'
 import { setHoverValues } from '../editor/EditorTools'
 import { pausedOperation } from './CallFrames'
@@ -36,43 +36,6 @@ const MemoryView = memo(Storage)
 function focusRange(event: ExecutionEvent | null | undefined, preview: boolean) {
   if (preview && event?.type === 'BranchSelected' && event.skippedElse) return event.skippedElse
   return event?.type === 'FunctionReturned' ? event.callSite : event?.range
-}
-
-function describe(event: ExecutionEvent, source: string) {
-  switch (event.type) {
-    case 'InputSupplied': return event.eof ? 'End of input' : 'Input received'
-    case 'WaitingForInput': return 'Waiting for input'
-    case 'OutputWritten': return 'Wrote ' + event.text.length + ' characters to the console'
-    case 'StringInitialized': return 'Initialized ' + event.name + ' from a string'
-    case 'ConditionalSelected': return event.taken ? 'True · evaluate the first expression' : 'False · evaluate the second expression'
-    case 'CaseSelected': return (event.fallthrough ? 'Fall through to ' : 'Selected ') +
-      source.slice(event.range.start, event.range.end).trim().replace(/:$/, '')
-    case 'SwitchExited': return 'Left the switch'
-    case 'BranchSelected': return event.taken ? 'True · enter the if branch' : event.hasElse ? 'False · enter the else branch' : 'False · skip the if branch'
-    case 'LoopIteration': return 'Begin iteration ' + event.iteration
-    case 'LoopExited': return 'Loop finished · ' + event.iteration + ' iterations'
-    case 'Break': return event.switchTarget ? 'Break · leave the switch' : 'Break · leave the loop'
-    case 'Continue': return 'Continue · skip the rest of this iteration'
-    case 'PointerDereferenced': return 'Dereferenced ' + hex(event.address) + ' → ' + event.name
-    case 'AddressResolved': return event.name + ' is at ' + hex(event.address)
-    case 'HeapAllocated': return 'Allocated ' + event.size + ' bytes at ' + hex(event.address)
-    case 'HeapFreed': return 'Freed ' + event.size + ' bytes at ' + hex(event.address)
-    case 'HeapResized': return 'Resized to ' + event.size + ' bytes at ' + hex(event.address)
-    case 'FunctionResolved': return 'Resolved function pointer → ' + event.name
-    case 'ElementsSwapped': return 'Swapped elements ' + event.left + ' and ' + event.right
-    case 'FunctionEntered': return 'Called ' + event.name
-    case 'ParameterBound': return 'Bound ' + event.name + ' = ' + display(event.value)
-    case 'FunctionReturned': return event.name + ' returned ' + (event.value ? display(event.value) : 'without a value')
-    case 'ScopeEntered': return 'Entered a block'
-    case 'ScopeExited': return 'Left the block'
-    case 'VariableDeclared': return 'Declared ' + event.name
-    case 'VariableAssigned': return 'Stored ' + display(event.value) + ' in ' + event.name
-    case 'VariableRead': return 'Read ' + event.name + ' → ' + display(event.value)
-    case 'ExpressionEvaluated': return (event.skipped ? 'Short circuit · right operand skipped · result ' : 'Evaluated to ') + display(event.value)
-    case 'ProgramReturned': return 'main returned ' + display(event.value)
-    case 'UndefinedBehavior': return 'Undefined behavior · ' + event.message
-    default: return event.message
-  }
 }
 
 interface Props {
@@ -306,7 +269,7 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
         select={inspect} jump={id => inspect(id, true)} animate={animate && !fast}/>}
       {state && <MemoryView seek={busy ? undefined : seek} revealFunction={revealFunction} key={resetCount} view={state} frameId={frame?.id} animate={animate && !fast}/>}
     </div>
-    <ExecutionTimeline seekRef={timelineSeek} key={resetCount} timing={timing} animate={animate} state={state} busy={busy} send={send} reset={() => {
+    <ExecutionTimeline client={worker.current} seekRef={timelineSeek} key={resetCount} timing={timing} animate={animate} state={state} busy={busy} send={send} reset={() => {
       setResetCount(n => n + 1)
       if (state) send({ type: 'RESET' })
       else {
