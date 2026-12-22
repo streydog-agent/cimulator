@@ -20,6 +20,7 @@ import { addressOf, decay, locate, operate, shift } from './Pointers'
 import { cast, literal, character, convert, declaredType, int, numeric, ResourceLimit, unary, UndefinedBehavior, type ObserveConversion, type RuntimeValue } from './Values'
 
 interface EvaluationFrame {
+  followed?: boolean
   target?: RuntimeValue
   callback?: boolean
   algorithm?: AlgorithmState
@@ -46,6 +47,7 @@ export interface CallFrame {
 }
 
 export interface ExecutionSnapshot {
+  linkerFollow?: boolean
   temporaryRecords?: { address: number; root: number }[]
   heapReport?: HeapReport
   io: ConsoleState
@@ -82,7 +84,7 @@ export class ExecutionMachine {
   private readonly program: ReturnType<typeof parseProgram>
   private readonly code: ReturnType<typeof codeTable>
 
-  constructor(source: string, maxSteps = 10000, files?: ProjectFiles, limits: Pick<Limits, 'depth' | 'memoryKiB' | 'consoleKiB'> = defaultLimits) {
+  constructor(source: string, maxSteps = 10000, files?: ProjectFiles, limits: Pick<Limits, 'depth' | 'memoryKiB' | 'consoleKiB'> = defaultLimits, linkerFollow = false) {
     if (source.length > 50000) throw new RangeError('Source exceeds 50,000 characters.')
     if (!Number.isSafeInteger(maxSteps) || maxSteps < 1) throw new RangeError('Invalid step limit.')
     this.program = parseProgram(source, files)
@@ -111,7 +113,7 @@ export class ExecutionMachine {
     for (const node of strings.sort((a,b) => a.range.start-b.range.start || a.id-b.id)) {
       stringLiteral(storage,node.raw)
     }
-    this.state = { source, files: files && { ...files }, maxSteps, maxDepth: limits.depth, reductions: [], stack: [frame(main.body), ...startup.reverse().map(frame)], scopes: [],
+    this.state = { source, linkerFollow, files: files && { ...files }, maxSteps, maxDepth: limits.depth, reductions: [], stack: [frame(main.body), ...startup.reverse().map(frame)], scopes: [],
       io: consoleState('', false, limits.consoleKiB), memory: storage, globals: { id: 0, variables: new Map() },
       calls: [{ id: 1, name: 'main', stackBase: 0, scopeBase: 0, args: [] }], nextCall: 2, status: 'ready', event: null }
   }
@@ -120,14 +122,14 @@ export class ExecutionMachine {
   static resume(snapshot: ExecutionSnapshot) {
     const machine = new ExecutionMachine(snapshot.source, snapshot.maxSteps, snapshot.files, {
       depth: snapshot.maxDepth, memoryKiB: snapshot.memory.limitKiB, consoleKiB: snapshot.io.limitKiB,
-    })
+    }, snapshot.linkerFollow)
     machine.restore(snapshot)
     return machine
   }
 
   // Keep the parsed program and its stable node index when navigating within a session.
   restore(snapshot: ExecutionSnapshot) {
-    if (snapshot.source !== this.state.source || JSON.stringify(snapshot.files) !== JSON.stringify(this.state.files) ||
+    if (!!snapshot.linkerFollow !== !!this.state.linkerFollow || snapshot.source !== this.state.source || JSON.stringify(snapshot.files) !== JSON.stringify(this.state.files) ||
         snapshot.maxSteps !== this.state.maxSteps || snapshot.maxDepth !== this.state.maxDepth ||
         snapshot.memory.limitKiB !== this.state.memory.limitKiB || snapshot.io.limitKiB !== this.state.io.limitKiB) {
       throw new Error('Snapshot belongs to another program or execution configuration.')
@@ -282,7 +284,7 @@ export class ExecutionMachine {
         ...('operatorRange' in node && { operatorRange: node.operatorRange }),
         ...(node.kind === 'Group' && { grouped: true }),
         step, eventId: step, nodeId: change.type === 'ParameterBound' ? change.parameterId : node.id,
-        range: 'focus' in change ? change.focus : node.range }
+        range: 'focus' in change && change.focus ? change.focus : node.range }
       trackHeap(state)
       return structuredClone(state.event)
     }
@@ -588,6 +590,15 @@ export class ExecutionMachine {
               (fn && this.state.calls.some(call => this.definition(call.callSite, call.targetId) === fn)
                 ? 'Check that recursion reaches its base case.' : 'Try reducing the nesting depth.'),
           }
+          // A teaching stop after argument evaluation, before allocating the
+          // callee frame. Use the caller's declaration of the resolved symbol.
+          if (this.state.linkerFollow && !top.followed && fn?.range.file && node.range.file) {
+            const declaration = this.checked.prototypes.get(fn.id)?.get(node.range.file)
+            if (declaration && declaration.range.start < node.range.start) {
+              top.followed = true
+              return { type: 'LinkerFollow', name, focus: declaration.range, definitionFile: fn.range.file }
+            }
+          }
           const id = this.state.nextCall++
           this.state.calls.push({
             id, name, targetId: fn?.id, callback: top.callback, scopeBase: scopes.length, stackBase: stack.length - 1,
@@ -595,7 +606,8 @@ export class ExecutionMachine {
           })
           scopes.push({ id: fn?.body.id ?? node.id, variables: new Map() })
           top.phase = 'children'
-          return { type: 'FunctionEntered', name, frameId: id }
+          return { type: 'FunctionEntered', name, frameId: id,
+            ...(top.followed && fn && { focus: { ...fn.range, end: fn.body.range.start } }) }
         }
         if (!fn) {
           if (top.phase === 'finish') return this.complete(lib!.result === 'void' ? undefined : values.at(-1))

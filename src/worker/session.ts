@@ -12,7 +12,7 @@ export function createSession() {
         controller = undefined
         const limits = request.limits ?? defaultLimits
         if (!validLimits(limits)) throw new RangeError('Invalid execution limits.')
-        controller = new ExecutionController(request.source, limits.steps, limits.historyMiB * 1024 * 1024, request.files, limits)
+        controller = new ExecutionController(request.source, limits.steps, limits.historyMiB * 1024 * 1024, request.files, limits, request.linkerFollow)
         if (request.input !== undefined) controller.supplyInput(request.input, true)
       } else {
         switch (request.type) {

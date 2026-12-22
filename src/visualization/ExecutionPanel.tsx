@@ -1,7 +1,7 @@
 import { StandardHeaders } from './StandardHeaders'
 import type { RevealFunction } from './FunctionTarget'
 import { defaultLimits, validLimits } from '../execution/Limits'
-import { load, save } from '../app/preferences'
+import { load, save, useSetting } from '../app/preferences'
 import { LimitSettings } from './LimitSettings'
 import { ProblemView, issuesFor, describeIssue } from './ProblemView'
 import { reveal } from '../editor/Problems'
@@ -50,7 +50,17 @@ interface Props {
   close: () => void
 }
 
-export function ExecutionPanel({ source, files, editor, animate, setAnimate, timing, setTiming, close }: Props) {
+export function ExecutionPanel(props: Props) {
+  const [follow, setFollow] = useSetting<boolean>('linker-follow', false)
+  const project = Object.keys(props.files ?? {}).filter(name => name.endsWith('.c')).length > 1
+  // The extra stops change history indices, so never mix recordings or
+  // bookmarks from different stepping policies.
+  return <ExecutionSession {...props} key={String(project && follow)}
+    linkerFollow={project && follow} toggle={project ? setFollow : undefined}/>
+}
+
+function ExecutionSession({ source, files, editor, animate, setAnimate, timing, setTiming, close, linkerFollow, toggle }:
+  Props & { linkerFollow: boolean; toggle?: (enabled: boolean) => void }) {
   const [limits, setLimits] = useState(() => load('limits', validLimits) ?? defaultLimits)
   const [recovered, setRecovered] = useState(false)
   const [fast, setFast] = useState(false)
@@ -105,7 +115,9 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
         expression: data.type === 'STATE' ? data.expression : undefined,
       }),
       EditorView.scrollIntoView(event?.type === 'BranchSelected' && event.skippedElse
-        ? event.skippedElse.start : range.start),
+        ? event.skippedElse.start : range.start,
+        event?.type === 'LinkerFollow' || (event?.type === 'FunctionEntered' && event.focus)
+          ? { y: 'center' } : undefined),
     ] })
   }
   const showOperation = useEffectEvent(drawOperation)
@@ -154,14 +166,14 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
       setResponse(data)
       setBusy(false)
       beginPreview(data)
-    }, files, limits)
+    }, files, limits, linkerFollow)
     worker.current = client
     return () => {
       worker.current = null
       client.dispose()
       if (view && editor.current === view) view.dispatch({ effects: highlightOperation.of(null) })
     }
-  }, [source, files, editor, generation, limits])
+  }, [source, files, editor, generation, limits, linkerFollow])
 
   const state = response?.type === 'STATE' ? response : undefined
   const event = state?.event
@@ -231,6 +243,10 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
       <button title="Close execution" onClick={close}><X/></button>
     </div>
     <div className="execution-body">
+      {toggle && <label className="motion-toggle linker-follow" title="Show the declaration before entering a function in another file. Linking happens before execution.">
+        <input type="checkbox" aria-label="Linker follow" checked={linkerFollow} onChange={e => toggle(e.target.checked)}/>
+        Linker follow <span>· {state?.history.lastStep ? 'Changing restarts playback' : 'Show cross-file declarations'}</span>
+      </label>}
       {recovered && <p role="status">Execution stopped responding. A new worker restarted this program at step zero.</p>}
       {issues.length ? <ProblemView issues={issues} source={source}
         jump={(range, tone) => { expand(false); reveal(editor.current, range, tone) }}
@@ -245,6 +261,7 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
       </div>
       {range && <div className="location">{range.file && range.file + ' · '}Line {range.line} · Column {range.column}</div>}
       </>}
+      {event?.type === 'LinkerFollow' && !paused && <div className="location">Teaching step · The linker connects the call to its definition before execution.</div>}
       {state && <Console key={'console-' + resetCount} view={state} send={send} disabled={busy}/>}
       {state && <ValueTransfer editor={editor} view={state} busy={busy || !!paused} preview={preview || !!reverse}
         duration={animate ? transferDuration : 0}/>}

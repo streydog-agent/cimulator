@@ -293,10 +293,10 @@ export function App() {
       {panel && <Resize vertical label="Resize inspector" min={310} max={960} value={width || Math.round(Math.max(310, Math.min(510, innerWidth * .29)))} change={resize} reset={0}/>}
       {panel === 'preprocess' && <PreprocessPanel guardLesson={active === 'Header Guards'} key={active + current} source={source} editor={editor}
         animate={animate} timing={timing} autoOpen={!!target} filename={current} files={files} addFiles={addFiles} close={() => setPanel(null)}
-        run={(output, units) => {
+        run={(output, units, implicitExterns) => {
           setExpandedFiles(units)
           setPreferences(old => ({ ...old, [active]: true }))
-          setGenerated(createDocument(output, setGenerated, true, units))
+          setGenerated(createDocument(output, setGenerated, true, units, implicitExterns))
           changePanel(target ?? 'execution')
           setTarget(undefined)
         }}/>}

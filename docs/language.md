@@ -92,6 +92,15 @@ int main(void) {
 
 Globals and block statics are allocated before the body of `main` runs. The simulator processes globals in source order. It allows some forward references within a file and does not enforce all C declaration-order and constant-expression rules. Use a header with compatible prototypes and `extern` declarations for references across source files. There is no native linker or merging of tentative definitions.
 
+### Follow a call across files
+
+Open **Headers**, select **Simulate**, and enable **Linker follow** in Execution. Step through the call to `add_points`. In **Unexpanded**, the extra step highlights `#include "score.h"` in the caller. In **Expanded**, it highlights the prototype copied from that header. The next step opens a frame at the definition in `score.c`. Step back to revisit the declaration.
+
+This is a teaching aid. A normal C build resolves external references during linking. The running program does not search headers on each call. Cimulator adds a stop only when the caller has a preceding prototype for a definition in another translation unit. The setting defaults to off and is saved locally. Switching it restarts the timeline and clears its bookmarks.
+
+A faint italic `extern` in Expanded marks implicit external linkage on included function prototypes. It is an editor annotation, independent of Linker follow. It never changes the source, copied code or compiled tokens. Explicit `extern` and functions with internal linkage keep their original spelling.
+
+
 Each `.c` file starts with a fresh macro table. **Expanded** shows the generated code. **Unexpanded** shows original macro calls and directives. Both execute preprocessed tokens. See [preprocessing](preprocessor.md) for the supported directives, expansion examples, fixed time macros and limits.
 
 ## Explore an error

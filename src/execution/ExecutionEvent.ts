@@ -23,7 +23,8 @@ type Change = (
   | { type: 'BranchSelected'; taken: boolean; hasElse: boolean; skippedElse?: SourceRange; focus: SourceRange }
   | { type: 'LoopIteration' | 'LoopExited' | 'Break' | 'Continue'; switchTarget?: boolean; iteration: number; focus: SourceRange }
   | { type: 'AddressResolved' | 'PointerDereferenced'; address: number; name: string }
-  | { type: 'FunctionEntered'; name: string; frameId: number }
+  | { type: 'LinkerFollow'; name: string; focus: SourceRange; definitionFile: string }
+  | { type: 'FunctionEntered'; focus?: SourceRange; name: string; frameId: number }
   | { type: 'ParameterBound'; argIndex: number; parameterId: number; address: number; focus: SourceRange; name: string; value: RuntimeValue }
   | { type: 'FunctionReturned'; callback?: boolean; name: string; frameId: number; value?: RuntimeValue; callId: number; callSite: SourceRange }
   | { type: 'ScopeEntered' | 'ScopeExited'; scopeId: number }

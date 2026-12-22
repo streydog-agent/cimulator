@@ -48,7 +48,7 @@ export function singleToken(text: string) {
   return first(text) === text && !['"', "'"].includes(text)
 }
 
-export function render(tokens: PPToken[], leading = false) {
+export function render(tokens: PPToken[], leading = false, onToken?: (token: PPToken, offset: number) => void) {
   let previous = '', result = ''
   for (const t of tokens) {
     const raw = spelling(t)
@@ -56,6 +56,7 @@ export function render(tokens: PPToken[], leading = false) {
     if (previous || leading) result += t.gap
     if (previous && !t.gap && (first(previous + raw) !== previous ||
         previous === '/' && /^[*/]/.test(raw) || previous === '.' && raw === '.')) result += ' '
+    onToken?.(t, result.length)
     result += raw
     previous = raw
   }

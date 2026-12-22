@@ -19,6 +19,17 @@ const colors = HighlightStyle.define([
   { tag: tags.function(tags.variableName), color: 'var(--blue)' },
 ])
 
+class ImplicitExtern extends WidgetType {
+  toDOM() {
+    const hint = document.createElement('span')
+    hint.className = 'cm-implicit-extern'
+    hint.textContent = 'extern '
+    hint.title = 'Implicit external linkage · added for illustration only'
+    hint.setAttribute('aria-label', 'Implicit extern')
+    return hint
+  }
+}
+
 class FileTitle extends WidgetType {
   constructor(readonly name: string) { super() }
   toDOM() {
@@ -54,10 +65,12 @@ function fileDividers(files?: ProjectFiles) {
   ]
 }
 
-export function createDocument(source: string, update: (state: EditorState) => void, readOnly = false, files?: ProjectFiles) {
+export function createDocument(source: string, update: (state: EditorState) => void, readOnly = false, files?: ProjectFiles, implicitExterns: number[] = []) {
   return EditorState.create({
     doc: source,
     extensions: [
+      EditorView.decorations.of(Decoration.set(implicitExterns.map(offset =>
+        Decoration.widget({ widget: new ImplicitExtern(), side: -1 }).range(offset)))),
       basicSetup, editorTools, EditorState.readOnly.of(readOnly), fileDividers(files), macroOverlay, sourceDecorations, cpp(), syntaxHighlighting(colors),
       indentUnit.of('    '), EditorState.tabSize.of(4),
       keymap.of([indentWithTab]),

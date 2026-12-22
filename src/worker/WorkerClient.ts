@@ -15,8 +15,8 @@ export class WorkerClient {
   private readonly load: Request
 
   constructor(source: string, private receive: (data: Response, restarted?: boolean) => void,
-      files?: ProjectFiles, limits?: Limits) {
-    this.load = { type: 'LOAD_PROGRAM', source, files, limits }
+      files?: ProjectFiles, limits?: Limits, linkerFollow = false) {
+    this.load = { type: 'LOAD_PROGRAM', source, files, limits, linkerFollow }
     // Let bursts of edits settle before starting another parser and VM.
     this.timer = window.setTimeout(() => this.start(), 150)
   }

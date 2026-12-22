@@ -65,6 +65,7 @@ function preview(event: ExecutionEvent, state: ExecutionSnapshot, plan: ExportPl
     case 'ScopeEntered': return 'Enter a new scope.'
     case 'ScopeExited': return 'Leave the block and release its automatic variables.'
     case 'FunctionResolved': return 'Find the function this pointer refers to.'
+    case 'LinkerFollow': return 'Follow the declaration of ' + event.name + '() to ' + event.definitionFile + '.'
     case 'FunctionEntered': return 'Open a call frame for ' + event.name + '.'
     case 'ParameterBound': return 'Copy argument ' + (event.argIndex + 1) + ' into ' + event.name + '.'
     case 'FunctionReturned': return 'Return from ' + event.name + ' to the caller.'

@@ -209,7 +209,7 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
   return { tokens: output, eof, steps: macros.steps, gap }
 }
 
-export function tracePreprocess(source: string, options: PreprocessOptions = {}, mode: 'detailed' | 'reductions' = 'detailed') {
+export function tracePreprocess(source: string, options: PreprocessOptions = {}, mode: 'detailed' | 'reductions' = 'detailed', headerOffsets?: Set<number>) {
   const { tokens, steps, gap } = process(source, options, true, mode === 'reductions')
   if (mode === 'reductions') {
     // Remove empty directive lines in the display only. Token spellings,
@@ -222,7 +222,12 @@ export function tracePreprocess(source: string, options: PreprocessOptions = {},
       const separate = previous && previous.text !== '{' && !token.include && token.gap.indexOf('\n') < lastBreak
       token.gap = (i === 0 ? '' : separate ? '\n\n' : '\n') + indent
     }
-    return { steps, output: render(tokens, true) }
+    // Tokens from a project header retain the outer include's range.
+    // Record their positions after whitespace normalization and token spacing.
+    const sites = headerOffsets && new Set(steps.filter(step => step.kind === 'insert').map(step => step.range.start))
+    return { steps, output: render(tokens, true, sites?.size ? (token, offset) => {
+      if (sites.has(token.range.start)) headerOffsets?.add(offset)
+    } : undefined) }
   }
   return { steps, output: render(tokens, true) + gap }
 }

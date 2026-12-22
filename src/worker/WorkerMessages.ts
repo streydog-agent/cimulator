@@ -17,7 +17,7 @@ export type PlaybackRequest =
   | { type: 'INPUT'; text: string; eof: boolean }
   | { type: 'SEEK'; step: number }
 
-export type Request = { type: 'LOAD_PROGRAM'; source: string; files?: ProjectFiles; input?: string; limits?: Limits } | PlaybackRequest
+export type Request = { type: 'LOAD_PROGRAM'; source: string; files?: ProjectFiles; input?: string; limits?: Limits; linkerFollow?: boolean } | PlaybackRequest
 export type View = ReturnType<ExecutionController['currentView']> & import('../execution/VariableHistory').VariableData
 export type Response =
   | ({ type: 'STATE' } & View)

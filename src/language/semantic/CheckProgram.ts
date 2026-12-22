@@ -108,11 +108,24 @@ export function checkProgram(program: Program) {
     checkTypes(bindings, targets, fn, analysis, fail, program.source, globalUses, problems)
   }
   if (problems.first) throw problems.first
-  for (const declarations of signatures.values()) {
+  // Key by the resolved definition, so a pointer to a private function
+  // cannot pick up an unrelated external prototype with the same name.
+  const prototypes = new Map<number, Map<string, Prototype>>()
+  for (const [symbol, declarations] of signatures) {
+    const definition = functions.get(symbol)
+    if (definition) {
+      const byFile = new Map<string, Prototype>()
+      for (const item of declarations) {
+        const file = item.range.file
+        if (item.kind === 'Prototype' && file && file !== definition.range.file && !byFile.has(file))
+          byFile.set(file, item)
+      }
+      if (byFile.size) prototypes.set(definition.id, byFile)
+    }
     const shapes = declarations.map(fn => fn.parameters.map(p => analysis.dimensions.get(p.id)?.slice(1).join(',') ?? '').join(';'))
     if (new Set(shapes).size > 1) fail(declarations.at(-1)!, 'Conflicting array dimensions for ' + declarations[0].name + '.')
   }
-  return { main, functions, globals, globalUses, staticLocals, targets, ...analysis }
+  return { main, functions, prototypes, globals, globalUses, staticLocals, targets, ...analysis }
 }
 
 type Visit = {

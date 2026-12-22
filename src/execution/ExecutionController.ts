@@ -25,8 +25,8 @@ export class ExecutionController {
     }
   }
 
-  constructor(source: string, maxSteps = 10000, historyBudget?: number, files?: ProjectFiles, limits?: Limits) {
-    this.machine = new ExecutionMachine(source, maxSteps, files, limits)
+  constructor(source: string, maxSteps = 10000, historyBudget?: number, files?: ProjectFiles, limits?: Limits, linkerFollow = false) {
+    this.machine = new ExecutionMachine(source, maxSteps, files, limits, linkerFollow)
     this.variables = new VariableHistory(source, historyBudget)
     this.history = new ExecutionHistory(this.machine, historyBudget)
   }
