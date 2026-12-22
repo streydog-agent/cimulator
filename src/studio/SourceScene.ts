@@ -9,7 +9,7 @@ type Span = Pick<SourceRange, 'start'|'end'>
 type Patch = Span & { text: string; inline?: { focus: Span; skipped?: Span } }
 export type Ink = 'text'|'accent'|'muted'|'keyword'|'operator'|'number'|'literal'|'function'
 interface Piece { text: string; ink: Ink; active: boolean; skipped: boolean }
-interface Row { number?: number; title?: string; pieces: Piece[] }
+interface Row { number?: number; title?: string; pieces: Piece[]; shift?: number; opacity?: number }
 interface Overlay {
   source: string
   name: string
@@ -121,6 +121,34 @@ function syntax(source: string) {
 // once the preview and export job have released their plan.
 const syntaxCache = new WeakMap<Sample['plan'],Map<string,ReturnType<typeof syntax>>>()
 
+const ease = (t:number) => t*t*(3-2*t)
+type Layout = ReturnType<typeof buildRows>
+
+// Fold the child into its directive. Keep the parent's following lines
+// attached to the shrinking block, independent of the next operation.
+function foldRows(open:Layout, closed:Layout, count:number, t:number) {
+  const start = closed.activeRow
+  const height = (open.rows.length-closed.rows.length)*(1-t)
+  const top = open.first + (closed.first-open.first)*t
+  const first = Math.floor(top)
+  const rows:Row[] = []
+  for (let i=first;i<top+count;i++) {
+    if (i < start) rows.push(open.rows[i])
+    else if (i === start && t >= .5) {
+      rows.push({...closed.rows[i],opacity:Math.min(1,(t-.5)*3)})
+    } else if (i < start+height+1) {
+      // Fade each departing line before it meets the following text.
+      const opacity = Math.max(0,Math.min(1,(start+height-i)*2+1,(1-t)*3))
+      rows.push({...open.rows[i],opacity})
+    } else {
+      const row = closed.rows[i-Math.ceil(height)]
+      if (!row) break
+      rows.push({...row,shift:height-Math.ceil(height)})
+    }
+  }
+  return {name:closed.name,offset:top-first,rows}
+}
+
 // Cache layouts, never scroll positions. A seek or an out-of-order export
 // must reproduce the same fractional row offset as continuous playback.
 const rowsCache = new WeakMap<Sample['plan'], {key:string; frames:Map<number, ReturnType<typeof buildRows>>}>()
@@ -133,8 +161,7 @@ export function sourceRows(sample:Sample, settled:boolean, reduce:boolean, colum
     rowsCache.set(sample.plan,cached)
   }
   const frames = cached.frames
-  function layoutAt(state:Sample, done:boolean) {
-    const id = state.cue.step*2 + Number(done)
+  function layoutAt(state:Sample, done:boolean, id = state.cue.step*2 + Number(done)) {
     let layout = frames.get(id)
     if (!layout) {
       layout = buildRows(state,done,reduce,columns,count)
@@ -149,11 +176,21 @@ export function sourceRows(sample:Sample, settled:boolean, reduce:boolean, colum
   if (scroll < 1 && sample.cue.step > sample.plan.first) {
     const cue = sample.plan.cues[sample.cue.step - sample.plan.first - 1]
     const previous = layoutAt({...sample,cue,after:sample.before},true)
-    const eased = scroll*scroll*(3-2*scroll)
-    top = previous.first + (current.first-previous.first)*eased
-    // When a long include disappears, scroll back over its expanded lines
-    // so the bottom of the pane never turns into empty space.
-    if (previous.first > Math.max(0,rows.length-count)) rows = previous.rows
+    const {before,after} = sample
+    const parent = 'steps' in before && before.step?.header?.parent
+    if (parent && 'steps' in after && after.step?.header?.filename === parent.filename &&
+        before.step?.range.start === after.step.range.start) {
+      // Show the include itself briefly before following the next directive.
+      const step = {...before.step,header:parent}
+      const closed = layoutAt({...sample,after:{...before,step}},true,-1)
+      if (closed.activeRow >= 0 && previous.rows.length >= closed.rows.length) {
+        if (scroll < .7) return foldRows(previous,closed,count,ease(Math.min(1,scroll/.55)))
+        top = closed.first + (current.first-closed.first)*ease((scroll-.7)/.3)
+      }
+    } else {
+      top = previous.first + (current.first-previous.first)*ease(scroll)
+      if (previous.first > Math.max(0,rows.length-count)) rows = previous.rows
+    }
   }
   const first = Math.floor(top)
   const offset = top-first
@@ -224,5 +261,5 @@ function buildRows(sample:Sample, settled:boolean, reduce:boolean, columns:numbe
     }
   }
   const first = Math.max(0,Math.min(rows.length-count,activeRow-Math.floor(count/2)))
-  return {name,rows,first}
+  return {name,rows,first,activeRow}
 }

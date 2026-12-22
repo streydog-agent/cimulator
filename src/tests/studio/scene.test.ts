@@ -114,6 +114,18 @@ test('preprocessor exports paste nested headers into the caller and strike only 
   const skipped = pieces.filter(p=>p.skipped).map(p=>p.text).join('')
   expect(skipped).toContain('typedef unsigned short uint16_t;')
   expect(skipped).not.toMatch(/DISPLAY_H|void display|#endif/)
+
+  // Leave the nested #endif, fold back to the include, then advance.
+  const resume = clip.plan.cues[cue.step+1]
+  function at(ms:number) {
+    const frame = {...clip.at(resume.startMs+ms),plan:clip.plan}
+    const parts = sourceRows(frame,false,true,80,13,frame.scroll).rows.flatMap(r=>r.pieces)
+    return parts.filter(p=>p.active).map(p=>p.text).join('')
+  }
+  expect(at(0)).toContain('#endif /* _CIMULATOR_STDINT_H */')
+  expect(at(360)).toBe('#include <stdint.h>')
+  expect(at(600)).toBe('#endif')
+  expect(at(360)).toBe('#include <stdint.h>')
 })
 
 test('long source pans ease in and out, independent of seek order and reduced motion', () => {
