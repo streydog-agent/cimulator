@@ -25,15 +25,15 @@ export function initializeString(block: Allocation, raw: string, trace?: Touch[]
 }
 
 export function stringLiteral(mem: Memory, raw: string): RuntimeValue {
-  // Pool identical spellings in static memory. The allocation table is already
-  // part of every snapshot, so replays cannot retain a stale literal address.
-  for (const block of mem.allocations.values()) {
-    if (block.region === 'global' && block.name === raw) return addressOf(block)
-  }
+  // Pool by spelling within this machine, including resets and replay.
+  const pool = mem.strings ??= new Map()
+  const existing = pool.get(raw)
+  if (existing !== undefined) return addressOf(mem.allocations.get(existing)!)
   const text = decodeLiteral(raw)
   const block = allocate(mem, raw, 'char', 0, 0, text.length + 1)
   store(block, 0, text, block.count, mem.trace, true)
   block.readOnly = true
+  pool.set(raw,block.address)
   return addressOf(block)
 }
 

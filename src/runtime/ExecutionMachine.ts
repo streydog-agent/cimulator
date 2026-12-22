@@ -103,8 +103,16 @@ export class ExecutionMachine {
       this.nodes.set(node.id, node)
       pending.push(...children(node))
     }
+    // Static storage exists before even the first global initializer.
+    // Source order keeps addresses independent of control flow.
+    const storage = memory(limits.memoryKiB)
+    const strings = [...this.nodes.values()].filter((node): node is Extract<ASTNode,{kind:'Literal'}> =>
+      node.kind === 'Literal' && node.type === 'string')
+    for (const node of strings.sort((a,b) => a.range.start-b.range.start || a.id-b.id)) {
+      stringLiteral(storage,node.raw)
+    }
     this.state = { source, files: files && { ...files }, maxSteps, maxDepth: limits.depth, reductions: [], stack: [frame(main.body), ...startup.reverse().map(frame)], scopes: [],
-      io: consoleState('', false, limits.consoleKiB), memory: memory(limits.memoryKiB), globals: { id: 0, variables: new Map() },
+      io: consoleState('', false, limits.consoleKiB), memory: storage, globals: { id: 0, variables: new Map() },
       calls: [{ id: 1, name: 'main', stackBase: 0, scopeBase: 0, args: [] }], nextCall: 2, status: 'ready', event: null }
   }
 

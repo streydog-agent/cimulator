@@ -37,6 +37,7 @@ export interface Allocation {
 }
 
 export interface Memory {
+  strings?: Map<string,number>
   trace?: Touch[]
   heap?: HeapState
   limitKiB: number

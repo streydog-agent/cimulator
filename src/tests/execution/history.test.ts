@@ -124,7 +124,7 @@ test('printf exposes the format address before its arguments and replays pooled 
   const address = Number(result.value.value)
   expect(view.allocations.get(address)).toMatchObject({region:'global',readOnly:true})
   c.stepBackward()
-  expect(c.currentView().allocations.has(address)).toBe(false)
+  expect(c.currentView().allocations.get(address)).toEqual(view.allocations.get(address))
   expect(c.stepForward()).toEqual(first)
   expect(c.stepForward()).toMatchObject({type:'FunctionEntered',name:'printf'})
   let event
@@ -151,4 +151,17 @@ test('array arguments have address transitions while array string initializers c
   }
   expect(reductions).toEqual(['"pointer"','"argument"','numbers','(int[]){3,4}'])
   expect(c.currentView().event).toMatchObject({type:'ProgramReturned',value:{value:4}})
+})
+
+test('static strings exist at step zero even in uncalled functions and survive reset', () => {
+  const c = new ExecutionController('char *p = "hi"; int unused(){return puts("never");} int main(){puts("hi");return 0;}')
+  const initial = c.currentView().allocations
+  expect([...initial.values()].map(b=>[b.name,b.region,b.readOnly])).toEqual([
+    ['"hi"','global',true],['"never"','global',true],
+  ])
+  expect([...initial.values().next().value!.bytes]).toEqual([104,105,0])
+  while (c.stepForward()) { /* run through global initialization and main */ }
+  expect(c.currentView().event?.type).toBe('ProgramReturned')
+  c.reset()
+  expect(c.currentView().allocations).toEqual(initial)
 })

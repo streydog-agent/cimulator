@@ -72,7 +72,7 @@ int main(void) {
 - Use positive integer constant dimensions. The outer extent can be inferred from an initializer. Automatic objects without an initializer cannot be read before a write.
 - Address zero is null. Multiple levels of indirection are supported. Convert a `void *` to a compatible object pointer before dereferencing it. `const int *p` protects the pointed-to value through `p`. `int *const p` fixes the pointer itself.
 - Forming a pointer just past the last element is valid. Dereferencing it is invalid. Subtraction and ordering require compatible pointers into the same array. A pointer to an automatic object expires when its scope ends.
-- String literals reside in read-only storage. See [strings and library calls](library.md) for writable buffers, NUL termination, supported headers and the educational extensions `min`, `max` and `stoi`.
+- String literals have static storage duration in C. Cimulator allocates their read-only bytes, including the trailing zero, in the Static memory region at step zero, before global initializers run. Identical spellings share an address. This pooling and the exact addresses are simulator choices. A use of the string as a pointer still animates its address. A character array initialized from the literal gets its own copy. See [strings and library calls](library.md) for writable buffers, NUL termination, supported headers and the educational extensions `min`, `max` and `stoi`.
 
 ## Functions, files and storage
 
