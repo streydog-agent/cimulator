@@ -189,10 +189,6 @@ export class ExecutionMachine {
     return { name, id }
   }
 
-  isLiteral(event: ExecutionEvent) {
-    return event.type === 'ExpressionEvaluated' && this.nodes.get(event.nodeId)?.kind === 'Literal'
-  }
-
   snapshot(): ExecutionSnapshot {
     return structuredClone(this.state)
   }
@@ -273,6 +269,7 @@ export class ExecutionMachine {
       }
       if ('message' in change) state.status = 'error'
       state.event = { ...change,
+        ...(node.kind === 'Literal' && change.type === 'ExpressionEvaluated' && {literalType:node.type}),
         ...(conversions.length && { conversions }),
         ...('operatorRange' in node && { operatorRange: node.operatorRange }),
         ...(node.kind === 'Group' && { grouped: true }),

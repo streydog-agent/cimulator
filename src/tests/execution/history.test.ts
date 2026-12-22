@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { isPointer } from '../../language/Types'
 import { examples } from '../../examples/examples'
 import { ExecutionController } from '../../execution/ExecutionController'
 import { ExecutionHistory } from '../../execution/ExecutionHistory'
@@ -109,4 +110,45 @@ test('literal loads are skipped in both directions, on seek and when branching',
   expect(controller.stepBackward()?.type).toBe('VariableDeclared')
   expect(controller.branch()).toMatchObject({ value: { value: 20 } })
   expect(controller.position).toEqual({ step: 3, lastStep: 3 })
+})
+
+test('printf exposes the format address before its arguments and replays pooled strings', () => {
+  const source = 'int main(){printf("%d", 7); printf("%d", 8); return 0;}'
+  const c = new ExecutionController(source)
+  c.stepForward()
+  const first = c.stepForward()!
+  expect(first).toMatchObject({type:'ExpressionEvaluated',literalType:'string'})
+  const view = c.currentView()
+  const result = view.expression!.transition!.result
+  expect(source.slice(result.range.start,result.range.end)).toBe('"%d"')
+  const address = Number(result.value.value)
+  expect(view.allocations.get(address)).toMatchObject({region:'global',readOnly:true})
+  c.stepBackward()
+  expect(c.currentView().allocations.has(address)).toBe(false)
+  expect(c.stepForward()).toEqual(first)
+  expect(c.stepForward()).toMatchObject({type:'FunctionEntered',name:'printf'})
+  let event
+  while ((event = c.stepForward()) && event.literalType !== 'string') { /* finish first call */ }
+  expect(event).toMatchObject({literalType:'string',value:result.value})
+})
+
+test('array arguments have address transitions while array string initializers copy bytes', () => {
+  const source = `int first(int *p){return p[0];}
+    int main(){
+      char buf[] = "copy";
+      char *p = "pointer";
+      puts("argument");
+      int numbers[] = {1,2};
+      return first(numbers) + first((int[]){3,4});
+    }`
+  const c = new ExecutionController(source)
+  const reductions:string[] = []
+  let event
+  while ((event = c.stepForward())) {
+    if (event.type !== 'ExpressionEvaluated') continue
+    const result = c.currentView().expression?.transition?.result
+    if (result && isPointer(result.value.type)) reductions.push(source.slice(result.range.start,result.range.end))
+  }
+  expect(reductions).toEqual(['"pointer"','"argument"','numbers','(int[]){3,4}'])
+  expect(c.currentView().event).toMatchObject({type:'ProgramReturned',value:{value:4}})
 })

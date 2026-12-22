@@ -1,5 +1,5 @@
 import type { SourceRange } from '../language/lexer/Token'
-import type { NodeInfo } from '../language/parser/AST'
+import type { Expr, NodeInfo } from '../language/parser/AST'
 import type { Conversion, RuntimeValue } from '../runtime/Values'
 
 export interface BitOperationDetail {
@@ -38,6 +38,7 @@ export type ConversionDetail = Conversion & NodeInfo & {
 }
 
 export type ExecutionEvent = Change & {
+  literalType?: Extract<Expr, {kind:'Literal'}>['type']
   conversions?: ConversionDetail[]
   step: number
   eventId: number

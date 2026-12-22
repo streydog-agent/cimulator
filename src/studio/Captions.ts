@@ -27,6 +27,7 @@ function nodes(plan: ExportPlan, state: ExecutionSnapshot) {
 
 function expression(state: ExecutionSnapshot, event: ExecutionEvent, plan: ExportPlan, done: boolean) {
   if (event.type !== 'ExpressionEvaluated') return
+  if (event.literalType === 'string') return done ? undefined : 'Find the address of the first character in global memory.'
   const index = nodes(plan, state)
   const node = index.get(event.nodeId)
   if (node?.kind === 'Cast') return done ? undefined : 'Convert the operand to ' + displayType(event.value.type) + '.'

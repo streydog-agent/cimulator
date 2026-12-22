@@ -31,7 +31,9 @@ export function describe(event: ExecutionEvent, source: string) {
     case 'VariableDeclared': return 'Declared ' + event.name
     case 'VariableAssigned': return 'Stored ' + display(event.value) + ' in ' + event.name
     case 'VariableRead': return 'Read ' + event.name + ' → ' + display(event.value)
-    case 'ExpressionEvaluated': return (event.skipped ? 'Short circuit · right operand skipped · result ' : 'Evaluated to ') + display(event.value)
+    case 'ExpressionEvaluated':
+      if (event.literalType === 'string') return 'String literal → ' + display(event.value) + ' in global memory'
+      return (event.skipped ? 'Short circuit · right operand skipped · result ' : 'Evaluated to ') + display(event.value)
     case 'ProgramReturned': return 'main returned ' + display(event.value)
     case 'UndefinedBehavior': return 'Undefined behavior · ' + event.message
     default: return event.message

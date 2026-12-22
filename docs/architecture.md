@@ -21,7 +21,7 @@ Consider `return square(a + 1);`. After loading `a` and the literal, the machine
 
 ## History and the worker boundary
 
-[ExecutionController](../src/execution/ExecutionController.ts) maps visible timeline positions to VM event numbers. Literal loads count toward resource limits but do not require a separate click. A [history](../src/execution/ExecutionHistory.ts) checkpoint is a detached copy of the complete machine, including pending work, memory, expression state, input and output. `ExecutionMachine.resume(snapshot)` reconstructs the source index and restores the continuation. Keep the data compatible with structured cloning, including maps, byte arrays and wide integers.
+[ExecutionController](../src/execution/ExecutionController.ts) maps visible timeline positions to VM event numbers. Numeric and character literal loads count toward resource limits without requiring a separate click. String literals that evaluate to pointers have a visible address reduction. A [history](../src/execution/ExecutionHistory.ts) checkpoint is a detached copy of the complete machine, including pending work, memory, expression state, input and output. `ExecutionMachine.resume(snapshot)` reconstructs the source index and restores the continuation. Keep the data compatible with structured cloning, including maps, byte arrays and wide integers.
 
 Under memory pressure the history increases checkpoint spacing. It keeps the initial state and a compact event log. Seeking restores the preceding checkpoint, replays operations and recorded input, and checks event type, node ID and step. A replay mismatch is an error. Branching discards later entries. Predefined input belongs to step zero. Interactive submissions belong to the branch that received them.
 

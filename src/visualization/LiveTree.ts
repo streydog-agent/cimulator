@@ -70,7 +70,7 @@ export function projectTree(index: Map<number, ASTNode>, state?: ExpressionState
     const callee = node.kind === 'Call' ? values.get(node.callee.id)?.functionName : undefined
     const result: TreeNode = {
       id: node.id, label: value ? display(value) : callee ?? caption(node),
-      active: node.id === active || node.kind === 'Call' && node.callee.id === active, reduced: !!value && node.kind !== 'Literal',
+      active: node.id === active || node.kind === 'Call' && node.callee.id === active, reduced: !!value && (node.kind !== 'Literal' || node.type === 'string'),
       skipped: !!skip && node.range.start >= skip.start && node.range.end <= skip.end,
       children: [],
     }

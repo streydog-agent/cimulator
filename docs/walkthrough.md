@@ -5,7 +5,7 @@ Start with the [interactive guide](https://streydog-agent.github.io/cimulator/#a
 ## From syntax to a result
 
 1. Open **Arithmetic**. Choose **Inspect AST** to see the abstract syntax tree. Expand branches with the chevrons. Selecting a node highlights its source. Placing the cursor in the editor selects the innermost visible node. Editing updates the tree.
-2. Choose **Simulate** and **Step forward**. The declaration highlights first. Literal loads happen automatically. In `int result = a + b * 2;`, reading `a` and `b` produces `5 + 10 * 2`. Watch `10 * 2` become `20` before the addition produces `25`.
+2. Choose **Simulate** and **Step forward**. The declaration highlights first. Number and character literals load automatically. Watch a string argument to `printf` reduce to the address of its first byte in global memory. In `int result = a + b * 2;`, reading `a` and `b` produces `5 + 10 * 2`. Watch `10 * 2` become `20` before the addition produces `25`.
 3. Expand **Expression tree**. Select a node by click, tap or keyboard to see the original text. Completed operands collapse to values. The live diagram limits the number of visible nodes. **Inspect AST** shows the full syntax tree.
 4. Use **Step backward** to expand the previous reduction. Earlier statements retain their results even if a variable later changes. Starting a new iteration clears the previous pass. Leaving a scope restores its source. The final reductions in `main` stay visible after execution.
 

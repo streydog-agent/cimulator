@@ -85,7 +85,8 @@ export class ExecutionController {
       if (!event) return null
       this.variables.append(trace, event, this.cursor + 1, frame)
       this.history.record(this.machine, event)
-      if (this.machine.isLiteral(event)) continue
+      // A string reduces to the address of its first byte in static storage.
+      if (event.literalType && event.literalType !== 'string') continue
       this.stops.push(event.step)
       this.cursor++
       return event
