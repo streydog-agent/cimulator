@@ -24,6 +24,18 @@ function captions(clip: ReturnType<typeof timeline<StudioState>>) {
   }))
 }
 
+test('preview and result edits can be independent, shared or blank', () => {
+  const clip = timeline(record(examples.Arithmetic),{runId:'demo',revision:0,first:1,last:1})
+  const start = {plan:clip.plan,...clip.at(0)}
+  const end = {plan:clip.plan,...clip.at(clip.plan.durationMs)}
+  const edit = {preview:'What happens?',result:'Here is the answer.'}
+  expect(captionFor(start,edit)).toBe(edit.preview)
+  expect(captionFor(end,edit)).toBe(edit.result)
+  expect(captionFor(end,{...edit,shared:true})).toBe(edit.preview)
+  expect(captionFor(end,{preview:''})).toBe(captionFor(end))
+  expect(captionFor(end,{result:''})).toBe('')
+})
+
 test('explain grouping and show results only after each operation settles', () => {
   const run = record('int main(){int result=5 + 10 * 2; return result;}')
   const steps = captions(timeline(run, { runId: run.runId, revision: run.revision, first: 1, last: run.operations.length }))

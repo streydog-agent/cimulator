@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Pause, Play, StepBack, StepForward } from 'lucide-react'
-import { captionFor, captionKey } from './Captions'
+import { captionFor, captionKey, type CaptionEdit } from './Captions'
 import { drawScene } from './Scene'
 import { sampler, type StudioSource } from './Source'
 import { makePlan, cueAt, type Timing } from './Timeline'
@@ -33,7 +33,7 @@ export function Studio({source, current, animate}: {source: StudioSource; curren
   const [theme, setTheme] = useState('dark')
   const [color, setColor] = useState('#0e1117')
   const [captions, show] = useState(true)
-  const [edits, edit] = useState<Record<string,string>>({})
+  const [edits, edit] = useState<Record<string,CaptionEdit>>({})
   const [format, choose] = useState<ExportJob['format']>('png')
   const [width, resize] = useState(1280)
   const height = width*9/16
@@ -43,7 +43,7 @@ export function Studio({source, current, animate}: {source: StudioSource; curren
   const [hold, setHold] = useState(0)
   const [ms, seek] = useState(0)
   const [playing, play] = useState(false)
-  const [automatic, setAutomatic] = useState('')
+  const [automatic, setAutomatic] = useState({key:'',preview:'',result:''})
   const [previewError, report] = useState('')
   const [status, setStatus] = useState('')
   const [progress, update] = useState<number>()
@@ -75,6 +75,13 @@ export function Studio({source, current, animate}: {source: StudioSource; curren
   const total = endMs + (motion ? hold : 0)
   const clock = plan && cueAt(plan,time)
   const key = plan && clock ? captionKey(plan,clock.cue) : ''
+  const selected = edits[key]
+  const previewText = selected?.preview ?? (automatic.key === key ? automatic.preview : '')
+  const resultText = selected?.shared ? previewText : selected?.result ?? (automatic.key === key ? automatic.result : '')
+  function updateCaption(change:CaptionEdit) {
+    play(false)
+    edit({...edits,[key]:{...selected,...change}})
+  }
   const appearance = useMemo(() => theme === 'custom'
     ? {...options, background: color, theme: customTheme(color) ?? 'dark'}
     : {...options, theme: theme as Appearance['theme']}, [options,theme,color])
@@ -86,12 +93,14 @@ export function Studio({source, current, animate}: {source: StudioSource; curren
     if (!plan) throw Error('Choose a valid range.')
     const sample = await read(plan,Math.min(at,plan.durationMs),signal)
     signal.throwIfAborted()
-    const original = captionFor(sample)
-    const caption = captions ? edits[captionKey(plan,sample.cue)] ?? original : ''
+    const id = captionKey(plan,sample.cue)
+    const caption = captions ? captionFor(sample,edits[id]) : ''
     const ctx = canvas.getContext('2d')
     if (!ctx) throw Error('Canvas is unavailable. Try a smaller resolution.')
     drawScene(ctx,sample,appearance,caption)
-    if (previewing) setAutomatic(original)
+    if (previewing) setAutomatic(previous => previous.key === id ? previous : {
+      key:id, preview:captionFor({...sample,phase:'highlight'}), result:captionFor({...sample,phase:'hold'}),
+    })
     return caption
   }, [plan,read,appearance,captions,edits])
 
@@ -171,12 +180,24 @@ export function Studio({source, current, animate}: {source: StudioSource; curren
         </div>
         <div className="studio-row">
           <label><input type="checkbox" checked={captions} onChange={e => show(e.target.checked)}/>Caption · step {step}</label>
-          <button className="push" disabled={!captions} onClick={() => edit({...edits,[key]:''})}>Clear</button>
+          <button className="push" disabled={!captions} onClick={() => updateCaption({preview:'',result:''})}>Clear</button>
           <button disabled={edits[key] === undefined} onClick={() => edit(({[key]: _, ...rest}) => rest)}>Reset caption</button>
         </div>
-        <textarea aria-label="Step caption" rows={2} maxLength={160} disabled={!captions || !plan} value={edits[key] ?? automatic}
-          onFocus={() => play(false)} onChange={e => edit({...edits,[key]:e.target.value})}/>
-        <small>{edits[key] === undefined ? 'Automatic · wording changes as the step completes.' : 'Custom text stays visible throughout this step.'} Up to 160 characters.</small>
+        <label><input type="checkbox" checked={!!selected?.shared} disabled={!captions || !plan}
+          onChange={e => updateCaption({shared:e.target.checked})}/>Use the same caption for both</label>
+        <div className="studio-captions">
+          <label>Preview
+            <textarea aria-label="Preview caption" rows={3} maxLength={160} disabled={!captions || !plan}
+              value={previewText} onChange={e => updateCaption({preview:e.target.value})}
+              onFocus={() => { play(false); if (clock?.phase === 'hold' && !selected?.shared) jump(clock.cue.startMs) }}/>
+          </label>
+          <label>Result
+            <textarea aria-label="Result caption" rows={3} maxLength={160} disabled={!captions || !plan || !!selected?.shared}
+              value={resultText} onChange={e => updateCaption({result:e.target.value})}
+              onFocus={() => { play(false); if (clock && clock.phase !== 'hold') jump(clock.cue.startMs+clock.cue.durationMs-1) }}/>
+          </label>
+        </div>
+        <small>{selected?.shared ? 'Preview text is used throughout this step.' : 'The result appears after the operation.'} Up to 160 characters per caption.</small>
       </div>
       <div className="studio-settings">
         <label>Selection<select value={range} onChange={e => pick(e.target.value)}>

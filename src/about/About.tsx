@@ -49,7 +49,7 @@ function StudioGuide() {
       <li>Open <em>Arithmetic</em>, choose <em>Simulate</em> and step through the initialization of <code>result</code>. Choose <em>Export</em>. For a macro demonstration, open <em>Macros</em> and choose <em>Preprocess</em> instead.</li>
       <li>Choose <em>Step range</em>. Set <em>First</em> to the step that evaluates <code>10 * 2</code> and <em>Last</em> to the step that stores <code>25</code> in <code>result</code>. Both steps count. If an execution step is missing, close the dialog and run that far first.</li>
       <li>Choose <em>Code + variables</em> and play the preview. Watch the highlight pause before the expression changes. Scrubbing here leaves the simulator at its original step.</li>
-      <li>Edit a caption to ask a question, or leave it automatic to show the answer after the change. An edit applies only to that step, even inside a loop. <em>Clear</em> hides one caption. <em>Reset caption</em> restores the automatic text. Uncheck <em>Caption</em> to hide all captions.</li>
+      <li>Edit <em>Preview</em> to ask a question and <em>Result</em> to explain the answer. Choose <em>Use the same caption for both</em> to keep the preview text throughout the step. An edit applies only to that step, even inside a loop. <em>Clear</em> blanks both fields for this step. <em>Reset caption</em> restores the automatic text. Uncheck <em>Caption</em> to hide all captions.</li>
       <li>Choose a format and select <em>Download</em> before closing the dialog, which clears caption edits.</li>
     </ol>
     <h2>Choose a format for PowerPoint</h2>

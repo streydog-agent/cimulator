@@ -97,8 +97,7 @@ function preprocess(step: PreprocessStep, done: boolean) {
   }
 }
 
-function caption({ after, plan, phase }: Sample) {
-  const done = phase === 'hold'
+function caption({ after, plan }: Sample, done:boolean) {
   if ('steps' in after) return after.step ? preprocess(after.step, done) : 'Preprocessing'
   const event = after.event
   if (!event) return 'Program ready'
@@ -111,8 +110,15 @@ function caption({ after, plan, phase }: Sample) {
     displayType(change.before.type) + ' to ' + displayType(change.target)
 }
 
-export function captionFor(sample: Sample): string {
-  const text = caption(sample)
+export interface CaptionEdit {
+  preview?: string
+  result?: string
+  shared?: boolean
+}
+
+export function captionFor(sample: Sample, edit?: CaptionEdit): string {
+  const done = sample.phase === 'hold' && !edit?.shared
+  const text = (done ? edit?.result : edit?.preview) ?? caption(sample,done)
   if (text.length <= 160) return text
   // Keep surrogate pairs intact when shortening a long diagnostic or expansion.
   return text.slice(0, 159).replace(/[\uD800-\uDBFF]$/, '') + '…'

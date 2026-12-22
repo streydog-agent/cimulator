@@ -134,7 +134,7 @@ export function scene(sample:Sample, a:Appearance, caption:string, measure:Measu
       rect({...focus,y:y+14,h:2},diagnostic?'operator':'accent',emphasis*opacity)
     }
     for (const {part,left,width} of pieces) {
-      const fade = part.active && moving ? .28+.72*Math.abs(2*progress-1) : 1
+      const fade = part.active && moving && code.replacing ? .28+.72*Math.abs(2*progress-1) : 1
       tokens.push(text(part.text,left,y,24,part.skipped?'muted':part.ink,width,false,fade*opacity))
       if (part.skipped) rect({x:left,y,w:width,h:2},'muted',opacity)
     }

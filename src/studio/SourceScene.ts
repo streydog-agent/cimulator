@@ -171,6 +171,8 @@ export function sourceRows(sample:Sample, settled:boolean, reduce:boolean, colum
   }
 
   const current = layoutAt(sample,settled)
+  const replacing = reduce && sample.phase === 'change' &&
+    current.activeText !== layoutAt(sample,!settled).activeText
   let rows = current.rows
   let top = current.first
   if (scroll < 1 && sample.cue.step > sample.plan.first) {
@@ -184,7 +186,7 @@ export function sourceRows(sample:Sample, settled:boolean, reduce:boolean, colum
       const step = {...before.step,header:parent}
       const closed = layoutAt({...sample,after:{...before,step}},true,-1)
       if (closed.activeRow >= 0 && previous.rows.length >= closed.rows.length) {
-        if (scroll < .7) return foldRows(previous,closed,count,ease(Math.min(1,scroll/.55)))
+        if (scroll < .7) return {...foldRows(previous,closed,count,ease(Math.min(1,scroll/.55))),replacing:false}
         top = closed.first + (current.first-closed.first)*ease((scroll-.7)/.3)
       }
     } else {
@@ -194,7 +196,7 @@ export function sourceRows(sample:Sample, settled:boolean, reduce:boolean, colum
   }
   const first = Math.floor(top)
   const offset = top-first
-  return {name:current.name,offset,rows:rows.slice(first,first+count+Math.ceil(offset))}
+  return {name:current.name,offset,replacing,rows:rows.slice(first,first+count+Math.ceil(offset))}
 }
 
 function buildRows(sample:Sample, settled:boolean, reduce:boolean, columns:number, count:number) {
@@ -206,6 +208,7 @@ function buildRows(sample:Sample, settled:boolean, reduce:boolean, columns:numbe
   const units = files && Object.keys(files).length > 1 ? layout(files).units : []
   const rows: Row[] = []
   let line = 1, col = 0, activeRow = -1
+  let activeText = ''
   function next(continuation = false) {
     const unit = units.find(u => line > u.lines && line <= u.lines + u.lineCount)
     const number = units.length ? unit && line-unit.lines : line
@@ -227,6 +230,7 @@ function buildRows(sample:Sample, settled:boolean, reduce:boolean, columns:numbe
         skipped = !!inline.skipped && offset >= inline.skipped.start && offset < inline.skipped.end
         offset += char.length
       }
+      if (active) activeText += char
       if (char === '\r') continue
       if (char === '\n') {
         if (!replacement) line++
@@ -261,5 +265,5 @@ function buildRows(sample:Sample, settled:boolean, reduce:boolean, columns:numbe
     }
   }
   const first = Math.max(0,Math.min(rows.length-count,activeRow-Math.floor(count/2)))
-  return {name,rows,first,activeRow}
+  return {name,rows,first,activeRow,activeText}
 }

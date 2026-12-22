@@ -19,6 +19,8 @@ dialog.studio {
 .studio input:not([type=range]),.studio select,.studio textarea {font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:6px;min-width:0;padding:7px;margin:0;flex:none}
 .studio input[type=number] {width:82px;cursor:text}
 .studio input[type=checkbox] {width:16px;height:16px}
+.studio-captions {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px;margin:8px 0}
+.studio-captions label {display:grid;gap:4px;min-width:0}
 .studio textarea {width:100%;resize:vertical}
 .studio small {color:var(--muted);font-size:13px;display:block}
 .studio summary {cursor:pointer;color:var(--accent)}
