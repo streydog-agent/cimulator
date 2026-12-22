@@ -52,7 +52,11 @@ test('the format string previews and animates into its global address before pri
   await step.click()
   const active = page.locator('.cm-reduction[data-active=true]').first()
   await expect(active).toHaveText('"Result: %d"')
-  await expect(active.locator('.cm-outgoing')).toHaveText('"Result: %d"')
+  // Check each animation frame. Playwright's assertion backoff can skip
+  // the entire outgoing span during the one-second preview delay.
+  await page.waitForFunction(() =>
+    document.querySelector('.cm-reduction[data-active=true] .cm-outgoing')?.textContent === '"Result: %d"',
+    undefined, {polling:'raf',timeout:5000})
   await expect(active).toHaveText(/^0x[0-9a-f]+$/i)
   await expect(page.locator('.operation')).toContainText('global memory')
 })
