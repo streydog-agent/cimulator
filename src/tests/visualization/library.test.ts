@@ -1,3 +1,6 @@
+import { projects } from '../../examples/projects'
+import { originalSource } from '../../language/parser/Project'
+import { prepareTrace } from '../../worker/prepareTrace'
 import { expect, test } from 'vitest'
 import { builtinSignature, builtins, headers } from '../../runtime/Builtins'
 import { tracePreprocess } from '../../language/lexer/Preprocess'
@@ -36,4 +39,38 @@ test('guarded includes skip repeated definitions, respect local files and replay
   expect(new ExecutionController(trace.output).currentView().libraries).toEqual(['stdio.h'])
   const local = tracePreprocess('#include "stdio.h"',{headers:{'stdio.h':'#define LOCAL 1'}})
   expect(local.steps.some(s=>s.library)).toBe(false)
+})
+
+test('stdint typedefs use exact widths and signedness and stay local to each translation unit', () => {
+  const checks = [8,16,32,64].flatMap(bits => [
+    'sizeof(int'+bits+'_t) == '+bits/8,
+    'sizeof(uint'+bits+'_t) == '+bits/8,
+    '(int'+bits+'_t)-1 < 0',
+    '(uint'+bits+'_t)-1 > 0',
+  ])
+  const source = '#include <stdint.h>\nint main(void){return '+checks.join(' && ')+';}'
+  const controller = new ExecutionController(source)
+  while (controller.stepForward()) { /* evaluate the C checks */ }
+  expect(controller.currentView().event).toMatchObject({ type:'ProgramReturned',value:{value:1} })
+  expect(() => new ExecutionController('int main(){uint16_t x;}')).toThrow(/Include <stdint.h>/)
+  const files = {'main.c':source,'other.c':'uint16_t x;'}
+  expect(() => new ExecutionController(originalSource(files),1000,undefined,files)).toThrow(/stdint.h/)
+  expect(() => new ExecutionController('#define _CIMULATOR_STDINT_H\n#include <stdint.h>\nuint8_t x; int main(){return 0;}')).toThrow(/stdint.h/)
+})
+
+test('Header Guards loads stdint once per unit and skips only the guarded body on the second visit', () => {
+  const files = projects['Header Guards']
+  const trace = prepareTrace({source:files['main.c'], files})
+  if ('error' in trace) throw Error(trace.error)
+  const steps = walkLibraries(trace.steps).steps
+  expect(steps.filter(s => s.title === 'Declare uint16_t')).toHaveLength(1)
+  const step = steps.find(s => s.title === 'Skip stdint.h')!
+  const {start,end} = step.header!.skipped!
+  const skipped = standardSources['stdint.h'].slice(start,end)
+  expect(skipped.match(/typedef/g)).toHaveLength(8)
+  expect(skipped).not.toMatch(/#ifndef|#endif/)
+  for (const unit of Object.values(trace.units!)) expect(unit.match(/#include <stdint.h>/g)).toHaveLength(1)
+  const vm = new ExecutionController(trace.program,1000,undefined,trace.units)
+  while (vm.stepForward()) { /* check expanded execution too */ }
+  expect(vm.currentView().io.output).toBe('Reading: 1024\n')
 })

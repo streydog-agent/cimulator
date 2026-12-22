@@ -22,7 +22,7 @@ In **Memory**, `word` occupies six bytes, `48 65 6C 6C 6F 00` in hex. The final 
 
 Each row is independent. For a runnable program, put the expression in `int main(void) { … }` after `char buf[8] = "A"; int n = 0;`. Input is the single character `7` followed by EOF. The last column describes effects and special cases. Where pointers are returned, the value `buf` means the address of the first element.
 
-Headers are optional in Cimulator. Include them for portable source. The simulator supplies declarations from a [registry](../src/runtime/Builtins.ts). It also accepts `<stdbool.h>`, `<stddef.h>`, `<stdint.h>` and `<limits.h>` without implementing every macro and typedef from those headers.
+Headers are optional for built-in function calls in Cimulator. Fixed-width integer typedefs require `<stdint.h>`. Include them for portable source. The simulator supplies declarations from a [registry](../src/runtime/Builtins.ts). It also accepts `<stdbool.h>`, `<stddef.h>`, `<stdint.h>` and `<limits.h>` without implementing every macro and typedef from those headers.
 
 ### `<stdio.h>`
 

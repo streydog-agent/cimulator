@@ -29,7 +29,7 @@ import { ExampleLibrary } from '../examples/ExampleLibrary'
 const icons: Partial<Record<Project, typeof FileCode>> = {
   'Bit masks': Binary, 'Float precision': ChartNoAxesColumn, 'Signed overflow': FlaskConical,
   'Function pointers': SquareFunction, 'Malloc and free': Layers, 'Struct padding': Brackets,
-  Workspace: FileCode, Statics: Layers, Headers: Files, Macros: Hash, Strings: TextQuote, Console: Terminal, Switch: ListTree,
+  Workspace: FileCode, Statics: Layers, Headers: Files, 'Header Guards': Brackets, Macros: Hash, Strings: TextQuote, Console: Terminal, Switch: ListTree,
   Arithmetic: Calculator, Functions: SquareFunction, Conditionals: GitBranch,
   Loops: Repeat2, Arrays: Brackets, Pointers: ArrowUpRight,
 }
@@ -249,7 +249,7 @@ export function App() {
           <b>C</b><span className="filename" title={filename}>{filename}</span>
           {!generated && docs.size === 1 && <button title="Add file" onClick={add}><FilePlus2/></button>}
           <small className="push" role="status">{notice}</small>
-          <button className="inspect pp-toggle" data-example={(active === 'Macros' || active === 'Headers') && !generated} title="Preprocess" aria-label="Preprocess" aria-pressed={panel === 'preprocess'}
+          <button className="inspect pp-toggle" data-example={(active === 'Macros' || active === 'Headers' || active === 'Header Guards') && !generated} title="Preprocess" aria-label="Preprocess" aria-pressed={panel === 'preprocess'}
             onClick={() => setPanel(panel === 'preprocess' ? null : 'preprocess')}><Hash/><span>Preprocess</span></button>
           <button className="inspect execute" title="Simulate" aria-pressed={panel === 'execution'}
             onClick={() => setPanel(panel === 'execution' ? null : 'execution')}><Play/><span>Simulate</span></button>
@@ -291,7 +291,7 @@ export function App() {
         </footer>
       </section>
       {panel && <Resize vertical label="Resize inspector" min={310} max={960} value={width || Math.round(Math.max(310, Math.min(510, innerWidth * .29)))} change={resize} reset={0}/>}
-      {panel === 'preprocess' && <PreprocessPanel key={active + current} source={source} editor={editor}
+      {panel === 'preprocess' && <PreprocessPanel guardLesson={active === 'Header Guards'} key={active + current} source={source} editor={editor}
         animate={animate} timing={timing} autoOpen={!!target} filename={current} files={files} addFiles={addFiles} close={() => setPanel(null)}
         run={(output, units) => {
           setExpandedFiles(units)

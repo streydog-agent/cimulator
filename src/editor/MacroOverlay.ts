@@ -14,12 +14,13 @@ interface Frame {
 // An inserted file is a single CodeMirror replacement. Decorate its own
 // text instead of applying header offsets to the caller's document.
 class HeaderWidget extends WidgetType {
-  constructor(readonly text: string, readonly header: NonNullable<PreprocessStep['header']>) {
+  constructor(readonly text: string, readonly header: NonNullable<PreprocessStep['header']>,
+    readonly preview = false, readonly duration = 0) {
     super()
   }
 
   eq(other: HeaderWidget) {
-    return this.header === other.header && this.text === other.text
+    return this.header === other.header && this.text === other.text && this.preview === other.preview
   }
 
   toDOM() {
@@ -29,7 +30,21 @@ class HeaderWidget extends WidgetType {
     const focus = document.createElement('span')
     focus.className = 'execution-active'
     focus.textContent = this.text.slice(start, end)
-    widget.append(this.text.slice(0, start), focus, this.text.slice(end))
+    // Keep the guard and #endif readable. A reverse step returns directly
+    // to the settled state, without replaying the forward preview.
+    const skipped = this.header.skipped
+    if (skipped && !this.preview) {
+      const body = document.createElement('span')
+      body.className = 'cm-skipped'
+      body.title = 'Skipped by the header guard'
+      body.textContent = this.text.slice(skipped.start, skipped.end)
+      if (this.duration) body.style.animation = 'strike-branch ' + this.duration + 'ms ease-out'
+      if (end <= skipped.start) {
+        widget.append(this.text.slice(0,start), focus, this.text.slice(end,skipped.start), body, this.text.slice(skipped.end))
+      } else {
+        widget.append(this.text.slice(0,skipped.start), body, this.text.slice(skipped.end,start), focus, this.text.slice(end))
+      }
+    } else widget.append(this.text.slice(0, start), focus, this.text.slice(end))
     // The editor can only scroll to the include site. The directive may
     // be many screens further down inside this replacement.
     requestAnimationFrame(() => {
@@ -60,7 +75,7 @@ export const macroOverlay = StateField.define<DecorationSet>({
         const text = effect.value.files?.[step.library]
         const {start,end} = step.range
         if (text && start >= 0 && end <= doc.length && start < end) {
-          marks.push(Decoration.replace({widget:new HeaderWidget(text, step.header)}).range(start,end))
+          marks.push(Decoration.replace({widget:new HeaderWidget(text, step.header, preview, duration)}).range(start,end))
           included.add(start)
         }
       }

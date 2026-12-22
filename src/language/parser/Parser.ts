@@ -1,3 +1,4 @@
+import { fixedWidth } from '../FixedWidth'
 import { projectTokens, type ProjectFiles } from './Project'
 import { preprocess, type PreprocessOptions } from '../lexer/Preprocess'
 import { SyntaxDiagnostic, type SourceRange, type Token } from '../lexer/Token'
@@ -28,10 +29,6 @@ export function parseProgram(source: string, files?: ProjectFiles) {
 
 type Alias = TypeRef & { extents?: number[] }
 type Binding = Alias | number | null
-const fixedWidth = new Map<string, TypeName>([
-  ['int8_t','signed char'], ['uint8_t','unsigned char'], ['int16_t','short'], ['uint16_t','unsigned short'],
-  ['int32_t','int'], ['uint32_t','unsigned int'], ['int64_t','long'], ['uint64_t','unsigned long'],
-])
 
 class Parser {
   // Typedef names and enumeration constants share the ordinary identifier namespace.
@@ -44,8 +41,7 @@ class Parser {
       const value = this.scopes[i].get(name)
       if (value !== undefined) return value
     }
-    const type = fixedWidth.get(name)
-    return type && { type, pointers: 0 }
+    return undefined
   }
 
   private bind(name: string, value: Binding) {
@@ -136,8 +132,12 @@ class Parser {
       if (this.match('typedef')) { this.typedef(); continue }
       const start = this.current.range
       if (this.current.kind === 'include') {
-        const text = this.take().text
+        const text = this.current.text
         const header = text.slice(text.search(/[<"]/) + 1, -1)
+        if (header === 'stdint.h') {
+          for (const [name,type] of fixedWidth) this.bind(name, { type, pointers: 0 })
+        }
+        this.take()
         items.push({ kind: 'Include', text, header, ...this.info(start) })
         continue
       }
@@ -177,7 +177,9 @@ class Parser {
 
   private startsType(text = this.current.text) {
     const binding = this.binding(text)
+    // Route a missing standard typedef through baseType's include diagnostic.
     return tags.has(text) || specifiers.has(text) || (binding && typeof binding === 'object')
+      || (binding === undefined && fixedWidth.has(text))
   }
 
   private identifier() {
@@ -263,6 +265,8 @@ class Parser {
       while (this.match('const')) immutable = true
       return immutable ? { ...resolved, constLevels: [...new Set([...(binding.constLevels ?? []), binding.pointers])] } : resolved
     }
+    if (fixedWidth.has(this.current.text) && binding === undefined)
+      this.fail('Include <stdint.h> before using ' + this.current.text + '.')
     while (specifiers.has(this.current.text)) {
       if (this.match('const')) immutable = true
       else words.push(this.take().text)

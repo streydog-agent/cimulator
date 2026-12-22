@@ -73,7 +73,9 @@ function overlay(sample: Sample, settled: boolean, reduce: boolean): Overlay {
       patches.set(range.start, {...range,text:text || '∅'})
     }
   }
-  return {name,source,focus:header?.range ?? active.range,replacements:[...patches.values()],strikes:[]}
+  const skipped = header?.skipped
+  const strikes = reduce && skipped && (settled || header.range.line !== 1) ? [skipped] : []
+  return {name,source,focus:header?.range ?? active.range,replacements:[...patches.values()],strikes}
 }
 
 // Use the language lexer for C. Token pasting and partially expanded directives

@@ -23,6 +23,7 @@ interface Props {
   close: () => void
   animate: boolean
   timing: Timing
+  guardLesson: boolean
   autoOpen: boolean
   run: (output: string, units?: Record<string, string>) => void
 }
@@ -68,7 +69,7 @@ export function PreprocessPanel(props: PanelProps) {
   </section>
 }
 
-function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, timing, show }: Props & TraceRequest & {show: () => void}) {
+function Walkthrough({ guardLesson, source, editor, files, filename, run, autoOpen, animate, timing, show }: Props & TraceRequest & {show: () => void}) {
   const [attempt, retry] = useState(0)
   const [result, setResult] = useState<TraceResult>()
   const [index, setIndex] = useState(0)
@@ -78,7 +79,7 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
   const [notice, notify] = useState('')
   const body = useRef<HTMLDivElement>(null)
   const compact = result && !('error' in result) ? result : undefined
-  const [walk, setWalk] = useSetting<boolean>('walk-standard-headers', false)
+  const [walk, setWalk] = useSetting<boolean>(guardLesson ? 'walk-guard-lesson' : 'walk-standard-headers', guardLesson)
   const libraries = useMemo(() => [...new Set(compact?.steps.flatMap(s => s.library ? [s.library] : []))], [compact])
   const displayFiles = useMemo(() => ({
     ...Object.fromEntries(libraries.map(name => [name,standardSources[name]])), ...files,
@@ -163,7 +164,7 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
     const range = step?.range ?? error?.range
     const forward = index === previousIndex.current + 1
     previousIndex.current = index
-    const { preview, reduction } = timingAt(timing, speed, animate && forward && !!step?.reduction)
+    const { preview, reduction } = timingAt(timing, speed, animate && forward && (!!step?.reduction || !!step?.header?.skipped && step.header.range.line === 1))
     const effects = [
       macroFrame.of(trace && index ? { steps: trace.steps, files: displayFiles, index, preview: preview > 0, duration: reduction } : null),
       highlightOperation.of(error?.range ? { range: error.range, animate: false, error: true } : null),

@@ -178,7 +178,7 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
           // The parser resolves this marker through the built-in registry.
           // Emitting the display prototypes as user functions would redeclare them.
           const text = '#include ' + spelling
-          emit([{ ...first, gap: '', text, spelling: undefined, range, include: true }])
+          if (!skipped) emit([{ ...first, gap: '', text, spelling: undefined, range, include: true }])
           record('include', skipped ? guard + ' is already defined. Skip the guarded contents.' :
             library ? 'Read the declarations and macros from ' + header + '.' :
             'Keep the header for simulator library resolution.', text, definitions, library)

@@ -23,7 +23,7 @@ export interface PreprocessStep {
   reduction?: boolean
   commit?: boolean
   path?: string[]
-  header?: { filename: string; range: SourceRange }
+  header?: { filename: string; range: SourceRange; skipped?: { start: number; end: number } }
 }
 
 interface Macro {

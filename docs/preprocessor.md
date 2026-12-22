@@ -8,7 +8,13 @@ Open **Macros → Preprocess** and expand `<stdio.h>` to inspect its read-only s
 
 Open **Defines** and expand a header name to see its active definitions. For example, `stdio.h` supplies `NULL`, `EOF` and a guard named `_CIMULATOR_STDIO_H`. Include it twice to see the second guard skip the contents. In execution, expand the read-only header to inspect a prototype without stepping into a built-in implementation.
 
-Cimulator generates these teaching headers from its supported macros and function signatures. They cover `ctype.h`, `limits.h`, `math.h`, `stdbool.h`, `stddef.h`, `stdint.h`, `stdio.h`, `stdlib.h` and `string.h`. Student files with matching names retain priority. The expanded program keeps a compact include marker. Function declarations are resolved by the simulator and headers remain optional.
+Cimulator generates these teaching headers from its supported macros and function signatures. They cover `ctype.h`, `limits.h`, `math.h`, `stdbool.h`, `stddef.h`, `stdint.h`, `stdio.h`, `stdlib.h` and `string.h`. Student files with matching names retain priority. The expanded program keeps a compact include marker. The simulator supplies built-in function declarations even when their headers are omitted. Include `<stdint.h>` to bring the fixed-width type names into scope.
+
+## Header Guards example
+
+Open **Header Guards → Preprocess** on `main.c`. The lesson starts with **Step into standard headers** enabled and remembers its setting separately. Both `sensor.h` and `display.h` include `<stdint.h>` to declare functions using `uint16_t`. The first visit sets the guard and declares the types. On the second visit, the guard is already defined. Watch the body get crossed out between `#ifndef` and `#endif`. Use **Jump to expansion** to find **Skip stdint.h** or rewind to inspect the first visit.
+
+Choose **Output → Run project** to print the reading. The function definitions live in `devices.c`, which starts with its own set of macros and typedefs. Try reversing the two includes in `main.c` to see that either header can supply the dependency first.
 
 ## Inspect active definitions
 

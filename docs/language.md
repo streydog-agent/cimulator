@@ -164,7 +164,7 @@ int main(void) {
 }
 ```
 
-**Returns 5.** An enum constant without an explicit value starts at zero or follows the previous value by one. The inspector shows `BYTES (4)`. Equal-valued names appear together. An unnamed value appears numerically. Cimulator uses signed 32-bit `int` for enums. The fixed-width aliases `int8_t` through `int64_t` and their unsigned counterparts correspond to signed or unsigned char, short, int and long.
+**Returns 5.** An enum constant without an explicit value starts at zero or follows the previous value by one. The inspector shows `BYTES (4)`. Equal-valued names appear together. An unnamed value appears numerically. Cimulator uses signed 32-bit `int` for enums. Include `<stdint.h>` in each translation unit that uses fixed-width integers, directly or through another header. The fixed-width aliases `int8_t` through `int64_t` and their unsigned counterparts correspond to signed or unsigned char, short, int and long.
 
 In **Memory**, both union members start at offset zero. Watch the shared bytes change from `2A 00 00 00` to `2A 01 00 00`. The active member follows writes, including writes through pointers. Other interpretations depend on the stored representation and may be invalid on other targets. Rewind the write to restore both the bytes and the active member.
 
