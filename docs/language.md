@@ -94,9 +94,9 @@ Globals and block statics are allocated before the body of `main` runs. The simu
 
 ### Follow a call across files
 
-Open **Headers**, select **Simulate**, and enable **Linker follow** in Execution. Step through the call to `add_points`. In **Unexpanded**, the extra step highlights `#include "score.h"` in the caller. In **Expanded**, it highlights the prototype copied from that header. The next step opens a frame at the definition in `score.c`. Step back to revisit the declaration.
+Open **Headers**, select **Simulate**, and enable **Linker follow** in Execution. The first stop highlights the call to `add_points` in `main.c`. Step forward to see its declaration. In **Unexpanded**, Cimulator highlights `#include "score.h"` in the caller. In **Expanded**, it highlights the prototype copied from that header. The next step opens a frame at the definition in `score.c`. Step back to revisit the declaration.
 
-This is a teaching aid. A normal C build resolves external references during linking. The running program does not search headers on each call. Cimulator adds a stop only when the caller has a preceding prototype for a definition in another translation unit. The setting defaults to off and is saved locally. Switching it restarts the timeline and clears its bookmarks.
+This is a teaching aid. A normal C build resolves external references during linking. The running program does not search headers on each call. Cimulator adds these stops only when the caller has a preceding prototype for a definition in another translation unit. The setting defaults to off and is saved locally. Switching it restarts the timeline and clears its bookmarks.
 
 A faint italic `extern` in Expanded marks implicit external linkage on included function prototypes. It is an editor annotation, independent of Linker follow. It never changes the source, copied code or compiled tokens. Explicit `extern` and functions with internal linkage keep their original spelling.
 

@@ -116,7 +116,7 @@ function ExecutionSession({ source, files, editor, animate, setAnimate, timing, 
       }),
       EditorView.scrollIntoView(event?.type === 'BranchSelected' && event.skippedElse
         ? event.skippedElse.start : range.start,
-        event?.type === 'LinkerFollow' || (event?.type === 'FunctionEntered' && event.focus)
+        event?.type === 'CallSite' || event?.type === 'LinkerFollow' || (event?.type === 'FunctionEntered' && event.focus)
           ? { y: 'center' } : undefined),
     ] })
   }

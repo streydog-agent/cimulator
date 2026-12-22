@@ -23,6 +23,7 @@ export function describe(event: ExecutionEvent, source: string) {
     case 'HeapResized': return 'Resized to ' + event.size + ' bytes at ' + hex(event.address)
     case 'FunctionResolved': return 'Resolved function pointer → ' + event.name
     case 'ElementsSwapped': return 'Swapped elements ' + event.left + ' and ' + event.right
+    case 'CallSite': return 'About to call ' + event.name + '()'
     case 'LinkerFollow': return 'Linker follow · ' + event.name + '() declared here → defined in ' + event.definitionFile
     case 'FunctionEntered': return 'Called ' + event.name
     case 'ParameterBound': return 'Bound ' + event.name + ' = ' + display(event.value)

@@ -25,6 +25,13 @@ test.each([true,false])('linker follow is a reversible stop before entry, expand
   expect(view.event).toMatchObject({type:'LinkerFollow', name:'twice', definitionFile:'maths.c', range:{file:'main.c'}})
   expect(source.slice(view.event.range.start,view.event.range.end)).toBe(expanded ? 'int twice(int n);' : '#include "outer.h"')
   expect(view.calls).toHaveLength(1)
+  const call = session({type:'STEP_BACKWARD'})
+  if (call.type !== 'STATE' || !call.event) throw Error('Missing call site')
+  expect(call.event).toMatchObject({type:'CallSite',name:'twice',range:{file:'main.c'}})
+  expect(source.slice(call.event.range.start, call.event.range.end)).toBe('twice(n++)')
+  expect(call.calls).toEqual(view.calls)
+  expect(call.allocations).toEqual(view.allocations)
+  expect(forward()).toMatchObject({event:view.event})
   const entry = forward()
   expect(entry).toMatchObject({event:{type:'FunctionEntered',range:{file:'maths.c'}}})
   expect(session({type:'STEP_BACKWARD'})).toMatchObject({event:view.event})
@@ -44,7 +51,8 @@ test('hint offsets belong only to implicit external prototypes emitted by header
 test('ordinary execution and same-file calls skip the teaching step', () => {
   for (const [units,enabled] of [[files,false],[{'main.c':'int f(void); int f(){return 4;} int main(){return f();}'},true]] as const) {
     const vm = new ExecutionMachine(originalSource(units),100,units,undefined,enabled)
-    for (let event = vm.stepForward(); event; event = vm.stepForward()) expect(event.type).not.toBe('LinkerFollow')
+    for (let event = vm.stepForward(); event; event = vm.stepForward())
+      expect(['CallSite','LinkerFollow']).not.toContain(event.type)
   }
 })
 

@@ -20,7 +20,7 @@ import { addressOf, decay, locate, operate, shift } from './Pointers'
 import { cast, literal, character, convert, declaredType, int, numeric, ResourceLimit, unary, UndefinedBehavior, type ObserveConversion, type RuntimeValue } from './Values'
 
 interface EvaluationFrame {
-  followed?: boolean
+  linkerStage?: 'call' | 'declaration'
   target?: RuntimeValue
   callback?: boolean
   algorithm?: AlgorithmState
@@ -590,12 +590,16 @@ export class ExecutionMachine {
               (fn && this.state.calls.some(call => this.definition(call.callSite, call.targetId) === fn)
                 ? 'Check that recursion reaches its base case.' : 'Try reducing the nesting depth.'),
           }
-          // A teaching stop after argument evaluation, before allocating the
+          // Teaching stops after argument evaluation, before allocating the
           // callee frame. Use the caller's declaration of the resolved symbol.
-          if (this.state.linkerFollow && !top.followed && fn?.range.file && node.range.file) {
+          if (this.state.linkerFollow && top.linkerStage !== 'declaration' && fn?.range.file && node.range.file) {
             const declaration = this.checked.prototypes.get(fn.id)?.get(node.range.file)
             if (declaration && declaration.range.start < node.range.start) {
-              top.followed = true
+              if (!top.linkerStage) {
+                top.linkerStage = 'call'
+                return { type: 'CallSite', name }
+              }
+              top.linkerStage = 'declaration'
               return { type: 'LinkerFollow', name, focus: declaration.range, definitionFile: fn.range.file }
             }
           }
@@ -607,7 +611,7 @@ export class ExecutionMachine {
           scopes.push({ id: fn?.body.id ?? node.id, variables: new Map() })
           top.phase = 'children'
           return { type: 'FunctionEntered', name, frameId: id,
-            ...(top.followed && fn && { focus: { ...fn.range, end: fn.body.range.start } }) }
+            ...(top.linkerStage === 'declaration' && fn && { focus: { ...fn.range, end: fn.body.range.start } }) }
         }
         if (!fn) {
           if (top.phase === 'finish') return this.complete(lib!.result === 'void' ? undefined : values.at(-1))

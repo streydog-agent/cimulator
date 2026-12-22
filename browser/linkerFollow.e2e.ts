@@ -16,6 +16,9 @@ test('linker follow visits the caller declaration before the definition in both 
     await expect(hints).toHaveCount(expanded ? 2 : 0)
     // Declare and initialize score, enter main, then follow the call.
     for (let i = 0; i < 4; i++) await button('Step forward').click()
+    const call = 'add_points(2)' // BONUS has already been evaluated.
+    await expect(focus).toHaveText(call)
+    await button('Step forward').click()
     await expect(page.locator('.operation')).toContainText('Linker follow')
     await expect(focus).toHaveText(expanded ? 'void add_points(int points);' : '#include "score.h"')
     await button('Step forward').click()
@@ -23,6 +26,8 @@ test('linker follow visits the caller declaration before the definition in both 
     await expect(page.locator('.execution .location').first()).toContainText('score.c')
     await button('Step backward').click()
     await expect(page.locator('.operation')).toContainText('Linker follow')
+    await button('Step backward').click()
+    await expect(focus).toHaveText(call)
   }
   await follow.uncheck()
   // Declare and initialize score, enter main, then follow the call.
