@@ -9,6 +9,7 @@ export interface Sample {
   cue: Cue
   phase: 'highlight' | 'pause' | 'change' | 'hold'
   progress: number
+  scroll: number
   plan: ExportPlan
 }
 export interface Appearance {

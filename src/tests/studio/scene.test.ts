@@ -115,3 +115,21 @@ test('preprocessor exports paste nested headers into the caller and strike only 
   expect(skipped).toContain('typedef unsigned short uint16_t;')
   expect(skipped).not.toMatch(/DISPLAY_H|void display|#endif/)
 })
+
+test('long source pans ease in and out, independent of seek order and reduced motion', () => {
+  const request = {source:Array.from({length:36},(_,i)=>'#define N'+i+' '+i).join('\n')}
+  const recording = preprocessRecording('scroll',request,prepareTrace(request))
+  const clip = timeline(recording,{first:1,last:36,runId:'scroll',revision:0})
+  const cue = clip.plan.cues[18]
+  function position(ms:number,reducedMotion=false) {
+    const sample = {...clip.at(cue.startMs+ms),plan:clip.plan}
+    return scene(sample,{...appearance,reducedMotion},'Define').highlights[0].y
+  }
+  const start = position(0), finish = position(600)
+  expect(start-finish).toBe(36)
+  expect(position(300)).toBe((start+finish)/2)
+  expect(position(150)).toBeGreaterThan(start-9)
+  expect(position(450)).toBeLessThan(finish+9)
+  expect(position(0,true)).toBe(finish)
+  expect(position(300)).toBe(start-18)
+})

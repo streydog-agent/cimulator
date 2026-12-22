@@ -72,10 +72,9 @@ async function gif(job: ExportJob) {
   for (let i = 0; i < count; i++) {
     signal.throwIfAborted()
     const ms = frameTime(plan,i,fps)
-    // The pause and hold are static. Avoid recapturing the same full-size
-    // canvas every tick. Delays still reflect the original frame indices.
-    const {cue,phase} = cueAt(plan,ms)
-    const key = phase === 'pause' || phase === 'hold' ? cue.step + phase : undefined
+    // The early pause can still be scrolling. Only reuse settled frames.
+    const {cue,phase,scroll} = cueAt(plan,ms)
+    const key = (phase === 'pause' && scroll === 1) || phase === 'hold' ? cue.step + phase : undefined
     if (key && key === still) continue
     still = key
     await job.draw(ms)

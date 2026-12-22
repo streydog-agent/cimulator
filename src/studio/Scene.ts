@@ -93,13 +93,16 @@ export function scene(sample:Sample, a:Appearance, caption:string, measure:Measu
   const output = a.console && 'io' in state ? state.io.output : ''
   const log = diagnostic || output
   const end = bottom-(log ? 116 : 0)
-  const code = sourceRows(sample,settled,a.reductions,Math.floor((right-108)/measure('0',24)),Math.floor((end-76)/36))
+  const scroll = a.reducedMotion ? 1 : sample.scroll
+  const count = Math.floor((end-76)/36)
+  const code = sourceRows(sample,settled,a.reductions,Math.floor((right-108)/measure('0',24)),count,scroll)
   text(code.name,40,49,21,'accent',right-260,true)
   const step = 'Step '+sample.cue.step
   text(step,right-measure(step,19),49,19,'muted',180)
   rect({x:40,y:76,w:right-40,h:1},'line')
+  const codeStart = paint.length
   code.rows.forEach((row,index) => {
-    const y = 103+index*36
+    const y = 103+(index-code.offset)*36
     if (row.title) {
       text(row.title,40,y,19,'function',right-44,true)
       return
@@ -135,6 +138,7 @@ export function scene(sample:Sample, a:Appearance, caption:string, measure:Measu
       if (part.skipped) rect({x:left,y,w:width,h:2},'muted')
     }
   })
+  const codeEnd = paint.length
   if (log) {
     const lines = wrap((diagnostic ? log.slice(0,1200) : log.slice(-1200)).trimEnd(),Math.floor((right-56)/12))
     rect({x:40,y:end+4,w:right-40,h:102},'panel')
@@ -226,7 +230,7 @@ export function scene(sample:Sample, a:Appearance, caption:string, measure:Measu
       text(line,640-w/2,638+(i-(lines.length-1)/2)*33,size,'text',w)
     })
   }
-  return { paint,highlights,tokens,addresses,frames }
+  return { paint,highlights,tokens,addresses,frames,codeStart,codeEnd,codeHeight:count*36 }
 }
 
 export function drawScene(ctx:CanvasRenderingContext2D,sample:Sample,appearance:Appearance,caption:string) {
@@ -244,8 +248,8 @@ export function drawScene(ctx:CanvasRenderingContext2D,sample:Sample,appearance:
       ctx.font = font(size)
       return ctx.measureText(text).width
     }
-    const {paint} = scene(sample,appearance,caption,measure)
-    for (const item of paint) {
+    const {paint,codeStart,codeEnd,codeHeight} = scene(sample,appearance,caption,measure)
+    const draw = (item:Paint) => {
       ctx.fillStyle = colors[item.color]
       ctx.globalAlpha = item.alpha
       if (item.text === undefined) ctx.fillRect(item.x,item.y,item.w,item.h)
@@ -254,5 +258,14 @@ export function drawScene(ctx:CanvasRenderingContext2D,sample:Sample,appearance:
         ctx.fillText(item.text,item.x,item.y+item.h/2,item.w)
       }
     }
+    for (let i=0;i<codeStart;i++) draw(paint[i])
+    ctx.save()
+    try {
+      ctx.beginPath()
+      ctx.rect(0,85,1280,codeHeight)
+      ctx.clip()
+      for (let i=codeStart;i<codeEnd;i++) draw(paint[i])
+    } finally { ctx.restore() }
+    for (let i=codeEnd;i<paint.length;i++) draw(paint[i])
   } finally { ctx.restore() }
 }

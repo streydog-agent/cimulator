@@ -78,7 +78,10 @@ export function cueAt(plan: ExportPlan, ms: number) {
   const boundaries = [0,12,44,64,100].map(percent => Math.round(cue.durationMs * percent / 100))
   const index = phases.findIndex((_,i) => offset < boundaries[i+1] || i === 3)
   const progress = (offset - boundaries[index]) / (boundaries[index+1] - boundaries[index])
-  return { cue, phase: phases[index], progress }
+  // Settle before the change phase so the next operation is readable.
+  const scrollMs = Math.min(650,cue.durationMs*.3)
+  const scroll = cue.step === plan.first ? 1 : Math.min(1,offset/scrollMs)
+  return { cue, phase: phases[index], progress, scroll }
 }
 
 export function timeline<T>(recording: Recording<T>, selection: Selection, timing: Timing = {}, signal?: AbortSignal) {

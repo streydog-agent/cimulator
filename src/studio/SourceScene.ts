@@ -121,22 +121,43 @@ function syntax(source: string) {
 // once the preview and export job have released their plan.
 const syntaxCache = new WeakMap<Sample['plan'],Map<string,ReturnType<typeof syntax>>>()
 
-// During playback many frames share the same rows. Keep just one pair
-// per plan, invalidating on step or geometry changes (including captions).
-const rowsCache = new WeakMap<Sample['plan'], {key:string; frames:Map<boolean, ReturnType<typeof buildRows>>}>()
+// Cache layouts, never scroll positions. A seek or an out-of-order export
+// must reproduce the same fractional row offset as continuous playback.
+const rowsCache = new WeakMap<Sample['plan'], {key:string; frames:Map<number, ReturnType<typeof buildRows>>}>()
 
-export function sourceRows(sample:Sample, settled:boolean, reduce:boolean, columns:number, count:number) {
+export function sourceRows(sample:Sample, settled:boolean, reduce:boolean, columns:number, count:number, scroll = 1) {
   const key = [sample.cue.eventId,reduce,columns,count].join('/')
   let cached = rowsCache.get(sample.plan)
   if (cached?.key !== key) {
     cached = {key,frames:new Map()}
     rowsCache.set(sample.plan,cached)
   }
-  const frame = cached.frames.get(settled)
-  if (frame) return frame
-  const result = buildRows(sample,settled,reduce,columns,count)
-  cached.frames.set(settled,result)
-  return result
+  const frames = cached.frames
+  function layoutAt(state:Sample, done:boolean) {
+    const id = state.cue.step*2 + Number(done)
+    let layout = frames.get(id)
+    if (!layout) {
+      layout = buildRows(state,done,reduce,columns,count)
+      frames.set(id,layout)
+    }
+    return layout
+  }
+
+  const current = layoutAt(sample,settled)
+  let rows = current.rows
+  let top = current.first
+  if (scroll < 1 && sample.cue.step > sample.plan.first) {
+    const cue = sample.plan.cues[sample.cue.step - sample.plan.first - 1]
+    const previous = layoutAt({...sample,cue,after:sample.before},true)
+    const eased = scroll*scroll*(3-2*scroll)
+    top = previous.first + (current.first-previous.first)*eased
+    // When a long include disappears, scroll back over its expanded lines
+    // so the bottom of the pane never turns into empty space.
+    if (previous.first > Math.max(0,rows.length-count)) rows = previous.rows
+  }
+  const first = Math.floor(top)
+  const offset = top-first
+  return {name:current.name,offset,rows:rows.slice(first,first+count+Math.ceil(offset))}
 }
 
 function buildRows(sample:Sample, settled:boolean, reduce:boolean, columns:number, count:number) {
@@ -203,5 +224,5 @@ function buildRows(sample:Sample, settled:boolean, reduce:boolean, columns:numbe
     }
   }
   const first = Math.max(0,Math.min(rows.length-count,activeRow-Math.floor(count/2)))
-  return {name, rows:rows.slice(first,first+count)}
+  return {name,rows,first}
 }
