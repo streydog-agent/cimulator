@@ -1,28 +1,63 @@
 import { StateEffect, StateField, type Range } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import type { PreprocessStep } from '../language/lexer/Preprocess'
+import { originalSource } from './OriginalSource'
 import { ReductionWidget } from './ReductionWidget'
 
 interface Frame {
   steps: PreprocessStep[]
   index: number
   files?: Record<string, string>
-  collapsing?: boolean
+  include?: { text: string; parent?: PreprocessStep['header']; outgoing: boolean; skipped?: {start: number; end: number} }
   preview?: boolean
   duration?: number
+}
+
+function wrapParents(widget: HTMLElement, files: Frame['files'], parent: PreprocessStep['header']) {
+  for (; parent; parent = parent.parent) {
+    const source = files?.[parent.filename]
+    if (source === undefined) break
+    widget.prepend(source.slice(0, parent.range.start))
+    widget.append(source.slice(parent.range.end).trimEnd())
+  }
+}
+
+// Fade only the replaced lines. Keeping both sizes in a measuring grid
+// would animate the height of the entire header on every transition.
+class IncludeWidget extends WidgetType {
+  constructor(readonly include: NonNullable<Frame['include']>, readonly files: Frame['files'],
+    readonly original: string, readonly duration: number) { super() }
+
+  toDOM(view: EditorView) {
+    const widget = document.createElement('span')
+    widget.className = 'cm-reduction'
+    const body = widget.appendChild(document.createElement('span'))
+    const { text, skipped } = this.include
+    if (skipped) {
+      const strike = document.createElement('span')
+      strike.className = 'cm-skipped'
+      strike.textContent = text.slice(skipped.start, skipped.end)
+      body.append(text.slice(0, skipped.start), strike, text.slice(skipped.end))
+    } else body.textContent = text || '∅'
+    body.className = 'cm-include-fade'
+    const opacity = this.include.outgoing ? [1, .28] : [.28, 1]
+    body.animate({ opacity }, { duration: this.duration / 2, fill: 'both' })
+    wrapParents(widget, this.files, this.include.parent)
+    view.plugin(originalSource)?.bind(body, this.original)
+    return widget
+  }
 }
 
 // An inserted file is a single CodeMirror replacement. Decorate its own
 // text instead of applying header offsets to the caller's document.
 class HeaderWidget extends WidgetType {
   constructor(readonly text: string, readonly header: NonNullable<PreprocessStep['header']>,
-    readonly files?: Frame['files'], readonly preview = false, readonly duration = 0,
-    readonly collapse?: ReductionWidget) {
+    readonly files?: Frame['files'], readonly preview = false, readonly duration = 0) {
     super()
   }
 
   eq(other: HeaderWidget) {
-    return this.collapse === other.collapse && this.files === other.files && this.header === other.header && this.text === other.text && this.preview === other.preview
+    return this.files === other.files && this.header === other.header && this.text === other.text && this.preview === other.preview
   }
 
   toDOM(view: EditorView) {
@@ -35,27 +70,19 @@ class HeaderWidget extends WidgetType {
     // Keep the guard and #endif readable. A reverse step returns directly
     // to the settled state, without replaying the forward preview.
     const skipped = this.header.skipped
-    if (this.collapse) widget.append(this.collapse.toDOM(view))
-    else if (skipped && !this.preview) {
+    if (skipped && (!this.preview || this.header.range.line !== 1)) {
       const body = document.createElement('span')
       body.className = 'cm-skipped'
       body.title = 'Skipped by the header guard'
       body.textContent = this.text.slice(skipped.start, skipped.end)
-      if (this.duration) body.style.animation = 'strike-branch ' + this.duration + 'ms ease-out'
+      if (this.duration && this.header.range.line === 1) body.style.animation = 'strike-branch ' + this.duration + 'ms ease-out'
       if (end <= skipped.start) {
         widget.append(this.text.slice(0,start), focus, this.text.slice(end,skipped.start), body, this.text.slice(skipped.end))
       } else {
         widget.append(this.text.slice(0,skipped.start), body, this.text.slice(skipped.end,start), focus, this.text.slice(end))
       }
     } else widget.append(this.text.slice(0, start), focus, this.text.slice(end))
-    // Wrap the highlighted child with each parent's original source. Only
-    // the nested include line disappears, even when two files share a child.
-    for (let parent = this.header.parent; parent; parent = parent.parent) {
-      const source = this.files?.[parent.filename]
-      if (source === undefined) break
-      widget.prepend(source.slice(0, parent.range.start))
-      widget.append(source.slice(parent.range.end).trimEnd())
-    }
+    wrapParents(widget, this.files, this.header.parent)
     // The editor can only scroll to the include site. The directive may
     // be many screens further down inside this replacement.
     requestAnimationFrame(() => {
@@ -82,19 +109,17 @@ export const macroOverlay = StateField.define<DecorationSet>({
       const marks: Range<Decoration>[] = []
       // Keep the inserted header on screen while its directives are processed.
       const included = new Set<number>()
-      if (step?.library && step.header?.filename === step.library) {
-        const text = effect.value.files?.[step.library]
+      const { include, files } = effect.value
+      if (include && step && step.range.start >= 0 && step.range.end <= doc.length) {
+        const { start, end } = step.range
+        const widget = new IncludeWidget(include, files, doc.sliceString(start, end), duration)
+        marks.push(Decoration.replace({widget}).range(start, end))
+        included.add(start)
+      } else if (step?.library && step.header?.filename === step.library) {
+        const text = files?.[step.library]
         const {start,end} = step.range
         if (text && start >= 0 && end <= doc.length && start < end) {
-          const files = effect.value.files
-          const parent = step.header.parent
-          const directive = parent
-            ? files?.[parent.filename]?.slice(parent.range.start, parent.range.end)
-            : doc.sliceString(start, end)
-          const collapse = effect.value.collapsing && directive
-            ? new ReductionWidget(index, directive, false, directive, text, duration)
-            : undefined
-          const widget = new HeaderWidget(text, step.header, files, preview, duration, collapse)
+          const widget = new HeaderWidget(text, step.header, files, preview, duration)
           marks.push(Decoration.replace({widget}).range(start,end))
           included.add(start)
         }

@@ -1,3 +1,4 @@
+import { includeTransition } from '../visualization/IncludeTransition'
 import type { SourceRange } from '../language/lexer/Token'
 import { lex } from '../language/lexer/Lexer'
 import { layout } from '../language/parser/Project'
@@ -62,15 +63,11 @@ function overlay(sample: Sample, settled: boolean, reduce: boolean): Overlay {
   const active = after.step!
   // Give the include and the last directive in its child the same
   // before/after frames as a top-level insertion and reduction.
-  const next = after.steps[after.index]
-  const child = next?.header
   const site = active.header
-  const entering = reduce && active.kind === 'include' && site && child?.parent &&
-    child.parent.filename === site.filename && child.parent.range.start === site.range.start &&
-    next.range.start === active.range.start
-  const leaving = reduce && site?.parent && next?.range.start === active.range.start &&
-    (child?.filename === site.parent.filename || next.kind === 'included')
-  const header = settled && entering ? child : settled && leaving ? site.parent : site
+  const transition = reduce ? includeTransition(active, after.steps[after.index]) : undefined
+  const entering = transition?.entering
+  const leaving = transition?.leaving
+  const header = settled && transition ? entering ?? leaving?.parent : site
   const name = after.filename
   const source = plan.source
   const patches = new Map<number, Patch>()
