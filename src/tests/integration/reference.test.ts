@@ -42,7 +42,7 @@ test.each(rows)('$expression returns $expected and replays from a sparse checkpo
   expect(final.event).toMatchObject({ type: 'ProgramReturned', value: { value: 1 } })
   const outputs: Record<string, string> = { printf: '007', putchar: 'A', puts: 'Hi\n' }
   expect(final.io.output).toBe(outputs[name] ?? '')
-  while (controller.position.step) controller.stepBackward()
+  controller.seek(0)
   expect(controller.getCurrentState()).toEqual(initial)
   while (controller.stepForward()) { /* replay */ }
   expect(controller.getCurrentState()).toEqual(final)

@@ -25,6 +25,7 @@ test('nested reductions preserve exact source separately from animated operands 
       const second = calls.value!.spec.widget
       expect([first.original, second.original]).toEqual([call, call])
       expect(first.id).not.toBe(second.id)
+      expect(second.previous).toBeUndefined()
       inspectedCalls = true
     }
     if (doc.sliceDoc(range.start, range.end) !== sum) continue

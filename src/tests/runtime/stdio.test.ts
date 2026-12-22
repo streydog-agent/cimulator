@@ -77,16 +77,13 @@ test.each([1, 32 * 1024 * 1024])('input is a branchable, reversible event at bud
 test('worker resets to predefined input and lets a new branch close stdin interactively', () => {
   const handle = createSession()
   const initial = handle({ type: 'LOAD_PROGRAM', source: program('return getchar();'), input: 'z' })
-  const step = () => handle({ type: 'STEP_FORWARD' })
-  for (let i=0; i<10; i++) step()
-  expect(step()).toMatchObject({ event: { type: 'ProgramReturned', value: { value: 122 } } })
+  const advance = () => handle({ type: 'FAST_FORWARD' })
+  expect(advance()).toMatchObject({ event: { type: 'ProgramReturned', value: { value: 122 } } })
   expect(handle({ type: 'RESET' })).toEqual(initial)
   handle({ type: 'INPUT', text: '', eof: false })
-  for (let i=0; i<10; i++) step()
-  expect(step()).toMatchObject({ status: 'waiting' })
+  expect(advance()).toMatchObject({ status: 'waiting' })
   handle({ type: 'INPUT', text: '', eof: true })
-  for (let i=0; i<10; i++) step()
-  expect(step()).toMatchObject({ event: { type: 'ProgramReturned', value: { value: -1 } } })
+  expect(advance()).toMatchObject({ event: { type: 'ProgramReturned', value: { value: -1 } } })
 })
 
 test('console limits are explicit and leave the current streams intact', () => {

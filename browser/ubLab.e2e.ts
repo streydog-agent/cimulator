@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { labNames } from '../src/examples/ubLab'
 
 test('runtime lab preserves independent drafts while rewinding and fixing a fault', async ({page}) => {
   await page.setViewportSize({width:375, height:812})
@@ -6,7 +7,9 @@ test('runtime lab preserves independent drafts while rewinding and fixing a faul
   const button = (name: string) => page.getByRole('button', { name, exact:true })
   await button('Browse examples').click()
   await page.getByLabel('Topic', {exact:true}).selectOption('Undefined behavior lab')
-  await expect(page.locator('.lesson-grid button')).toHaveCount(9)
+  const cards = page.locator('.lesson-grid button')
+  await expect(cards).toHaveCount(labNames.length)
+  expect(await cards.evaluateAll(items => items.map(item => item.getAttribute('aria-label')).sort())).toEqual([...labNames].sort())
   await page.getByLabel('Search examples').fill('alias')
   await button('Use after free').press('Enter')
   await expect(page.getByRole('dialog')).toContainText('Runtime check')

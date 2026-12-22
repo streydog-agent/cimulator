@@ -1,9 +1,6 @@
 import { expect, test } from 'vitest'
 import { ExecutionController } from '../../execution/ExecutionController'
 import { lastWrite, matching } from '../../execution/VariableHistory'
-import { createSession } from '../../worker/session'
-import { pack, unpack } from '../../worker/Wire'
-import type { Request, Response } from '../../worker/WorkerMessages'
 
 function run(body: string, declarations = '') {
   const c = new ExecutionController(declarations + 'int main(){' + body + '}', 2000, 1)
@@ -48,32 +45,6 @@ test('distinguish recursive locals and preserve literal spelling after conversio
   const declarations = c.variableData.accesses.filter(a=>a.kind==='declare' && a.name==='n')
   expect(new Set(declarations.map(a=>a.frame)).size).toBe(3)
   expect(c.variableData.accesses.find(a=>a.kind==='init' && a.name==='x')).toMatchObject({literal:'0.1000',convertedFrom:{type:'double'}})
-})
-
-test('worker deltas cover scanf, string writes, seeking and discarding a recorded future', () => {
-  const send = createSession()
-  let previous: Response | undefined
-  function request(input: Request) {
-    const next=send(input)
-    previous=unpack(structuredClone(pack(input,next,previous)),previous)
-    expect(previous).toEqual(next)
-    if (previous.type!=='STATE') throw Error(previous.message)
-    return previous
-  }
-  request({type:'LOAD_PROGRAM',source:'int main(){int x; char buf[4]; strcpy(buf,"ok"); scanf("%d",&x); return x;}'})
-  const wait=request({type:'FAST_FORWARD'})
-  expect(wait.status).toBe('waiting')
-  expect(wait.accesses?.some(a=>a.name==='buf' && a.kind==='write')).toBe(true)
-  request({type:'INPUT',text:'1',eof:true})
-  const first=request({type:'FAST_FORWARD'})
-  expect(first.accesses?.some(a=>a.name==='x' && a.after==='1')).toBe(true)
-  request({type:'SEEK',step:wait.history.step})
-  const fork=request({type:'INPUT',text:'2',eof:true})
-  expect(fork.branch?.step).toBe(wait.history.step)
-  const second=request({type:'FAST_FORWARD'})
-  expect(second.accesses?.some(a=>a.name==='x' && a.after==='1')).toBe(false)
-  expect(second.accesses?.some(a=>a.name==='x' && a.after==='2')).toBe(true)
-  expect(request({type:'RESET'}).accesses).toEqual([])
 })
 
 test('eviction bounds access records independently of seek and branch', () => {

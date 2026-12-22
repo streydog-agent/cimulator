@@ -1,11 +1,14 @@
 import { expect, test } from 'vitest'
 import { projects, type Project } from '../../examples/projects'
 import { catalog } from '../../examples/catalog'
+import { labSources } from '../../examples/ubLab'
 import { ExecutionController } from '../../execution/ExecutionController'
 import { originalSource } from '../../language/parser/Project'
 import { expressionSegments } from '../../visualization/ExpressionSegments'
 
-test.each(Object.keys(projects) as Project[])('%s lesson runs to its stated result and replays', name => {
+// ubLab.test.ts exercises both halves of each lab through the worker, including replay.
+const lessons = (Object.keys(projects) as Project[]).filter(name => !Object.hasOwn(labSources, name))
+test.each(lessons)('%s lesson runs to its stated result and replays', name => {
   const files = projects[name]
   const source = originalSource(files)
   const { result } = catalog[name]

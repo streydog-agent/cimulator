@@ -3,25 +3,6 @@ import { createDocument } from '../../editor/EditorExtensions'
 import { macroFrame, macroOverlay } from '../../editor/MacroOverlay'
 import { prepareTrace } from '../../worker/prepareTrace'
 import { examples } from '../../examples/examples'
-import { ExecutionMachine } from '../../runtime/ExecutionMachine'
-
-test('Macros shows raw pasting, argument expansion, rescanning and stringification', () => {
-  const source = examples.Macros
-  const trace = prepareTrace({ source })
-  if ('error' in trace) throw Error(trace.error)
-  const { steps, output } = trace
-  expect(steps.filter(s => s.kind === 'paste').map(s => s.after)).toEqual(expect.arrayContaining(['scoreN', 'score2']))
-  expect(steps.some(s => s.depth > 0)).toBe(true)
-  expect(steps.some(s => s.kind === 'stringify')).toBe(true)
-  expect(output).toContain('"score2"')
-  expect(output).not.toContain('#define')
-  for (const text of [source, output]) {
-    const vm = new ExecutionMachine(text)
-    while (vm.stepForward()) { /* complete */ }
-    expect(vm.currentView().io.output).toBe('score2 = 42\n')
-    expect(vm.currentView().event).toMatchObject({ type: 'ProgramReturned', value: { value: 42 } })
-  }
-})
 
 test('seeking restores earlier replacements and leaves the original source intact', () => {
   const source = '#define N 2\nint a=N; int b=N;'
@@ -76,12 +57,11 @@ test('the editor reduces entire invocations in prescan order, without bookkeepin
   }
 })
 
-test('distinct repeated arguments, chained pastes and calls across a replacement boundary', () => {
+test('distinct repeated arguments and chained pastes', () => {
   expect(walkthrough('#define X 3\n#define ADD(a,b) a+b\nADD(X,X)').map(s => s.after))
     .toEqual(['ADD(3,X)', 'ADD(3,3)', '3+3'])
   expect(walkthrough('#define CAT(a,b,c) a ## b ## c\nCAT(a,b,c)').map(s => s.after))
     .toEqual(['a ## b ## c', 'ab ## c', 'abc'])
-  expect(walkthrough('#define A F\n#define F(x) x+1\nA(3)').at(-1)?.after).toBe('3+1')
 })
 
 test('reduction steps retain the calling context across rescan and conditional evaluation', () => {

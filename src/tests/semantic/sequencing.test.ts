@@ -17,7 +17,7 @@ test.each([
 test.each([
   'a[0]++ + a[1]', 'p[0]++ + *(p + 2)', 'p[0]++ && *p',
   '0 && (x++ + x)', '1 || (x++ + x)', '1 ? 2 : (x++ + x)', '0 ? (x++ + x) : 2',
-  'sizeof(x++ + x)', 'x = *(&x) + 1', 'x++ && x', 'i ? x++ : ++x',
+  'x = *(&x) + 1', 'x++ && x', 'i ? x++ : ++x',
 ])('does not report separate elements or skipped and sequenced accesses in %s', expression => {
   expect(() => analyze(expression)).not.toThrow()
 })

@@ -1,5 +1,4 @@
 import { expect, test } from 'vitest'
-import { examples } from '../../examples/examples'
 import { SyntaxDiagnostic } from '../../language/lexer/Token'
 import { children, type ASTNode } from '../../language/parser/AST'
 import { parse } from '../../language/parser/Parser'
@@ -14,7 +13,17 @@ function expression(text: string) {
   return decl.initializer
 }
 
-test.each(Object.entries(examples))('%s produces stable, nested source ranges', (_, source) => {
+test('source ranges and identities survive nested declarations, macros and control flow', () => {
+  const source = `#define COUNT 2
+int square(int n) { return n*n; }
+int main() {
+  int a[COUNT] = {2, 3};
+  int *p = a;
+  for (int i=0; i<COUNT; ++i) {
+    if (p[i]) *p += square(a[i]); else break;
+  }
+  return a[0];
+}`
   const program = parse(source)
   expect(program.source).toBe(source)
   expect(program).toEqual(parse(source))

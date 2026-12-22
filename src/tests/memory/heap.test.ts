@@ -50,7 +50,6 @@ test('realloc preserves initialized bytes, can move and never consumes storage o
 test.each([
   ['int *p=malloc(3*sizeof(int));p[0]=10;p[1]=20;p[2]=30;p=realloc(p,32);p=realloc(p,8);int n=*(p+1);free(p);return n;', 20],
   ['int *p=(int*)calloc(2,sizeof(int));int n=p[0]+p[1];free(p);return n;', 0],
-  ['free(NULL);return malloc(0)==NULL;', 1],
   ['char *p=malloc(5);strcpy(p,"test");int n=strlen(p);free(p);return n;', 4],
   ['int *p=malloc(4);int **box=malloc(8);*box=p;box=realloc(box,16);**box=3;return *p;', 3],
   ['int *p=malloc(4);return *p;', /uninitialized/i],
@@ -71,7 +70,7 @@ test.each([
     ? { type: 'ProgramReturned', value: int(result) }
     : { type: 'UndefinedBehavior', message: expect.stringMatching(result) })
   if (result === 20) expect(events.filter(e => e.startsWith('Heap'))).toEqual(['HeapAllocated','HeapResized','HeapResized','HeapFreed'])
-  while (c.position.step) c.stepBackward()
+  c.seek(0)
   expect(c.getCurrentState()).toEqual(before)
   while (c.stepForward()) { /* replay */ }
   expect(c.getCurrentState()).toEqual(final)

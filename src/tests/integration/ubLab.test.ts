@@ -1,14 +1,28 @@
 import { expect, test } from 'vitest'
+import { projects } from '../../examples/projects'
+import { catalog } from '../../examples/catalog'
+import type { Response } from '../../worker/WorkerMessages'
 import { createSession } from '../../worker/session'
 import { issuesFor } from '../../visualization/ProblemView'
 import { labs, labNames, fixName, labFor } from '../../examples/ubLab'
 
+function replay(send: ReturnType<typeof createSession>, final: Response) {
+  if (final.type !== 'STATE') throw Error(final.message)
+  expect(send({ type:'SEEK', step:0 })).toMatchObject({ status:'ready', event:null })
+  expect(send({ type:'SEEK', step:final.history.step })).toEqual(final)
+}
+
 test.each(labNames)('%s stops at the documented expression and the independent correction replays', name => {
   const lab = labs[name]
   expect(labFor(name)?.fixed).toBe(false)
-  expect(labFor(fixName(name))?.fixed).toBe(true)
+  const fixed = fixName(name)
+  expect(labFor(fixed)?.fixed).toBe(true)
+  expect(projects[name]).toEqual({ 'main.c': lab.broken })
+  expect(projects[fixed]).toEqual({ 'main.c': lab.fixed })
+  expect(catalog[name].result).toEqual({ diagnostic: lab.diagnostic, stage: lab.stage })
+  expect(catalog[fixed].result).toEqual({ exit: lab.exit, output: lab.output })
   const send = createSession()
-  let view = send({ type:'LOAD_PROGRAM', source:lab.broken })
+  let view = send({ type:'LOAD_PROGRAM', source:lab.broken, files:projects[name] })
   let before = view
   for (let step = 0; step < 100 && view.type === 'STATE' && view.status !== 'error'; step++) {
     before = view
@@ -32,11 +46,13 @@ test.each(labNames)('%s stops at the documented expression and the independent c
       expect(restored.event).toEqual(before.event)
     }
     expect(send({ type:'STEP_FORWARD' })).toEqual(view)
+    replay(send, view)
   }
-  const initial = send({type:'LOAD_PROGRAM', source:lab.fixed})
+  const initial = send({type:'LOAD_PROGRAM', source:lab.fixed, files:projects[fixed]})
   let end = initial
   for (let i=0;i<10 && end.type==='STATE' && end.status!=='completed';i++) end=send({type:'FAST_FORWARD'})
   expect(end).toMatchObject({type:'STATE', status:'completed', event:{type:'ProgramReturned', value:{value:lab.exit}},io:{output:lab.output}})
+  replay(send, end)
   expect(send({type:'RESET'})).toEqual(initial)
 })
 

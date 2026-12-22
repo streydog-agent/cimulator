@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { builtins, runBuiltin } from '../../runtime/Builtins'
+import { runBuiltin } from '../../runtime/Builtins'
 import { allocate, memory, read, write } from '../../runtime/Memory'
 import { addressOf, decay, locate, shift } from '../../runtime/Pointers'
 import { initializeString, readString, stringLiteral } from '../../runtime/Strings'
@@ -70,20 +70,12 @@ test('integer conversions track end pointers and exact 64-bit values', () => {
   expect(() => parse('"123"', 37)).toThrow(/base/i)
 })
 
-test('registry covers math, ASCII classification, parsing, educational extensions and I/O', () => {
+// integration/reference.test.ts already executes every published signature.
+test('builtin edge cases cover numeric prefixes, character boundaries and invalid arguments', () => {
   const mem = memory()
-  const cases: [string, (number|string)[], number][] = [
-    ['abs', [-2], 2], ['sqrt', [9], 3], ['pow', [3, 2], 9], ['ceil', [-1.25], -1],
-    ['floor', [-1.25], -2], ['round', [-2.5], -3], ['isdigit', [48], 1], ['isalpha', [65], 1],
-    ['toupper', [97], 65], ['tolower', [65], 97], ['atoi', ['" -42xx"'], -42],
-    ['atof', ['" +.125e2!"'], 12.5], ['min', [1, 2], 1], ['max', [1, 2], 2], ['stoi', ['"123"'], 123],
-  ]
-  for (const [name, inputs, expected] of cases) {
-    const args = inputs.map(v => typeof v === 'string' ? stringLiteral(mem, v) : numeric('double', v))
-    expect(runBuiltin(mem, name, args).value, name).toBe(expected)
-  }
-  expect(builtins.filter(b => b.io).map(b => b.name).sort()).toEqual(['getchar', 'printf', 'putchar', 'puts', 'scanf'])
-  expect(builtins.filter(b => !b.header).map(b => b.name).sort()).toEqual(['max', 'min', 'stoi'])
+  expect(runBuiltin(mem, 'atof', [stringLiteral(mem, '" +.125e2!"')]).value).toBe(12.5)
+  expect(runBuiltin(mem, 'isdigit', [int(48)]).value).toBe(1)
+  expect(runBuiltin(mem, 'isalpha', [int(65)]).value).toBe(1)
   expect(() => runBuiltin(mem, 'pow', [int(1)])).toThrow()
   expect(() => runBuiltin(mem, 'strlen', [int(42)])).toThrow()
 })

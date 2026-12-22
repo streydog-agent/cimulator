@@ -14,14 +14,14 @@ function widgets(state: EditorState) {
   return results
 }
 
-function steps(source: string, animate = true) {
+function steps(source: string) {
   let state = createDocument(source, () => {})
   const vm = new ExecutionMachine(source)
   const states = []
   for (let event = vm.stepForward(); event; event = vm.stepForward()) {
     const { expression, status } = vm.currentView()
     const range = event.type === 'FunctionReturned' ? event.callSite : event.range
-    state = state.update({ effects: highlightOperation.of({ range, expression, error: status === 'error', animate }) }).state
+    state = state.update({ effects: highlightOperation.of({ range, expression, error: status === 'error', animate: true }) }).state
     expect(state.doc.toString()).toBe(source)
     states.push(state)
   }
@@ -37,14 +37,6 @@ test('replaces only evaluated subtrees at their original offsets', () => {
   expect(widgets(states.at(-2)!)).toMatchObject([
     { source: '5 + 10 * 2', widget: { text: '25', previous: '5 + 20' } },
   ])
-})
-
-test('multiline calls with identical spelling retain distinct IDs even without motion', () => {
-  const states = steps('int f(){return 2;} int main(){return f()+\nf();}', false)
-  const calls = widgets(states.at(-3)!)
-  expect(calls.map(c => c.source)).toEqual(['f()', 'f()'])
-  expect(calls[0].widget.id).not.toEqual(calls[1].widget.id)
-  expect(widgets(states.at(-2)!)).toMatchObject([{ source: 'f()+\nf()', widget: { text: '4', previous: undefined } }])
 })
 
 test('reset, selection, edits and errors reveal source', () => {

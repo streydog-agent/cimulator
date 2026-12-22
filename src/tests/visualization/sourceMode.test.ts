@@ -13,6 +13,11 @@ test.each(['Headers', 'Macros'] as const)('%s runs in both source modes', name =
   expect(original).toContain(name === 'Headers' ? '#include "score.h"' : 'JOIN(score, N)')
   expect(trace.program).not.toMatch(/^\n|\n[ \t]*\n[ \t]*\n|^\/\/ .*\.c\n\n/)
   expect(trace.program).not.toContain('#define')
+  if (name === 'Macros') {
+    expect(trace.steps.some(s => s.depth > 0 && s.kind === 'paste')).toBe(true)
+    expect(trace.steps.some(s => s.kind === 'stringify')).toBe(true)
+    expect(trace.output).toContain('"score2"')
+  }
   const vm = new ExecutionMachine(original, 10000, files)
   const expanded = new ExecutionMachine(trace.program)
   const tree = indexProgram(original, files)
@@ -20,6 +25,7 @@ test.each(['Headers', 'Macros'] as const)('%s runs in both source modes', name =
   while (expanded.stepForward()) { /* run */ }
   expect(vm.currentView().io.output).toBe(name === 'Headers' ? 'Score: 42\n' : 'score2 = 42\n')
   expect(vm.currentView().io.output).toEqual(expanded.currentView().io.output)
+  expect(expanded.currentView().event).toMatchObject({ type: 'ProgramReturned', value: { value: 42 } })
   expect([...tree.values()].some(n => n.kind === 'Function' && n.name === 'main')).toBe(true)
 })
 

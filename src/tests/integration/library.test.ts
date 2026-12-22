@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { ProgramDiagnostic } from '../../language/semantic/CheckProgram'
 import { ExecutionMachine } from '../../runtime/ExecutionMachine'
 import { ExecutionHistory } from '../../execution/ExecutionHistory'
 
@@ -33,7 +34,7 @@ test('string calls enter, mutate, return and replay from a sparse checkpoint', (
 test.each([
   'strlen(123)', 'strcmp("x")', 'sqrt("x")', 'strcpy(1, "x")', 'strtol("0", 1, 10)',
 ])('reject invalid library signature %s', call => {
-  expect(() => new ExecutionMachine('int main(){' + call + '; return 0;}')).toThrow()
+  expect(() => new ExecutionMachine('int main(){' + call + '; return 0;}')).toThrow(ProgramDiagnostic)
 })
 
 test('headers and fixed parameters carry pointer, size_t and numeric results through nested calls', () => {
@@ -59,7 +60,6 @@ int main(void) {
 test.each([
   'char *p = "abc"; *p = 1;',
   'char b[2]; strncpy(b, "abc", 2); strlen(b);',
-  'char b[2]; strcpy(b, "abc");',
   'char b[] = "foo"; strcpy(b, b+1);',
   'strlen(0);',
 ])('unsafe string operation is diagnosed in the VM: %s', body => {

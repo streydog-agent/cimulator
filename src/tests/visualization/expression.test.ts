@@ -23,11 +23,9 @@ function reductions(body: string) {
 
 test('reduces a statement in precedence order and keeps the final assignment', () => {
   const rows = reductions('int x = 5 + 10 * 2;')
-  expect(rows.map(r => r.current)).toEqual([
-    'int x = 5 + 10 * 2;', 'int x = 5 + 10 * 2;', 'int x = 5 + 10 * 2;',
-    'int x = 5 + 10 * 2;', 'int x = 5 + 20;', 'int x = 25;', 'int x = 25;',
-  ])
-  expect(rows[5].before).toBe('int x = 5 + 20;')
+  const changes = rows.filter((row, i) => row.current !== rows[i - 1]?.current)
+  expect(changes.map(r => r.current)).toEqual(['int x = 5 + 10 * 2;', 'int x = 5 + 20;', 'int x = 25;'])
+  expect(changes.at(-1)?.before).toBe('int x = 5 + 20;')
 })
 
 test('repeated expressions keep independent IDs, formatting and comments', () => {
@@ -53,7 +51,9 @@ test('protects negative values from forming a decrement token', () => {
 
 test('resuming after multiplication preserves the complete pending overlay', () => {
   const vm = new ExecutionMachine('int main(){return 1+2*3;}')
-  for (let i = 0; i < 5; i++) vm.stepForward()
+  for (let op = vm.stepForward(); op; op = vm.stepForward()) {
+    if (op.type === 'ExpressionEvaluated' && op.value.value === 6) break
+  }
   const copy = ExecutionMachine.resume(vm.snapshot())
   vm.stepForward()
   copy.stepForward()

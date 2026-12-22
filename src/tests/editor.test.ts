@@ -2,9 +2,9 @@ import { originalSource } from '../language/parser/Project'
 import { expect, test } from 'vitest'
 import { syntaxTree } from '@codemirror/language'
 import { createDocument, cursorPosition } from '../editor/EditorExtensions'
-import { examples } from '../examples/examples'
 
-test.each(Object.entries(examples))('%s preserves source and has C highlighting', (_, source) => {
+test('the editor preserves formatting and uses the C grammar', () => {
+  const source = '#include <stdio.h>\nint main(void) {\n\t/* keep */ return 0;\n}\n'
   const state = createDocument(source, () => {})
   expect(state.doc.toString()).toBe(source)
   expect(syntaxTree(state).toString()).toContain('FunctionDefinition')

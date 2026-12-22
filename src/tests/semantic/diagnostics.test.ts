@@ -24,7 +24,10 @@ test('suppress duplicate unresolved names and errors caused by failed dependenci
   const issues = errors('int main(){int age=1; int total=missing + missing; *total; return absent;}')
   expect(issues.map(d => d.message)).toEqual(['missing has not been declared.', 'absent has not been declared.'])
   expect(errors('int main(){a;b;c;d;e;f;g;}')).toHaveLength(5)
-  expect(errors('int main(){int *p=3; *p%0.5; int *q=8;}')).toHaveLength(2)
+  const pointers = errors('int main(){int *p=3; *p%0.5; int *q=8;}')
+  expect(pointers.map(issue => issue.hint)).toEqual([
+    expect.stringContaining('Expected int*, got int.'), expect.stringContaining('Expected int*, got int.'),
+  ])
 })
 
 test('suggest one unambiguous visible name and link to the closest binding', () => {

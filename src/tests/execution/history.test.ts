@@ -1,41 +1,41 @@
-import { describe, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { examples } from '../../examples/examples'
 import { ExecutionController } from '../../execution/ExecutionController'
 import { ExecutionHistory } from '../../execution/ExecutionHistory'
 import { ExecutionMachine } from '../../runtime/ExecutionMachine'
 import { createSession } from '../../worker/session'
 
-const programs = {
-  ...examples,
-  Recursive: 'int sum(int n){if(!n)return 0; return n+sum(n-1);} int main(){return sum(6);}',
-  Aliases: 'int x; void f(int *p){*p+=2;} int main(){int a[2]={1,2}; f(&a[1]); x=a[1]; return x;}',
-  Fault: 'int main(){int x=7; int *p=&x; *p=0; return 1/x;}',
-  Expired: 'int main(){int *p; {int x=5;p=&x;} return *p;}',
-  Limit: 'int main(){for(;;);}',
-}
-
-describe.each(Object.entries(programs))('%s history', (_, source) => {
-  test.each([32 * 1024 * 1024, 4096])('restores every full snapshot in both directions at budget %i', budget => {
-    const controller = new ExecutionController(source, 100, budget)
-    const snapshots = [controller.getCurrentState()]
-    while (controller.stepForward()) snapshots.push(controller.getCurrentState())
-    expect(snapshots.length).toBeGreaterThan(2)
-    const lastStep = snapshots.length - 1
-    expect(controller.stepForward()).toBeNull()
-    for (let i = lastStep - 1; i >= 0; i--) {
-      expect(controller.stepBackward()).toEqual(snapshots[i].event)
-      expect(controller.getCurrentState()).toEqual(snapshots[i])
-      expect(controller.position).toEqual({ step: i, lastStep })
-    }
-    expect(controller.stepBackward()).toBeNull()
-    for (const expected of snapshots.slice(1)) {
-      expect(controller.stepForward()).toEqual(expected.event)
-      expect(controller.getCurrentState()).toEqual(expected)
-    }
-    controller.reset()
-    expect(controller.getCurrentState()).toEqual(snapshots[0])
-    expect(controller.position).toEqual({ step: 0, lastStep: 0 })
-  })
+// The catalog already replays each lesson end to end. Compare *every*
+// intermediate snapshot here for different kinds of suspended state.
+const sparse = 4096
+const dense = 32 * 1024 * 1024
+test.each([
+  ['recursive calls', 'int sum(int n){if(!n)return 0; return n+sum(n-1);} int main(){return sum(6);}', dense, 'completed'],
+  ['array aliases', 'int x; void f(int *p){*p+=2;} int main(){int a[2]={1,2}; f(&a[1]); x=a[1]; return x;}', sparse, 'completed'],
+  ['pending input', examples.Console, sparse, 'waiting'],
+  ['buffered output', examples.Strings, dense, 'completed'],
+  ['expired pointer', 'int main(){int *p; {int x=5;p=&x;} return *p;}', sparse, 'error'],
+  ['step limit', 'int main(){for(;;);}', dense, 'error'],
+] as const)('rewind and replay restore each full snapshot for %s', (_, source, budget, status) => {
+  const controller = new ExecutionController(source, 100, budget)
+  const snapshots = [controller.getCurrentState()]
+  while (controller.stepForward()) snapshots.push(controller.getCurrentState())
+  expect(snapshots.at(-1)?.status).toBe(status)
+  const lastStep = snapshots.length - 1
+  expect(controller.stepForward()).toBeNull()
+  for (let i = lastStep - 1; i >= 0; i--) {
+    expect(controller.stepBackward()).toEqual(snapshots[i].event)
+    expect(controller.getCurrentState()).toEqual(snapshots[i])
+    expect(controller.position).toEqual({ step: i, lastStep })
+  }
+  expect(controller.stepBackward()).toBeNull()
+  for (const expected of snapshots.slice(1)) {
+    expect(controller.stepForward()).toEqual(expected.event)
+    expect(controller.getCurrentState()).toEqual(expected)
+  }
+  controller.reset()
+  expect(controller.getCurrentState()).toEqual(snapshots[0])
+  expect(controller.position).toEqual({ step: 0, lastStep: 0 })
 })
 
 test('a new execution after rewind removes only the old future', () => {
@@ -79,17 +79,17 @@ test('memory pressure bounds retained checkpoints without losing the beginning',
 test('worker views cannot mutate saved bytes, calls, events or continuations', () => {
   const handle = createSession()
   const initial = handle({ type: 'LOAD_PROGRAM', source: examples.Pointers })
-  for (let i = 0; i < 11; i++) handle({ type: 'STEP_FORWARD' })
-  const snapshot = handle({ type: 'SEEK', step: 9 })
-  if (snapshot.type !== 'STATE') throw new Error(snapshot.message)
+  let snapshot = handle({ type: 'STEP_FORWARD' })
+  while (snapshot.type === 'STATE' && snapshot.status === 'running' && !snapshot.expression?.frontier.length)
+    snapshot = handle({ type: 'STEP_FORWARD' })
+  if (snapshot.type !== 'STATE' || !snapshot.expression?.frontier.length) throw Error('Missing pending expression')
   const original = structuredClone(snapshot)
   snapshot.allocations.forEach(block => block.bytes.fill(255))
   snapshot.calls.length = 0
-  snapshot.expression!.frontier.length = 0
+  snapshot.expression.frontier.length = 0
   snapshot.event!.range.end = 0
   handle({ type: 'STEP_BACKWARD' })
   expect(handle({ type: 'STEP_FORWARD' })).toEqual(original)
-  expect(handle({ type: 'BRANCH' })).toMatchObject({ history: { step: 10, lastStep: 10 } })
   expect(handle({ type: 'RESET' })).toEqual(initial)
   expect(handle({ type: 'LOAD_PROGRAM', source: examples.Loops })).toMatchObject({ history: { step: 0, lastStep: 0 } })
 })

@@ -38,7 +38,8 @@ test('show the resolved callee before entering the callback', () => {
   const views = trace(operations + 'int main(){Op op=add; int x=op(2,3); op=&sub; return apply(op,x,1);}')
   const i = views.findIndex(v=>v.event?.type==='FunctionResolved')
   expect(views[i].expression?.transition?.result.value.functionName).toBe('add')
-  expect(views[i+3].event).toMatchObject({type:'FunctionEntered',name:'add'})
+  const nextCall = views.slice(i + 1).find(v => v.event?.type === 'FunctionEntered')
+  expect(nextCall?.event).toMatchObject({name:'add'})
   expect(views.at(-1)?.event).toMatchObject({type:'ProgramReturned',value:{value:4}})
 })
 test('dispatch table and library designators', () => {

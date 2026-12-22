@@ -1,15 +1,13 @@
 import { expect, test } from 'vitest'
-import { examples } from '../../examples/examples'
 import { ExecutionMachine } from '../../runtime/ExecutionMachine'
 import { int } from '../../runtime/Values'
 
 const programs: [string, string, number][] = [
-  ['arithmetic', examples.Arithmetic, 25],
-  ['square', examples.Functions, 25],
-  ['pointer assignment', examples.Pointers, 20],
-  ['array offset', examples.Arrays, 20],
-  ['conditional', examples.Conditionals, 1],
-  ['loop', examples.Loops, 15],
+  // The four spec regressions stay fixed even when the lesson catalog changes.
+  ['arithmetic', 'int main(){int a=5; int b=10; int c=a+b*2; return c;}', 25],
+  ['square', 'int square(int x){return x*x;} int main(){int result=square(5); return result;}', 25],
+  ['pointer assignment', 'int main(){int x=10; int *p=&x; *p=20; return x;}', 20],
+  ['array offset', 'int main(){int numbers[3]={10,20,30}; int *p=numbers; int x=*(p+1); return x;}', 20],
   ['caller memory', `
     int sum(int a[], int n) {
       int s=0;

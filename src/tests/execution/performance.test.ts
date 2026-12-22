@@ -7,7 +7,16 @@ import { WorkerClient } from '../../worker/WorkerClient'
 import type { Request, Response } from '../../worker/WorkerMessages'
 
 test('worker packets replay writes, scopes, string writes, input branches and seeks in order', () => {
-  const source = '#include <stdio.h>\n#include <string.h>\nint main(){char s[10]="Hi"; int i=getchar(); {int a=i; strcpy(s,"Bye");puts(s);}return i;}'
+  // Rewinding to scanf restores both locals before its surviving format string.
+  const source = `#include <stdio.h>
+#include <string.h>
+int main(){
+  char s[10]="Hi";
+  int i;
+  scanf("%d",&i);
+  {int a=i; strcpy(s,"Bye"); puts(s);}
+  return i;
+}`
   const session = createSession()
   let last: Response | undefined
   function send(request: Request) {
@@ -22,18 +31,23 @@ test('worker packets replay writes, scopes, string writes, input branches and se
   send({ type: 'LOAD_PROGRAM', source })
   const wait = send({ type: 'FAST_FORWARD' })
   expect(wait.status).toBe('waiting')
-  for (const text of ['a','b']) {
-    send({ type: 'SEEK', step: wait.history.step })
-    send({ type: 'INPUT', text, eof: true })
-    let current = send({ type: 'STEP_FORWARD' })
-    while (current.status === 'running') current = send({ type: 'STEP_FORWARD' })
+  // Replay with a different input and a different packet size after rewinding.
+  for (const [text, type] of [['1', 'STEP_FORWARD'], ['2', 'FAST_FORWARD']] as const) {
+    if (text === '2') send({ type: 'SEEK', step: wait.history.step })
+    const input = send({ type: 'INPUT', text, eof: true })
+    if (text === '2') expect(input.branch?.step).toBe(wait.history.step)
+    let current = send({ type })
+    while (current.status === 'running') current = send({ type })
     expect(current.io.output).toBe('Bye\n')
-    expect(current.event).toMatchObject({ value: { value: text.charCodeAt(0) } })
+    expect(current.event).toMatchObject({ value: { value: Number(text) } })
+    expect(current.accesses?.some(a => a.name === 's' && a.kind === 'write')).toBe(true)
+    const writes = current.accesses?.filter(a => a.name === 'i' && a.kind === 'write')
+    expect(writes?.map(a => a.after)).toEqual([text])
     send({ type: 'SEEK', step: 0 })
     send({ type: 'SEEK', step: current.history.step - 1 })
     expect(send({ type: 'BRANCH' }).event).toEqual(current.event)
   }
-  expect(send({ type: 'RESET' }).history).toEqual({ step: 0, lastStep: 0 })
+  expect(send({ type: 'RESET' })).toMatchObject({ history: { step: 0, lastStep: 0 }, accesses: [] })
 })
 
 test('fast batches retain every stop and respect configurable limits', () => {

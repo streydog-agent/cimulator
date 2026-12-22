@@ -24,7 +24,19 @@ function trace(source: string) {
       return source.slice(from, to)
     })
   }
-  return { events, marks }
+  let state = createDocument(source, () => {})
+  function at(step: number) {
+    const event = history.restore(vm, step)!
+    const { expression, retained } = vm.currentView()
+    const effects = highlightOperation.of({ event, expression, retained, range: event.range, error: false, animate: false })
+    state = state.update({ effects }).state
+    const skipped: string[] = []
+    state.field(executionDecorations).between(0, source.length, (from, to, deco) => {
+      if (deco.spec.class === 'cm-skipped') skipped.push(state.sliceDoc(from, to))
+    })
+    return skipped
+  }
+  return { events, marks, at }
 }
 
 test.each([
@@ -60,31 +72,8 @@ test('nested branches and side effects track each iteration on replay', () => {
   expect(marks(0)).toEqual([])
 })
 
-function skippedTrace(source: string) {
-  const vm = new ExecutionMachine(source)
-  const history = new ExecutionHistory(vm, 1)
-  let state = createDocument(source, () => {})
-  const events = []
-  for (let event = vm.stepForward(); event; event = vm.stepForward()) {
-    history.record(vm, event)
-    events.push(event)
-  }
-  function at(step: number) {
-    const event = history.restore(vm, step)!
-    const { expression, retained } = vm.currentView()
-    const effects = highlightOperation.of({ event, expression, retained, range: event.range, error: false, animate: false })
-    state = state.update({ effects }).state
-    const skipped: string[] = []
-    state.field(executionDecorations).between(0, source.length, (from, to, deco) => {
-      if (deco.spec.class === 'cm-skipped') skipped.push(state.sliceDoc(from, to))
-    })
-    return skipped
-  }
-  return { events, at }
-}
-
 test('a short circuit gives way to a persistent branch mark through main return and rewind', () => {
-  const { events, at } = skippedTrace('int main(){if(0 && (1/0)) return 1; else return 2;}')
+  const { events, at } = trace('int main(){if(0 && (1/0)) return 1; else return 2;}')
   const decision = events.find(e => e.type === 'BranchSelected')!
   for (const event of events.slice(decision.step - 1)) expect(at(event.step)).toEqual(['return 1;'])
   expect(at(decision.step - 1)).toEqual(['(1/0)'])
@@ -93,7 +82,7 @@ test('a short circuit gives way to a persistent branch mark through main return 
 })
 
 test('the containing scope owns the mark, including across calls and alternating loop passes', () => {
-  const { events, at } = skippedTrace(`int f(){return 3;} int main(){int x=0;
+  const { events, at } = trace(`int f(){return 3;} int main(){int x=0;
     for(int i=0;i<2;i++) if(i){x=f();}else{x=f()+1;}
     return x;}`)
   const calls = events.filter(e => e.type === 'FunctionEntered')
@@ -104,18 +93,20 @@ test('the containing scope owns the mark, including across calls and alternating
 })
 
 test('nested marks clear independently on block exit', () => {
-  const { events, at } = skippedTrace('int main(){int x=0;if(1){if(0)x=1;x=2;}else x=3;return x;}')
+  const { events, at } = trace('int main(){int x=0;if(1){if(0)x=1;x=2;}else x=3;return x;}')
   const write = events.find(e => e.type === 'VariableAssigned' && e.value.value === 2)!
   expect(at(write.step)).toEqual(['x=1;', 'else x=3;'])
   expect(at(events.length)).toEqual(['else x=3;'])
 })
 
-test('Conditionals step 10 highlights the assigned value and leaves earlier results inactive', () => {
+test('Conditionals highlights the assigned value and leaves earlier results inactive', () => {
   const source = examples.Conditionals
   const vm = new ExecutionController(source)
-  for (let i = 0; i < 10; i++) vm.stepForward()
+  for (let op = vm.stepForward(); op; op = vm.stepForward()) {
+    if (op.type === 'VariableAssigned' && op.name === 'passed') break
+  }
   const { event, expression, retained } = vm.currentView()
-  if (event?.type !== 'VariableAssigned') throw Error('Expected assignment at step 10')
+  if (event?.type !== 'VariableAssigned') throw Error('Expected assignment')
   expect(source.slice(event.range.start, event.range.end)).toBe('passed = 1')
   const effects = highlightOperation.of({ event, expression, retained, range: event.range, error: false, animate: false })
   const state = createDocument(source, () => {}).update({ effects }).state

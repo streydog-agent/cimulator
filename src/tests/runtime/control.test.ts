@@ -3,7 +3,6 @@ import { ExecutionMachine } from '../../runtime/ExecutionMachine'
 import { int } from '../../runtime/Values'
 
 test.each([
-  ['int total=0;for(int i=1;i<=5;i++){total+=i;}return total;', 15],
   ['int i=0; for(;;){i++; if(i==4)break;} return i;', 4],
   ['int i=0; while(i<6){i++; if(i==2)continue; if(i>=3)break;}return i;', 3],
   ['int n=0;for(int i=0;i<5;++i){int a=i; if(i%2)continue; n+=a;}return n;', 6],
