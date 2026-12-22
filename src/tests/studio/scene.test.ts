@@ -1,4 +1,6 @@
 import { expect, test } from 'vitest'
+import { projects } from '../../examples/projects'
+import { standardSources, walkLibraries } from '../../visualization/library'
 import { examples } from '../../examples/examples'
 import { advanced } from '../../examples/advanced'
 import { heapLessons } from '../../examples/heapLessons'
@@ -73,7 +75,9 @@ test('token pasting and included headers use original source coordinates', () =>
   const at = (i:number) => ({...clip.at(clip.plan.cues[i].startMs),plan:clip.plan})
   const header = at(steps.findIndex(s=>s.header?.filename==='a.h'))
   const rows = sourceRows(header,false,true,80,20)
-  expect(rows.name).toBe('a.h')
+  expect(rows.name).toBe('main.c')
+  expect(rows.rows[1].number).toBeUndefined()
+  expect(rows.rows[2].number).toBe(2)
   expect(rows.rows[1].pieces.some(p=>p.active)).toBe(true)
   const paste = at(steps.findIndex(s=>s.after==='score2'))
   expect(code(paste,false)).toContain('score ## 2')
@@ -89,4 +93,25 @@ test('deep recursion tracks the innermost frame without covering a diagnostic or
   expect(drawing.paint.find(p=>p.text==='Diagnostic')!.y).toBeLessThan(568)
   expect(drawing.tokens.every(box=>box.y+box.h<452)).toBe(true)
   expect(drawing.paint.every(box=>box.x+box.w<=1280 && box.y+box.h<=720)).toBe(true)
+})
+
+test('preprocessor exports paste nested headers into the caller and strike only skipped text', () => {
+  const files = projects['Header Guards']
+  const request = {source:files['main.c'],filename:'lesson.c',headers:files}
+  const trace = prepareTrace(request)
+  if ('error' in trace) throw Error(trace.error)
+  const {steps} = walkLibraries(trace.steps)
+  const recording = preprocessRecording('guards',{...request,headers:{...files,...standardSources}},{...trace,steps})
+  const clip = timeline(recording,{first:1,last:steps.length,runId:'guards',revision:0})
+  const cue = clip.plan.cues[steps.findIndex(s=>s.title==='Skip stdint.h')]
+  const sample = {...clip.at(cue.startMs),plan:clip.plan}
+  const frame = (settled:boolean) => sourceRows(sample,settled,true,80,50)
+  expect(frame(true).name).toBe('lesson.c')
+  expect(frame(true).rows.flatMap(r=>r.pieces).map(p=>p.text).join('')).toMatch(/read_sensor.*#define DISPLAY_H.*typedef.*void display.*int main/s)
+  expect(frame(false).rows.flatMap(r=>r.pieces).some(p=>p.skipped)).toBe(false)
+  const pieces = frame(true).rows.flatMap(r=>r.pieces)
+  expect(pieces.filter(p=>p.active).map(p=>p.text)).toEqual(['#ifndef _CIMULATOR_STDINT_H'])
+  const skipped = pieces.filter(p=>p.skipped).map(p=>p.text).join('')
+  expect(skipped).toContain('typedef unsigned short uint16_t;')
+  expect(skipped).not.toMatch(/DISPLAY_H|void display|#endif/)
 })

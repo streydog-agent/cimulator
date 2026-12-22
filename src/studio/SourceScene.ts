@@ -6,7 +6,7 @@ import { reducedText } from '../visualization/ExpressionSegments'
 import type { Sample } from './StudioTypes'
 
 type Span = Pick<SourceRange, 'start'|'end'>
-type Patch = Span & { text: string }
+type Patch = Span & { text: string; inline?: { focus: Span; skipped?: Span } }
 export type Ink = 'text'|'accent'|'muted'|'keyword'|'operator'|'number'|'literal'|'function'
 interface Piece { text: string; ink: Ink; active: boolean; skipped: boolean }
 interface Row { number?: number; title?: string; pieces: Piece[] }
@@ -61,21 +61,36 @@ function overlay(sample: Sample, settled: boolean, reduce: boolean): Overlay {
   }
   const active = after.step!
   const header = active.header
-  const name = header?.filename ?? after.filename
-  const source = plan.files[name] ?? plan.source
+  const name = after.filename
+  const source = plan.source
   const patches = new Map<number, Patch>()
   for (let i = 0; reduce && i < after.index; i++) {
     const step = after.steps[i]
-    if (step.header?.filename !== header?.filename) continue
-    const range = step.header?.range ?? step.range
+    if (step.header) continue
+    const range = step.range
     if (step.commit || step.kind === 'insert' || step === active && step.reduction) {
       const text = step === active && !settled ? step.before : step.after
       patches.set(range.start, {...range,text:text || '∅'})
     }
   }
-  const skipped = header?.skipped
-  const strikes = reduce && skipped && (settled || header.range.line !== 1) ? [skipped] : []
-  return {name,source,focus:header?.range ?? active.range,replacements:[...patches.values()],strikes}
+  // Anchor the whole expansion at the original include in the C file.
+  // Highlight and strike ranges are local to the innermost header.
+  if (header && plan.files[header.filename] !== undefined) {
+    let text = plan.files[header.filename].trimEnd()
+    let offset = 0
+    for (let parent = header.parent; parent; parent = parent.parent) {
+      const enclosing = plan.files[parent.filename]
+      if (enclosing === undefined) break
+      const prefix = enclosing.slice(0,parent.range.start)
+      text = prefix + text + enclosing.slice(parent.range.end).trimEnd()
+      offset += prefix.length
+    }
+    const shift = (span:Span) => ({start:offset+span.start,end:offset+span.end})
+    const skipped = reduce && header.skipped && (settled || header.range.line !== 1)
+      ? shift(header.skipped) : undefined
+    patches.set(active.range.start, {...active.range,text,inline:{focus:shift(header.range),skipped}})
+  }
+  return {name,source,focus:active.range,replacements:[...patches.values()],strikes:[]}
 }
 
 // Use the language lexer for C. Token pasting and partially expanded directives
@@ -142,10 +157,18 @@ function buildRows(sample:Sample, settled:boolean, reduce:boolean, columns:numbe
   }
   next()
   const overlaps = (a:Span,b:Span) => a.start < b.end && b.start < a.end
-  function write(text:string, ink:Ink, range:Span, replacement=false) {
-    const active = !!focus && overlaps(focus,range)
-    const skipped = strikes.some(s => overlaps(s,range))
+  function write(text:string, ink:Ink, range:Span | Patch) {
+    const replacement = 'text' in range
+    let active = !!focus && overlaps(focus,range)
+    let skipped = strikes.some(s => overlaps(s,range))
+    const inline = replacement ? range.inline : undefined
+    let offset = 0
     for (const char of text) {
+      if (inline) {
+        active = offset >= inline.focus.start && offset < inline.focus.end
+        skipped = !!inline.skipped && offset >= inline.skipped.start && offset < inline.skipped.end
+        offset += char.length
+      }
       if (char === '\r') continue
       if (char === '\n') {
         if (!replacement) line++
@@ -168,7 +191,7 @@ function buildRows(sample:Sample, settled:boolean, reduce:boolean, columns:numbe
   for (let i=0;i<source.length;) {
     const patch = patches.get(i)
     if (patch && patch.end > i && patch.end <= source.length) {
-      write(patch.text,'accent',patch,true)
+      write(patch.text,'accent',patch)
       line += source.slice(i,patch.end).split('\n').length-1
       i = patch.end
       ink = 'text'
