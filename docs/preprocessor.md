@@ -2,6 +2,14 @@
 
 Open **Macros** from the examples and choose **Preprocess**. Follow a call through argument expansion, substitution and rescanning. The editor previews each change and reduces the whole call in place. For example, `JOIN(score, N)` becomes `JOIN(score, 2)`, then `JOIN_RAW(score, 2)`, then `score ## 2`, then `score2`. Ordinary arguments expand before substitution. A direct call to `JOIN_RAW(score, N)` goes straight to `score ## N` and then `scoreN`. Completed replacements are overlays, so moving backwards restores the previous view without changing the document.
 
+## Explore standard headers
+
+Open **Macros → Preprocess** and expand `<stdio.h>` to inspect its read-only source. A standard include takes one step by default. Turn on **Step into standard headers** to follow the guard, each macro and each declaration in the editor. The switch is remembered locally. Changing it at an include lets you explore that header immediately. The same steps are available for export in Animation Studio.
+
+Open **Defines** and expand a header name to see its active definitions. For example, `stdio.h` supplies `NULL`, `EOF` and a guard named `_CIMULATOR_STDIO_H`. Include it twice to see the second guard skip the contents. In execution, expand the read-only header to inspect a prototype without stepping into a built-in implementation.
+
+Cimulator generates these teaching headers from its supported macros and function signatures. They cover `ctype.h`, `limits.h`, `math.h`, `stdbool.h`, `stddef.h`, `stdint.h`, `stdio.h`, `stdlib.h` and `string.h`. Student files with matching names retain priority. The expanded program keeps a compact include marker. Function declarations are resolved by the simulator and headers remain optional.
+
 ## Inspect active definitions
 
 **Defines** lists the macro names, parameters and replacement tokens in effect at the current step. Select a name to return to the step that defined it. The list includes definitions introduced by headers, labels empty replacements as **Empty**, and removes names at `#undef`. Rewinding restores the previous list. Predefined compiler macros such as `__LINE__` are separate from these definitions.

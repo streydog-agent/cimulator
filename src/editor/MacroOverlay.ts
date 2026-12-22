@@ -56,6 +56,14 @@ export const macroOverlay = StateField.define<DecorationSet>({
       const marks: Range<Decoration>[] = []
       // Keep the inserted header on screen while its directives are processed.
       const included = new Set<number>()
+      if (step?.library && step.header?.filename === step.library) {
+        const text = effect.value.files?.[step.library]
+        const {start,end} = step.range
+        if (text && start >= 0 && end <= doc.length && start < end) {
+          marks.push(Decoration.replace({widget:new HeaderWidget(text, step.header)}).range(start,end))
+          included.add(start)
+        }
+      }
       for (let i = Math.min(steps.length, index) - 1; i >= 0; i--) {
         const { range: { start, end }, commit, after, before, reduction } = steps[i]
         if (start < 0 || end <= start || end > doc.length) continue

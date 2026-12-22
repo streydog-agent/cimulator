@@ -1,3 +1,4 @@
+import { StandardHeaders } from './StandardHeaders'
 import type { RevealFunction } from './FunctionTarget'
 import { defaultLimits, validLimits } from '../execution/Limits'
 import { load, save } from '../app/preferences'
@@ -263,6 +264,7 @@ export function ExecutionPanel({ source, files, editor, animate, setAnimate, tim
           ? <mark key={part.nodeId} data-result={reverse.result}><span>{part.text}</span></mark>
           : part.text)}</code>
       </div> : expression && <ExpressionRenderer preview={preview} source={source} expression={expression}/>}
+      {state && <StandardHeaders names={state.libraries}/>}
       {state && <ExpressionTree files={files} source={source} view={reverse?.from ?? state} frameId={reverse ? undefined : frame?.id}
         preview={preview || !!reverse} animate={animate && !fast}/>}
       {state && <CallStackView source={source} preview={preview} view={state} selected={frame?.id}

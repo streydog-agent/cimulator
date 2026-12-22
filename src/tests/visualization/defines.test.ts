@@ -20,7 +20,7 @@ test('macros in headers remain visible, inactive branches are skipped and empty 
   expect(definitionsAt(steps, 2)[0]).toMatchObject({ name: 'GUARD', value: '', step: 2 })
   const rows = definitionsAt(steps, steps.length)
   expect(Object.fromEntries(rows.map(d => [d.signature, d.value]))).toEqual({
-    GUARD: '', 'JOIN(a, b)': 'a ## b', 'LOG(fmt, ...)': 'print(fmt, __VA_ARGS__)', 'EMPTY()': '', NULL: '0',
+    GUARD: '', 'JOIN(a, b)': 'a ## b', 'LOG(fmt, ...)': 'print(fmt, __VA_ARGS__)', 'EMPTY()': '', _CIMULATOR_STDIO_H: '', NULL: '0',
   })
   expect(definitionsAt(steps, steps.length - 1).find(d => d.name === 'EOF')?.value).toBe('(-1)')
 })

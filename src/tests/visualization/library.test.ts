@@ -1,0 +1,39 @@
+import { expect, test } from 'vitest'
+import { builtinSignature, builtins, headers } from '../../runtime/Builtins'
+import { tracePreprocess } from '../../language/lexer/Preprocess'
+import { standardSources, walkLibraries } from '../../visualization/library'
+import { definitionsAt } from '../../visualization/definitionsAt'
+import { ExecutionController } from '../../execution/ExecutionController'
+
+test('each simulator header shows exactly its registered declarations and valid local ranges', () => {
+  expect(new Set(Object.keys(standardSources))).toEqual(headers)
+  for (const header of headers) {
+    const text = standardSources[header]
+    const {steps} = tracePreprocess('#include <'+header+'>')
+    expect(steps).toHaveLength(1)
+    const trace = walkLibraries(steps).steps
+    const prototypes = trace.filter(s => s.kind === 'declaration' && !s.before.startsWith('typedef'))
+    expect(prototypes.map(s => s.before)).toEqual(builtins.filter(f => f.header === header).map(f => builtinSignature(f)+';'))
+    for (const step of trace.slice(1)) {
+      const {start,end} = step.header!.range
+      expect(text.slice(start,end)).toBe(step.before)
+    }
+  }
+})
+
+test('guarded includes skip repeated definitions, respect local files and replay the same macro state', () => {
+  const source = '#include "user.h"\n#undef EOF\n#include <stdio.h>\n#ifdef EOF\n#error skipped guard\n#endif\nint main(){return puts("ok");}'
+  const files = {'main.c':source,'user.h':'#include <stdio.h>'}
+  const trace = tracePreprocess(source,{headers:files},'reductions')
+  const {steps,positions} = walkLibraries(trace.steps)
+  const names = (list:typeof steps,index:number) => definitionsAt(list,index).map(d=>d.name).sort()
+  positions.forEach((end,i)=>expect(names(steps,end)).toEqual(names(trace.steps,i)))
+  expect(steps.filter(s=>s.before.startsWith('int printf'))).toHaveLength(1)
+  const eof = steps.findIndex(s=>s.title==='#define EOF')
+  expect(names(steps,eof)).not.toContain('EOF')
+  expect(names(steps,eof+1)).toContain('EOF')
+  expect(names(steps,steps.length)).not.toContain('EOF')
+  expect(new ExecutionController(trace.output).currentView().libraries).toEqual(['stdio.h'])
+  const local = tracePreprocess('#include "stdio.h"',{headers:{'stdio.h':'#define LOCAL 1'}})
+  expect(local.steps.some(s=>s.library)).toBe(false)
+})

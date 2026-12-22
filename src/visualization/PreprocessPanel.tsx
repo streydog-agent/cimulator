@@ -1,3 +1,5 @@
+import { StandardHeaders } from './StandardHeaders'
+import { standardSources, walkLibraries } from './library'
 import { Launch } from '../studio/Launch'
 import { preprocessWorker } from '../worker/constructors'
 import { AboutContext } from '../app/AboutContext'
@@ -75,7 +77,30 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
   const [speed, setSpeed] = useSetting<number>('preprocess-speed', 1, [0.5, 1, 2, 4])
   const [notice, notify] = useState('')
   const body = useRef<HTMLDivElement>(null)
-  const trace = result && !('error' in result) ? result : undefined
+  const compact = result && !('error' in result) ? result : undefined
+  const [walk, setWalk] = useSetting<boolean>('walk-standard-headers', false)
+  const libraries = useMemo(() => [...new Set(compact?.steps.flatMap(s => s.library ? [s.library] : []))], [compact])
+  const displayFiles = useMemo(() => ({
+    ...Object.fromEntries(libraries.map(name => [name,standardSources[name]])), ...files,
+  }),[libraries,files])
+  const detailed = useMemo(() => {
+    if (!compact || !libraries.length || autoOpen) return
+    try { return walkLibraries(compact.steps) }
+    catch (e) { return e instanceof Error ? e : new Error('Cannot expand standard headers.') }
+  },[compact,libraries,autoOpen])
+  const expanded = detailed instanceof Error ? undefined : detailed
+  const trace = useMemo(() => compact && walk && expanded ? {...compact, steps:expanded.steps} : compact,
+    [compact,walk,expanded])
+  function changeWalk(enabled:boolean) {
+    if (!compact || !expanded) return
+    // Enabling at an include starts with its opening step. Elsewhere keep
+    // the selected operation, even when earlier includes change the count.
+    if (index === end) seek((enabled ? expanded.steps.length : compact.steps.length)+1)
+    else if (!enabled) seek(expanded.positions.findIndex(pos => pos >= index))
+    else if (index && compact.steps[index-1]?.library) seek(expanded.positions[index-1]+1)
+    else seek(expanded.positions[index])
+    setWalk(enabled)
+  }
   const error = result && 'error' in result ? result : undefined
   const previousIndex = useRef(0)
   const step = trace?.steps[index - 1]
@@ -140,7 +165,7 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
     previousIndex.current = index
     const { preview, reduction } = timingAt(timing, speed, animate && forward && !!step?.reduction)
     const effects = [
-      macroFrame.of(trace && index ? { steps: trace.steps, files, index, preview: preview > 0, duration: reduction } : null),
+      macroFrame.of(trace && index ? { steps: trace.steps, files: displayFiles, index, preview: preview > 0, duration: reduction } : null),
       highlightOperation.of(error?.range ? { range: error.range, animate: false, error: true } : null),
     ]
     if (range && range.start <= source.length)
@@ -149,10 +174,10 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
     if (!preview || !trace) return
     const timer = window.setTimeout(() => {
       if (editor.current === view && view.state.doc.toString() === source)
-        view.dispatch({ effects: macroFrame.of({ steps: trace.steps, files, index, duration: reduction }) })
+        view.dispatch({ effects: macroFrame.of({ steps: trace.steps, files: displayFiles, index, duration: reduction }) })
     }, preview)
     return () => window.clearTimeout(timer)
-  }, [editor, source, files, step, index, end, trace, error, animate, timing, speed])
+  }, [editor, source, displayFiles, step, index, end, trace, error, animate, timing, speed])
 
   useEffect(() => {
     const view = editor.current
@@ -198,6 +223,8 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
         </div>
         <p>{step.detail}</p>
       </div>}
+      <StandardHeaders names={libraries} walk={walk} toggle={expanded ? changeWalk : undefined}/>
+      {detailed instanceof Error && <p>{detailed.message}</p>}
       {!finished && !!jumps?.length && <select className="pp-jump" aria-label="Jump to expansion" value=""
         onChange={e => seek(Number(e.target.value))}>
         <option value="" disabled>Jump to expansion…</option>
@@ -221,7 +248,7 @@ function Walkthrough({ source, editor, files, filename, run, autoOpen, animate, 
       <div className="track">
         <input type="range" aria-label="Preprocessing history" min={0} max={end || 1} value={index}
           disabled={!end} onChange={e => seek(e.target.valueAsNumber)}/>
-        {trace && <Launch request={{source, files, filename}} result={trace} step={index}
+        {trace && <Launch request={{source, files:displayFiles, filename}} result={trace} step={index}
           animate={animate} enabled={!!trace.steps.length} pause={() => play(false)}/>}
         <output>{index} / {end}</output>
         <button disabled={!end || finished} onClick={() => seek(end)}>Output</button>

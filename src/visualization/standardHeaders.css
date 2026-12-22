@@ -1,0 +1,15 @@
+.standard-headers {
+  font: 13px/1.5 system-ui,sans-serif; color:var(--muted);
+  margin:12px 0; border-left:2px solid var(--blue); padding-left:10px;
+}
+.standard-headers label { display:flex; align-items:center; gap:7px; cursor:pointer; padding:4px 0 }
+.standard-headers input { margin:0; accent-color:var(--accent) }
+.standard-headers summary,.defines-list summary { padding:6px 0; cursor:pointer; color:var(--muted) }
+.standard-headers summary code,.defines-list summary code { color:var(--blue); margin-right:5px }
+.standard-headers summary svg { vertical-align:-1px }
+.execution .standard-headers pre {
+  background:var(--bg); color:var(--text); font:13px/1.6 monospace;
+  white-space:pre-wrap; overflow-wrap:anywhere; margin:4px 0; padding:10px; border-radius:6px;
+  max-height:38dvh; overflow:auto; user-select:text;
+}
+.defines-list summary { padding:6px 12px; font-size:13px; border-top:1px solid var(--line) }

@@ -78,6 +78,7 @@ export class ExecutionMachine {
   private readonly nodes = new Map<number, ASTNode>()
   private readonly checked: ReturnType<typeof checkProgram>
   private state: ExecutionSnapshot
+  private readonly libraries: string[]
   private readonly program: ReturnType<typeof parseProgram>
   private readonly code: ReturnType<typeof codeTable>
 
@@ -86,6 +87,7 @@ export class ExecutionMachine {
     if (!Number.isSafeInteger(maxSteps) || maxSteps < 1) throw new RangeError('Invalid step limit.')
     this.program = parseProgram(source, files)
     this.checked = checkProgram(this.program)
+    this.libraries = [...new Set(this.program.items.flatMap(item => item.kind === 'Include' ? [item.header] : []))]
     this.code = codeTable(this.checked.designators.values())
     const { main, functions, globals } = this.checked
     for (const entries of this.checked.initializers.values()) {
@@ -177,7 +179,7 @@ export class ExecutionMachine {
         ? frontier : [])
     return structuredClone({
       heapReport: this.state.heapReport,
-      records: this.program.records, enums: this.program.enums,
+      libraries: this.libraries, records: this.program.records, enums: this.program.enums,
       functions: this.code.symbols.size ? this.code.symbols : undefined,
       leaving: this.leavingStorage(), status, event, scopes, expression, calls, allocations, released, loops, retained, io: this.state.io })
   }

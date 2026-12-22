@@ -10,6 +10,7 @@ export interface MacroDefinition {
 }
 
 export interface PreprocessStep {
+  library?: string
   definitions?: MacroDefinition[]
   undef?: string
   kind: string

@@ -1,3 +1,4 @@
+import { headerGuard, headerMacros } from './HeaderMacros'
 import { lex } from './Lexer'
 import { SyntaxDiagnostic, type SourceRange, type Token } from './Token'
 import { evaluateIf } from './IfExpression'
@@ -8,22 +9,6 @@ export type { PreprocessStep } from './Macros'
 export interface PreprocessOptions {
   headers?: Readonly<Record<string, string>>
   filename?: string
-}
-
-const constants: Record<string, Record<string, string>> = {
-  'math.h': {},
-  'ctype.h': {},
-  'stdio.h': { NULL: '0', EOF: '(-1)' },
-  'stdlib.h': { NULL: '0', EXIT_SUCCESS: '0', EXIT_FAILURE: '1' },
-  'string.h': { NULL: '0' },
-  'stddef.h': { NULL: '0' },
-  'stdbool.h': { bool: '_Bool', true: '1', false: '0', __bool_true_false_are_defined: '1' },
-  'limits.h': { CHAR_BIT: '8', CHAR_MIN: '(-127-1)', CHAR_MAX: '127', SCHAR_MIN: '(-127-1)',
-    SCHAR_MAX: '127', UCHAR_MAX: '255', SHRT_MIN: '(-32767-1)', SHRT_MAX: '32767', USHRT_MAX: '65535',
-    INT_MIN: '(-2147483647-1)', INT_MAX: '2147483647', UINT_MAX: '4294967295U',
-    LONG_MIN: '(-9223372036854775807L-1)', LONG_MAX: '9223372036854775807L', ULONG_MAX: '18446744073709551615UL',
-    LLONG_MIN: '(-9223372036854775807LL-1)', LLONG_MAX: '9223372036854775807LL', ULLONG_MAX: '18446744073709551615ULL' },
-  'stdint.h': { SIZE_MAX: '18446744073709551615UL' },
 }
 
 interface Branch {
@@ -90,9 +75,9 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
       const args = line.slice(2)
       const name = args[0]?.text
       const fail = (message: string): never => { throw new SyntaxDiagnostic(range, message) }
-      const record = (kind: string, detail: string, after = '', definitions?: MacroDefinition[]) => {
+      const record = (kind: string, detail: string, after = '', definitions?: MacroDefinition[], library?: string) => {
         if (tracing) macros.record({ kind, title: '#' + directive + (kind === 'define' || kind === 'undef' ? ' ' + name : ''),
-          detail, before: render(line), after, range, depth, definitions, undef: kind === 'undef' ? name : undefined,
+          detail, before: render(line), after, range, depth, definitions, library, undef: kind === 'undef' ? name : undefined,
           // The outer range anchors the overlay. Physical offsets select the
           // directive within the active file, even after #line or a splice.
           header: macros.headerLocation(first, line.at(-1)!) })
@@ -178,18 +163,25 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
             detail: 'Keep the emitted tokens. Macros defined in ' + header + ' are available below.',
             before: contents.trimEnd(), after: render(output.slice(start)).trimEnd(), reduction: true, commit: true })
         } else {
-          if (spelling.startsWith('"') && !Object.hasOwn(constants, header))
+          if (spelling.startsWith('"') && !Object.hasOwn(headerMacros, header))
             fail('Missing header "' + header + '". Load it with Headers before preprocessing.')
           const definitions: MacroDefinition[] = []
-          if (Object.hasOwn(constants, header)) {
-            for (const [key, value] of Object.entries(constants[header])) {
+          const library = Object.hasOwn(headerMacros, header) ? header : undefined
+          const guard = headerGuard(header)
+          const skipped = library && macros.definitions.has(guard)
+          if (library && !skipped) {
+            for (const [key, value] of Object.entries({ [guard]: '', ...headerMacros[header] })) {
               macros.definitions.set(key, { body: scan(value, range).tokens, variadic: false })
-              if (tracing) definitions.push({ name: key, signature: key, value, library: header })
+              if (tracing) definitions.push({ name: key, signature: key, value, library })
             }
           }
+          // The parser resolves this marker through the built-in registry.
+          // Emitting the display prototypes as user functions would redeclare them.
           const text = '#include ' + spelling
           emit([{ ...first, gap: '', text, spelling: undefined, range, include: true }])
-          record('include', 'Keep the header for simulator library resolution.', text, definitions)
+          record('include', skipped ? guard + ' is already defined. Skip the guarded contents.' :
+            library ? 'Read the declarations and macros from ' + header + '.' :
+            'Keep the header for simulator library resolution.', text, definitions, library)
         }
       } else if (directive === 'line') {
         const parts = expandDirective(args)
