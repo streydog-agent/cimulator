@@ -1,6 +1,6 @@
 .storage { margin-top: 14px; font-size: 14px }
-.storage-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px }
-.storage-tabs button { padding: 7px; font-weight: 600; font-size: 13px }
+.storage-tabs { display: flex; gap: 4px; container-type: inline-size; overflow-x: auto; margin-bottom: 6px }
+.storage-tabs button { flex: none; padding: 7px; font-weight: 600; font-size: 13px }
 .storage-tabs [aria-pressed=true], .allocation[data-active=true] { color: var(--accent); background: var(--active) }
 .storage small, .storage p, .storage .format { color: var(--muted); font-size: 12px }
 .allocation { border-top: 1px solid var(--line); padding-block: 3px }
@@ -37,4 +37,10 @@
 .connection span { display: flex }
 @media (max-width: 760px) {
   .storage-tabs button { padding: 8px 5px; min-height: 36px }
+}
+@container (max-width: 330px) {
+  .storage-tabs button { font-size: 12px; padding-inline: 4px; min-height: 36px }
+}
+@container (max-width: 290px) {
+  .storage-tabs button { padding-inline: 2px }
 }

@@ -28,3 +28,18 @@ test('jump from a leak to the last alias and the allocation, then rewind', async
   await expect(page.locator('.heap-report')).toContainText('Held during evaluation')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
 })
+
+test('empty heap keeps inline text and a single row of controls on phones', async ({page}) => {
+  await page.goto('./')
+  await page.getByTitle('Simulate', {exact:true}).click()
+  await page.locator('.storage-tabs').getByRole('button', {name:'Heap'}).click()
+  const tabs = page.locator('.storage-tabs')
+  const hint = page.locator('.heap-report strong')
+  for (const width of [320, 360, 375, 390, 430]) {
+    await page.setViewportSize({width,height:800})
+    await expect(hint).toBeVisible()
+    expect(await hint.evaluate(el => getComputedStyle(el).fontSize === getComputedStyle(el.parentElement!).fontSize)).toBe(true)
+    expect(await tabs.evaluate(el => el.scrollWidth <= el.clientWidth &&
+      new Set(Array.from(el.children, child => child.getBoundingClientRect().top)).size === 1)).toBe(true)
+  }
+})

@@ -85,7 +85,7 @@ export function HeapView({ view, animate, inspect, seek }: Props) {
   const report = view.heapReport
   if (!report) return <div className="heap-report">
     <p>No heap allocations at this step.</p>
-    <p>Try the <strong>Malloc and free</strong> example to watch a block appear when <code>malloc</code> succeeds.</p>
+    <p>Try <strong>Malloc and free</strong> to see how heap storage changes.</p>
   </div>
   const aliases = new Map<number, Link[]>()
   const stale = report.links.filter(link => link.offset === undefined)
