@@ -70,3 +70,23 @@ test('a nested guard strikes only the skipped body and rewinds cleanly', async (
   await button('Play').click()
   await expect(page.getByRole('log')).toContainText('Reading: 1024')
 })
+
+test('standard headers fold in place when returning to the enclosing header', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.goto('./')
+  await page.locator('nav').getByText('Header Guards',{exact:true}).click()
+  const button = (name:string) => page.getByRole('button',{name,exact:true})
+  await button('Preprocess').click()
+  await page.getByLabel('Playback speed').selectOption('0.5')
+  const ends = page.getByLabel('Jump to expansion').locator('option').filter({hasText:'End header guard'})
+  await expect(ends).toHaveCount(2)
+  for (const [i, guard] of ['SENSOR_H','DISPLAY_H'].entries()) {
+    await page.getByLabel('Jump to expansion').selectOption((await ends.nth(i).getAttribute('value'))!)
+    await button('Step forward').click()
+    const folding = page.locator('.cm-content .cm-animating')
+    await expect(folding).toContainText('#include <stdint.h>')
+    await expect(folding.locator('..')).toContainText('#define ' + guard)
+    await expect(page.locator('.cm-content .execution-active')).toHaveText('#endif')
+    await expect(folding).toHaveCount(0)
+  }
+})

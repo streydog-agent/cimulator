@@ -7,6 +7,7 @@ interface Frame {
   steps: PreprocessStep[]
   index: number
   files?: Record<string, string>
+  collapsing?: boolean
   preview?: boolean
   duration?: number
 }
@@ -15,15 +16,16 @@ interface Frame {
 // text instead of applying header offsets to the caller's document.
 class HeaderWidget extends WidgetType {
   constructor(readonly text: string, readonly header: NonNullable<PreprocessStep['header']>,
-    readonly files?: Frame['files'], readonly preview = false, readonly duration = 0) {
+    readonly files?: Frame['files'], readonly preview = false, readonly duration = 0,
+    readonly collapse?: ReductionWidget) {
     super()
   }
 
   eq(other: HeaderWidget) {
-    return this.files === other.files && this.header === other.header && this.text === other.text && this.preview === other.preview
+    return this.collapse === other.collapse && this.files === other.files && this.header === other.header && this.text === other.text && this.preview === other.preview
   }
 
-  toDOM() {
+  toDOM(view: EditorView) {
     const { start, end } = this.header.range
     const widget = document.createElement('span')
     widget.className = 'cm-reduction'
@@ -33,7 +35,8 @@ class HeaderWidget extends WidgetType {
     // Keep the guard and #endif readable. A reverse step returns directly
     // to the settled state, without replaying the forward preview.
     const skipped = this.header.skipped
-    if (skipped && !this.preview) {
+    if (this.collapse) widget.append(this.collapse.toDOM(view))
+    else if (skipped && !this.preview) {
       const body = document.createElement('span')
       body.className = 'cm-skipped'
       body.title = 'Skipped by the header guard'
@@ -83,7 +86,16 @@ export const macroOverlay = StateField.define<DecorationSet>({
         const text = effect.value.files?.[step.library]
         const {start,end} = step.range
         if (text && start >= 0 && end <= doc.length && start < end) {
-          marks.push(Decoration.replace({widget:new HeaderWidget(text, step.header, effect.value.files, preview, duration)}).range(start,end))
+          const files = effect.value.files
+          const parent = step.header.parent
+          const directive = parent
+            ? files?.[parent.filename]?.slice(parent.range.start, parent.range.end)
+            : doc.sliceString(start, end)
+          const collapse = effect.value.collapsing && directive
+            ? new ReductionWidget(index, directive, false, directive, text, duration)
+            : undefined
+          const widget = new HeaderWidget(text, step.header, files, preview, duration, collapse)
+          marks.push(Decoration.replace({widget}).range(start,end))
           included.add(start)
         }
       }

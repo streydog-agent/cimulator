@@ -164,19 +164,37 @@ function Walkthrough({ guardLesson, source, editor, files, filename, run, autoOp
     const range = step?.range ?? error?.range
     const forward = index === previousIndex.current + 1
     previousIndex.current = index
-    const { preview, reduction } = timingAt(timing, speed, animate && forward && (!!step?.reduction || !!step?.header?.skipped && step.header.range.line === 1))
-    const effects = [
-      macroFrame.of(trace && index ? { steps: trace.steps, files: displayFiles, index, preview: preview > 0, duration: reduction } : null),
-      highlightOperation.of(error?.range ? { range: error.range, animate: false, error: true } : null),
-    ]
-    if (range && range.start <= source.length)
-      view.dispatch({ effects: [...effects, EditorView.scrollIntoView(range.start)] })
-    else view.dispatch({ effects })
-    if (!preview || !trace) return
-    const timer = window.setTimeout(() => {
-      if (editor.current === view && view.state.doc.toString() === source)
-        view.dispatch({ effects: macroFrame.of({ steps: trace.steps, files: displayFiles, index, duration: reduction }) })
-    }, preview)
+    const previous = trace?.steps[index - 2]
+    const { preview, reduction } = timingAt(timing, speed, animate && forward)
+    const transition = step?.reduction || (step?.header?.skipped && step.header.range.line === 1)
+    const hold = transition ? preview : 0
+    let timer: number | undefined
+
+    function reveal() {
+      if (!view || editor.current !== view || view.state.doc.toString() !== source) return
+      const frame = trace && index ? { steps: trace.steps, files: displayFiles, index, duration: transition ? reduction : 0 } : null
+      const effects = [
+        macroFrame.of(frame && { ...frame, preview: hold > 0 }),
+        highlightOperation.of(error?.range ? { range: error.range, animate: false, error: true } : null),
+      ]
+      if (range && range.start <= source.length)
+        view.dispatch({ effects: [...effects, EditorView.scrollIntoView(range.start)] })
+      else view.dispatch({ effects })
+      if (hold && frame) timer = window.setTimeout(() => {
+        if (editor.current === view && view.state.doc.toString() === source)
+          view.dispatch({ effects: macroFrame.of(frame) })
+      }, hold)
+    }
+
+    // Fold the library at its own include site before scrolling to the
+    // caller's next directive. This is a transition, not an extra step.
+    if (trace && reduction && previous?.library && previous.header?.filename === previous.library &&
+        step?.header?.filename !== previous.library) {
+      view.dispatch({ effects: macroFrame.of({
+        steps: trace.steps, files: displayFiles, index: index - 1, collapsing: true, duration: reduction,
+      }) })
+      timer = window.setTimeout(reveal, reduction)
+    } else reveal()
     return () => window.clearTimeout(timer)
   }, [editor, source, displayFiles, step, index, end, trace, error, animate, timing, speed])
 
