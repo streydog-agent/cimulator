@@ -9,7 +9,7 @@ type Props = {
   enabled: boolean
   animate: boolean
   pause: () => void
-} & ({ worker: WorkerClient | null } | { request: TraceRequest; result: TraceResult })
+} & ({ worker: WorkerClient | null; implicitExterns?: readonly number[] } | { request: TraceRequest; result: TraceResult })
 
 let capture = 0
 export function Launch(props: Props) {
@@ -35,7 +35,7 @@ export function Launch(props: Props) {
       let recording: StudioSource
       if ('worker' in props) {
         if (!props.worker) throw Error('The recording is no longer available.')
-        recording = await openRecording(props.worker,runId)
+        recording = { ...await openRecording(props.worker,runId), implicitExterns: props.implicitExterns }
       } else {
         const trace = preprocessRecording(runId,props.request,props.result)
         recording = { ...trace, read: async step => trace.read(step), close() {} }

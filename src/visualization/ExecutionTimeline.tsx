@@ -10,6 +10,7 @@ import './timeline.css'
 import { BookmarkTrack } from './BookmarkTrack'
 
 interface Props {
+  implicitExterns?: readonly number[]
   client?: import('../worker/WorkerClient').WorkerClient | null
   seekRef?: Ref<(step: number) => void>
   state?: View
@@ -20,7 +21,7 @@ interface Props {
   reset: () => void
 }
 
-export function ExecutionTimeline({ client, seekRef, state, busy, send, reset, animate, timing }: Props) {
+export function ExecutionTimeline({ implicitExterns, client, seekRef, state, busy, send, reset, animate, timing }: Props) {
   const about = useContext(AboutContext)
   const [playing, play] = useState(false)
   const [speed, setSpeed] = useSetting<number>('speed', 1, [0.5,1,2,4,16])
@@ -74,7 +75,7 @@ export function ExecutionTimeline({ client, seekRef, state, busy, send, reset, a
           value={destination ?? step} disabled={!lastStep} aria-valuetext={'Step ' + (destination ?? step) + ' of ' + lastStep}
           onChange={event => seek(event.target.valueAsNumber)}/>
       </BookmarkTrack>
-      <Launch worker={client ?? null} step={step} animate={animate} enabled={!!lastStep && !busy}
+      <Launch implicitExterns={implicitExterns} worker={client ?? null} step={step} animate={animate} enabled={!!lastStep && !busy}
         pause={() => { cancelSeek(); play(false) }}/>
       <output>{destination ?? step} / {lastStep}</output>
       {rewound && state?.status !== 'waiting' && <button title="Branch here · discard later steps and execute one new step"

@@ -158,3 +158,25 @@ test('long source pans ease in and out, independent of seek order and reduced mo
   expect(position(0,true)).toBe(finish)
   expect(position(300)).toBe(start-18)
 })
+
+test('Studio only paints implicit extern for expanded header prototypes with Linker follow', () => {
+  const files = projects.Headers
+  const expanded = prepareTrace({source:files['main.c'],files})
+  if ('error' in expanded || !expanded.units) throw Error('Missing project')
+  for (const follow of [true,false]) {
+    const controller = new ExecutionController(expanded.program,1000,undefined,expanded.units,undefined,follow)
+    while (controller.stepForward()) { /* capture */ }
+    const recording = {...controller.capture('headers'), implicitExterns:expanded.implicitExterns}
+    const clip = timeline(recording,{runId:'headers',revision:0,first:1,last:controller.position.lastStep})
+    const cue = clip.plan.cues.find(c => c.type === (follow ? 'LinkerFollow' : 'FunctionEntered'))!
+    const sample = {...clip.at(cue.startMs),plan:clip.plan}
+    const painted = scene(sample,appearance,'').paint.filter(p => p.text === 'extern ')
+    expect(painted.length > 0).toBe(follow)
+    if (follow) {
+      expect(painted[0]).toMatchObject({alpha:.48, italic:true})
+      expect(code(sample)).toContain('extern void add_points(int points);')
+      expect(code(sample)).not.toContain('extern extern')
+    }
+    expect(clip.plan.source).not.toContain('extern void add_points')
+  }
+})

@@ -121,8 +121,8 @@ export function App() {
   const [preferences, setPreferences] = useState<Partial<Record<Project, boolean>>>({})
   const hasDirectives = docs.size > 1 || /^\s*#(?!\s*include\s*<)/m.test(files['main.c'])
   const expanded = preferences[active] ?? hasDirectives
-  const [expandedFiles, setExpandedFiles] = useState<Record<string, string>>()
-  const simulationFiles = generated ? (expanded ? expandedFiles : files) : undefined
+  const [expansion, setExpansion] = useState<{units?: Record<string,string>; implicitExterns?: number[]}>()
+  const simulationFiles = generated ? (expanded ? expansion?.units : files) : undefined
   const state = generated ?? docs.get(current)!
   const filename = generated ? expanded ? 'expanded.c' : 'project.c' : current
 
@@ -294,14 +294,14 @@ export function App() {
       {panel === 'preprocess' && <PreprocessPanel guardLesson={active === 'Header Guards'} key={active + current} source={source} editor={editor}
         animate={animate} timing={timing} autoOpen={!!target} filename={current} files={files} addFiles={addFiles} close={() => setPanel(null)}
         run={(output, units, implicitExterns) => {
-          setExpandedFiles(units)
+          setExpansion({units, implicitExterns})
           setPreferences(old => ({ ...old, [active]: true }))
           setGenerated(createDocument(output, setGenerated, true, units, implicitExterns))
           changePanel(target ?? 'execution')
           setTarget(undefined)
         }}/>}
       {panel === 'execution' && <LabContext.Provider value={lab}>
-        <ExecutionPanel files={simulationFiles} key={active + ':' + expanded + ':' + source} source={source}
+        <ExecutionPanel files={simulationFiles} implicitExterns={generated && expanded ? expansion?.implicitExterns : undefined} key={active + ':' + expanded + ':' + source} source={source}
           editor={editor} timing={timing} setTiming={setTiming} animate={animate} setAnimate={setAnimate} close={() => setPanel(null)}/>
       </LabContext.Provider>}
       {inspect && <AstInspector editor={editor} files={simulationFiles} source={source} from={state.selection.main.from} to={state.selection.main.to}

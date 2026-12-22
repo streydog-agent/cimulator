@@ -17,6 +17,7 @@ export interface Recording<T> {
   readonly revision: number
   readonly view: 'execution' | 'preprocess'
   readonly source: string
+  readonly implicitExterns?: readonly number[]
   readonly files: Readonly<Record<string, string>>
   readonly inputs: readonly RecordedInput[]
   readonly operations: readonly Operation[]

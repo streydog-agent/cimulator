@@ -41,6 +41,7 @@ function focusRange(event: ExecutionEvent | null | undefined, preview: boolean) 
 
 interface Props {
   files?: ProjectFiles
+  implicitExterns?: readonly number[]
   source: string
   editor: RefObject<EditorView | null>
   timing: Timing
@@ -59,7 +60,7 @@ export function ExecutionPanel(props: Props) {
     linkerFollow={project && follow} toggle={project ? setFollow : undefined}/>
 }
 
-function ExecutionSession({ source, files, editor, animate, setAnimate, timing, setTiming, close, linkerFollow, toggle }:
+function ExecutionSession({ source, files, editor, animate, setAnimate, timing, setTiming, close, linkerFollow, toggle, implicitExterns }:
   Props & { linkerFollow: boolean; toggle?: (enabled: boolean) => void }) {
   const [limits, setLimits] = useState(() => load('limits', validLimits) ?? defaultLimits)
   const [recovered, setRecovered] = useState(false)
@@ -288,7 +289,7 @@ function ExecutionSession({ source, files, editor, animate, setAnimate, timing, 
         select={inspect} jump={id => inspect(id, true)} animate={animate && !fast}/>}
       {state && <MemoryView seek={busy ? undefined : seek} revealFunction={revealFunction} key={resetCount} view={state} frameId={frame?.id} animate={animate && !fast}/>}
     </div>
-    <ExecutionTimeline client={worker.current} seekRef={timelineSeek} key={resetCount} timing={timing} animate={animate} state={state} busy={busy} send={send} reset={() => {
+    <ExecutionTimeline implicitExterns={implicitExterns} client={worker.current} seekRef={timelineSeek} key={resetCount} timing={timing} animate={animate} state={state} busy={busy} send={send} reset={() => {
       setResetCount(n => n + 1)
       if (state) send({ type: 'RESET' })
       else {

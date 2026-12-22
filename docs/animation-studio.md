@@ -2,6 +2,8 @@
 
 Run a program to record the operations you want, then choose **Export** beside the execution timeline. For macro expansion, open **Preprocess** and choose **Export** there. A recorded execution stops at the last operation already reached, including a pending input request or a runtime diagnostic. Preprocessor steps are available as soon as the trace loads.
 
+For a cross-file demonstration, open **Headers**, select **Expanded** and enable **Linker follow** before recording. Step through the call, its declaration and its definition. Studio shows a faint italic `extern` on included prototypes with implicit external linkage in both previews and exports. With Linker follow off, Studio shows only keywords written in the source.
+
 ## Make a short demonstration
 
 1. Open Arithmetic, simulate and play through the assignment to `result`.

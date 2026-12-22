@@ -39,7 +39,7 @@ export interface Cue extends Operation {
   readonly durationMs: number
 }
 
-export interface ExportPlan extends Bounds, Pick<Recording<unknown>, 'source' | 'files' | 'inputs' | 'view'> {
+export interface ExportPlan extends Bounds, Pick<Recording<unknown>, 'source' | 'files' | 'implicitExterns' | 'inputs' | 'view'> {
   readonly cues: readonly Cue[]
   readonly durationMs: number
 }
@@ -83,6 +83,7 @@ export function makePlan(recording: Omit<Recording<unknown>, 'read'>, selection:
   }
   return Object.freeze({
     runId, revision, first, last, durationMs, cues: Object.freeze(cues),
+    implicitExterns: recording.implicitExterns && Object.freeze([...recording.implicitExterns]),
     view: recording.view, source: recording.source, files: Object.freeze({...recording.files}),
     inputs: Object.freeze(recording.inputs.filter(input => input.step <= last).map(input => Object.freeze({...input}))),
   })

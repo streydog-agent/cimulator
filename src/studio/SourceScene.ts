@@ -8,7 +8,7 @@ import type { Sample } from './StudioTypes'
 
 type Span = Pick<SourceRange, 'start'|'end'>
 type Patch = Span & { text: string; inline?: { focus: Span; skipped?: Span; outgoing?: Span } }
-export type Ink = 'text'|'accent'|'muted'|'keyword'|'operator'|'number'|'literal'|'function'
+export type Ink = 'text'|'accent'|'muted'|'keyword'|'operator'|'number'|'literal'|'function'|'implicit'
 interface Piece { text: string; ink: Ink; active: boolean; skipped: boolean; outgoing: boolean }
 interface Row { number?: number; title?: string; pieces: Piece[] }
 interface Overlay {
@@ -223,9 +223,13 @@ function buildRows(sample:Sample, settled:boolean, reduce:boolean, columns:numbe
       col += width
     }
   }
+  // Insert display-only hints during layout, leaving all source spans intact.
+  const hints = 'linkerFollow' in sample.after && sample.after.linkerFollow
+    ? new Set(sample.plan.implicitExterns) : undefined
   const patches = new Map(replacements.map(p => [p.start,p]))
   let ink:Ink = 'text'
   for (let i=0;i<source.length;) {
+    if (hints?.has(i)) write('extern ', 'implicit', {start:i,end:i})
     const patch = patches.get(i)
     if (patch && patch.end > i && patch.end <= source.length) {
       write(patch.text,'accent',patch)

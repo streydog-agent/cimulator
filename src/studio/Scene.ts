@@ -19,7 +19,7 @@ const palettes = {
   contrast:{...dark,background:'#000000',panel:'#121212',text:'#ffffff',muted:'#eeeeee',accent:'#ffff55',active:'#383800'},
 }
 interface Box { x:number; y:number; w:number; h:number }
-type Paint = Box & {color:keyof typeof dark; text?:string; size?:number; alpha:number; bold?:boolean}
+type Paint = Box & {color:keyof typeof dark; text?:string; size?:number; alpha:number; bold?:boolean; italic?:boolean}
 type Measure = (text:string, size:number) => number
 const center = (b:Box) => ({x:b.x+b.w/2,y:b.y+b.h/2})
 const mono = (text:string,size:number) => Array.from(text).length*size*.61
@@ -53,10 +53,10 @@ export function scene(sample:Sample, a:Appearance, caption:string, measure:Measu
   function rect(box:Box,color:Paint['color'],alpha=1) {
     paint.push({...box,color,alpha})
   }
-  function text(value:string,x:number,y:number,size:number,color:Paint['color'],max:number,bold=false,alpha=1) {
+  function text(value:string,x:number,y:number,size:number,color:Paint['color'],max:number,bold=false,alpha=1,italic=false) {
     const w = Math.min(max,measure(value,size))
     const box = {x,y:y-size/2,w,h:size}
-    paint.push({...box,color,size,text:value,bold,alpha})
+    paint.push({...box,color,size,text:value,bold,alpha,italic})
     return box
   }
   function fit(value:string,n:number) {
@@ -134,7 +134,8 @@ export function scene(sample:Sample, a:Appearance, caption:string, measure:Measu
     }
     for (const {part,left,width} of pieces) {
       const fade = (part.active || part.outgoing) && moving && code.replacing ? .28+.72*Math.abs(2*progress-1) : 1
-      tokens.push(text(part.text,left,y,24,part.skipped?'muted':part.ink,width,false,fade))
+      if (part.ink === 'implicit') text(part.text,left,y,24,'keyword',width,false,.48,true)
+      else tokens.push(text(part.text,left,y,24,part.skipped?'muted':part.ink,width,false,fade))
       if (part.skipped) rect({x:left,y,w:width,h:2},'muted',fade)
     }
   })
@@ -254,7 +255,7 @@ export function drawScene(ctx:CanvasRenderingContext2D,sample:Sample,appearance:
       ctx.globalAlpha = item.alpha
       if (item.text === undefined) ctx.fillRect(item.x,item.y,item.w,item.h)
       else {
-        ctx.font = font(item.size!,item.bold)
+        ctx.font = (item.italic ? 'italic ' : '') + font(item.size!,item.bold)
         ctx.fillText(item.text,item.x,item.y+item.h/2,item.w)
       }
     }
