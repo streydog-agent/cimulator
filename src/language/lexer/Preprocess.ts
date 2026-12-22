@@ -180,7 +180,7 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
           const text = '#include ' + spelling
           if (!skipped) emit([{ ...first, gap: '', text, spelling: undefined, range, include: true }])
           record('include', skipped ? guard + ' is already defined. Skip the guarded contents.' :
-            library ? 'Read the declarations and macros from ' + header + '.' :
+            library ? 'Include ' + header + '. Declarations pass through to the compiler.' :
             'Keep the header for simulator library resolution.', text, definitions, library)
         }
       } else if (directive === 'line') {

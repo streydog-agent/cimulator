@@ -10,7 +10,7 @@ function makeHeader(name: string) {
   type Line = Pick<PreprocessStep, 'kind' | 'title' | 'detail' | 'header' | 'before'> & { macro?: string }
   const lines: Line[] = []
   let source = '', line = 1
-  function add(text: string, kind?: string, title = '', detail = '', macro?: string) {
+  function add(text: string, kind?: 'define' | 'conditional', title = '', detail = '', macro?: string) {
     const range = { start:source.length, end:source.length+text.length, line, column:1 }
     if (kind) lines.push({ kind, title, detail, macro, before:text, header:{filename:name,range} })
     source += text + '\n'
@@ -26,15 +26,11 @@ function makeHeader(name: string) {
   define(guard)
   add('')
   if (['stddef.h','stdlib.h','stdio.h','string.h'].includes(name)) {
-    add('typedef unsigned long size_t;', 'declaration', 'Declare size_t',
-      'In Cimulator, size_t is an alias for unsigned long.')
+    add('typedef unsigned long size_t;')
     add('')
   }
   if (name === 'stdint.h') {
-    for (const [alias,type] of fixedWidth) {
-      add('typedef ' + type + ' ' + alias + ';', 'declaration', 'Declare ' + alias,
-        alias + ' names ' + type + ' on this platform. The typedef reserves no storage.')
-    }
+    for (const [alias,type] of fixedWidth) add('typedef ' + type + ' ' + alias + ';')
     add('')
   }
   const constants = Object.entries(headerMacros[name])
@@ -43,8 +39,7 @@ function makeHeader(name: string) {
   if (functions.length) {
     if (constants.length) add('')
     add('/* Function declarations */')
-    for (const fn of functions) add(builtinSignature(fn) + ';', 'declaration', 'Declare ' + fn.name,
-      'This prototype declares the function. Its implementation is built into Cimulator.')
+    for (const fn of functions) add(builtinSignature(fn) + ';')
   }
   add('')
   const body = {start:bodyStart, end:source.trimEnd().length}

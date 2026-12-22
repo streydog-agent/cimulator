@@ -4,7 +4,7 @@ Open **Macros** from the examples and choose **Preprocess**. Follow a call throu
 
 ## Explore standard headers
 
-Open **Macros → Preprocess** and expand `<stdio.h>` to inspect its read-only source. A standard include takes one step by default. Turn on **Step into standard headers** to follow the guard, each macro and each declaration in the editor. The switch is remembered locally. Changing it at an include lets you explore that header immediately. The same steps are available for export in Animation Studio.
+Open **Macros → Preprocess** and expand `<stdio.h>` to inspect its read-only source. A standard include takes one step by default. Turn on **Step into standard headers** to step through the guard and macro directives. Function prototypes and typedefs stay visible and pass through to the compiler without separate steps. The switch is remembered locally. Changing it at an include lets you explore that header immediately. The same steps are available for export in Animation Studio.
 
 Open **Defines** and expand a header name to see its active definitions. For example, `stdio.h` supplies `NULL`, `EOF` and a guard named `_CIMULATOR_STDIO_H`. Include it twice to see the second guard skip the contents. In execution, expand the read-only header to inspect a prototype without stepping into a built-in implementation.
 
@@ -12,7 +12,7 @@ Cimulator generates these teaching headers from its supported macros and functio
 
 ## Header Guards example
 
-Open **Header Guards → Preprocess** on `main.c`. The lesson starts with **Step into standard headers** enabled and remembers its setting separately. Both `sensor.h` and `display.h` include `<stdint.h>` to declare functions using `uint16_t`. The first visit sets the guard and declares the types. On the second visit, the guard is already defined. Watch the body get crossed out between `#ifndef` and `#endif`. Use **Jump to expansion** to find **Skip stdint.h** or rewind to inspect the first visit.
+Open **Header Guards → Preprocess** on `main.c`. The lesson starts with **Step into standard headers** enabled and remembers its setting separately. Both `sensor.h` and `display.h` include `<stdint.h>` to declare functions using `uint16_t`. The first visit sets the guard and passes the typedefs through to the compiler. On the second visit, the guard is already defined. Watch the body get crossed out between `#ifndef` and `#endif`. Use **Jump to expansion** to find **Skip stdint.h** or rewind to inspect the first visit.
 
 Choose **Output → Run project** to print the reading. The function definitions live in `devices.c`, which starts with its own set of macros and typedefs. Try reversing the two includes in `main.c` to see that either header can supply the dependency first.
 

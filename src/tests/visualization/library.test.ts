@@ -15,8 +15,10 @@ test('each simulator header shows exactly its registered declarations and valid 
     const {steps} = tracePreprocess('#include <'+header+'>')
     expect(steps).toHaveLength(1)
     const trace = walkLibraries(steps).steps
-    const prototypes = trace.filter(s => s.kind === 'declaration' && !s.before.startsWith('typedef'))
-    expect(prototypes.map(s => s.before)).toEqual(builtins.filter(f => f.header === header).map(f => builtinSignature(f)+';'))
+    const lines = text.split('\n')
+    const prototypes = lines.filter(line => line.endsWith(';') && !line.startsWith('typedef'))
+    expect(prototypes).toEqual(builtins.filter(f => f.header === header).map(f => builtinSignature(f)+';'))
+    expect(trace.slice(1).map(s => s.before)).toEqual(lines.filter(line => line.startsWith('#')))
     for (const step of trace.slice(1)) {
       const {start,end} = step.header!.range
       expect(text.slice(start,end)).toBe(step.before)
@@ -31,7 +33,10 @@ test('guarded includes skip repeated definitions, respect local files and replay
   const {steps,positions} = walkLibraries(trace.steps)
   const names = (list:typeof steps,index:number) => definitionsAt(list,index).map(d=>d.name).sort()
   positions.forEach((end,i)=>expect(names(steps,end)).toEqual(names(trace.steps,i)))
-  expect(steps.filter(s=>s.before.startsWith('int printf'))).toHaveLength(1)
+  const skip = steps.find(s => s.title === 'Skip stdio.h')!.header!.skipped!
+  const body = standardSources['stdio.h'].slice(skip.start, skip.end)
+  expect(body).toContain('int printf(')
+  expect(body).toContain('typedef unsigned long size_t;')
   const eof = steps.findIndex(s=>s.title==='#define EOF')
   expect(names(steps,eof)).not.toContain('EOF')
   expect(names(steps,eof+1)).toContain('EOF')
@@ -63,7 +68,7 @@ test('Header Guards loads stdint once per unit and skips only the guarded body o
   const trace = prepareTrace({source:files['main.c'], files})
   if ('error' in trace) throw Error(trace.error)
   const steps = walkLibraries(trace.steps).steps
-  expect(steps.filter(s => s.title === 'Declare uint16_t')).toHaveLength(1)
+  expect(steps.filter(s => s.title === '#define SIZE_MAX')).toHaveLength(1)
   const step = steps.find(s => s.title === 'Skip stdint.h')!
   const {start,end} = step.header!.skipped!
   const skipped = standardSources['stdint.h'].slice(start,end)
