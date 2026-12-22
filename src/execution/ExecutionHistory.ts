@@ -1,4 +1,5 @@
-import type { ExecutionMachine, ExecutionSnapshot } from '../runtime/ExecutionMachine'
+import type { RecordedInput, Recording } from '../studio/Recording'
+import { ExecutionMachine, type ExecutionSnapshot } from '../runtime/ExecutionMachine'
 import type { ExecutionEvent } from './ExecutionEvent'
 
 // Byte buffers are exact. Allow additional space for objects, maps and frames.
@@ -81,17 +82,55 @@ export class ExecutionHistory {
     const base = step - step % this.#stride
     const checkpoint = this.#checkpoints.get(base)!
     machine.restore(checkpoint)
-    let event = checkpoint.event
-    for (let i = base; i < step; i++) {
-      const recorded = this.#events[i]
-      event = recorded.input
-        ? machine.supplyInput(recorded.input.text, recorded.input.eof)
-        : machine.stepForward()
-      if (event?.type !== recorded.type || event.nodeId !== recorded.nodeId || event.step !== i + 1) {
-        throw new Error('Replay diverged at step ' + (i + 1))
-      }
-    }
-    return structuredClone(event)
+    return structuredClone(replay(machine, this.#events, base, step, checkpoint.event))
+  }
+
+  capture(runId: string, revision: number, stops: readonly number[]): Recording<ExecutionSnapshot> {
+    if (!runId.trim()) throw new RangeError('A recording needs a run ID.')
+    // The private snapshots and log entries are never modified after insertion.
+    // Copy their indices so truncation, reset and checkpoint thinning are safe.
+    const checkpoints = new Map(this.#checkpoints)
+    const events = this.#events.slice()
+    const stride = this.#stride
+    const initial = checkpoints.get(0)!
+    const { source, files, io } = initial
+    const inputs: RecordedInput[] = []
+    if (io.input || io.eof) inputs.push(Object.freeze({ step: 0, text: io.input, eof: io.eof }))
+    const operations = stops.slice(1).map((eventId, index) => {
+      const { type, nodeId, input } = events[eventId - 1]
+      if (input) inputs.push(Object.freeze({ step: index + 1, ...input }))
+      return Object.freeze({ eventId, type, nodeId })
+    })
+
+    // At most one extra VM is retained. Forward samples can advance from its
+    // last read, even when memory pressure has left only checkpoint zero.
+    let machine: ExecutionMachine | undefined
+    let cursor = -1
+    return Object.freeze({
+      runId, revision, view: 'execution' as const, source,
+      files: Object.freeze(files ? { ...files } : { 'main.c': source }),
+      inputs: Object.freeze(inputs), operations: Object.freeze(operations),
+      read(step: number, signal?: AbortSignal) {
+        signal?.throwIfAborted()
+        if (!Number.isInteger(step) || step < 0 || step > operations.length) throw new RangeError('Unknown history step.')
+        const target = step ? operations[step - 1].eventId : 0
+        const base = target - target % stride
+        if (!machine || cursor < base || cursor > target) {
+          const checkpoint = checkpoints.get(base)!
+          if (!machine) machine = ExecutionMachine.resume(checkpoint)
+          else machine.restore(checkpoint)
+          cursor = base
+        }
+        if (cursor < target) {
+          const from = cursor
+          cursor = -1 // Abort or replay failure invalidates the partial state.
+          replay(machine, events, from, target, null, signal)
+          cursor = target
+        }
+        signal?.throwIfAborted()
+        return machine.snapshot()
+      },
+    })
   }
 
   truncate(step: number) {
@@ -106,4 +145,20 @@ export class ExecutionHistory {
     this.#checkpoints.delete(index)
     this.#bytes -= weight(saved)
   }
+}
+
+// Both interactive seek and detached reads validate every recomputed event.
+function replay(machine: ExecutionMachine, events: readonly ReplayEntry[], base: number, step: number,
+  event: ExecutionEvent | null, signal?: AbortSignal) {
+  for (let i = base; i < step; i++) {
+    signal?.throwIfAborted()
+    const recorded = events[i]
+    event = recorded.input
+      ? machine.supplyInput(recorded.input.text, recorded.input.eof)
+      : machine.stepForward()
+    if (event?.type !== recorded.type || event.nodeId !== recorded.nodeId || event.step !== i + 1) {
+      throw new Error('Replay diverged at step ' + (i + 1))
+    }
+  }
+  return event
 }

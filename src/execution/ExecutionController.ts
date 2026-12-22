@@ -13,10 +13,13 @@ export class ExecutionController {
   // toward execution limits and remain available for deterministic replay.
   private readonly stops = [0]
   private cursor = 0
+  // Unlike the UI branch counter, a recording revision survives resets.
+  private recordingRevision = 0
   private forkInfo?: { revision: number; step: number }
 
   private fork() {
     if (this.cursor < this.position.lastStep) {
+      this.recordingRevision++
       this.variables.truncate(this.cursor)
       this.forkInfo = { revision: (this.forkInfo?.revision ?? 0) + 1, step: this.cursor }
     }
@@ -35,6 +38,10 @@ export class ExecutionController {
   }
 
   getCurrentState() { return this.machine.snapshot() }
+
+  capture(runId: string) {
+    return this.history.capture(runId, this.recordingRevision, this.stops)
+  }
 
   currentView() {
     const view = this.machine.currentView()
@@ -87,6 +94,7 @@ export class ExecutionController {
 
   supplyInput(text: string, eof = false) {
     const event = this.machine.supplyInput(text, eof)
+    if (!event && this.cursor === this.position.lastStep) this.recordingRevision++
     this.fork()
     if (!event) {
       // Predefined stdin belongs to the initial snapshot and survives reset.
@@ -111,6 +119,7 @@ export class ExecutionController {
 
   reset() {
     this.seek(0)
+    this.recordingRevision++
     this.forkInfo = undefined
     this.variables.truncate(0)
     this.stops.length = 1
