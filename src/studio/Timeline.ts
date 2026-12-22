@@ -1,10 +1,28 @@
 import type { Operation, Recording } from './Recording'
 
-export interface Selection {
+interface Bounds {
   readonly runId: string
   readonly revision: number
   readonly first: number
   readonly last: number
+}
+
+export type GapSpeed = 0 | 10 | 20
+export type Selection = Bounds | (Pick<Bounds,'runId'|'revision'> & {ranges:string;gapSpeed:GapSpeed})
+
+function intervals(selection:Selection, limit:number) {
+  if (!('ranges' in selection)) return [selection]
+  if (![0,10,20].includes(selection.gapSpeed)) throw new RangeError('Choose a speed between ranges.')
+  let previous = 0
+  return selection.ranges.trim().split(/,\s*|\n+/).map(part => {
+    const match = /^(\d+)(?:\s*[-–]\s*(\d+))?$/.exec(part.trim())
+    if (!match) throw new RangeError('Enter ranges or single steps separated by commas.')
+    const first = Number(match[1]), last = Number(match[2] ?? match[1])
+    if (first < 1 || last > limit || first > last) throw new RangeError('Use ascending steps from 1 to ' + limit + '.')
+    if (first <= previous) throw new RangeError('List ranges in order without overlapping steps.')
+    previous = last
+    return {first,last}
+  })
 }
 
 const presets = { quick: 1000, standard: 2000, teaching: 3500 } as const
@@ -15,12 +33,13 @@ export interface Timing {
 }
 
 export interface Cue extends Operation {
+  readonly fastForward?: boolean
   readonly step: number
   readonly startMs: number
   readonly durationMs: number
 }
 
-export interface ExportPlan extends Selection, Pick<Recording<unknown>, 'source' | 'files' | 'inputs' | 'view'> {
+export interface ExportPlan extends Bounds, Pick<Recording<unknown>, 'source' | 'files' | 'inputs' | 'view'> {
   readonly cues: readonly Cue[]
   readonly durationMs: number
 }
@@ -33,7 +52,10 @@ function milliseconds(value: number) {
 
 export function makePlan(recording: Omit<Recording<unknown>, 'read'>, selection: Selection, timing: Timing, signal?: AbortSignal): ExportPlan {
   signal?.throwIfAborted()
-  const { runId, revision, first, last } = selection
+  const { runId, revision } = selection
+  const ranges = intervals(selection,recording.operations.length)
+  const first = ranges[0].first, last = ranges.at(-1)!.last
+  const speed = 'gapSpeed' in selection ? selection.gapSpeed : 0
   if (!runId || runId !== recording.runId || revision !== recording.revision)
     throw new Error('This selection belongs to a different recording or branch.')
   if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 || first > last ||
@@ -44,15 +66,19 @@ export function makePlan(recording: Omit<Recording<unknown>, 'read'>, selection:
   const call = milliseconds(timing.callMs ?? normal)
   const pointer = milliseconds(timing.pointerMs ?? normal)
   const cues: Cue[] = []
-  let durationMs = 0
+  let durationMs = 0, segment = 0
   for (let step = first; step <= last; step++) {
     signal?.throwIfAborted()
+    if (step > ranges[segment].last) segment++
+    const gap = step < ranges[segment].first
+    if (gap && !speed) continue
     const operation = recording.operations[step-1]
     if (!operation) throw new Error('Missing recorded step ' + step)
     const { type } = operation
-    const length = type === 'FunctionEntered' || type === 'FunctionReturned' || type === 'FunctionResolved' ? call :
+    const base = type === 'FunctionEntered' || type === 'FunctionReturned' || type === 'FunctionResolved' ? call :
       type === 'PointerDereferenced' || type === 'AddressResolved' ? pointer : normal
-    cues.push(Object.freeze({ ...operation, step, startMs: durationMs, durationMs: length }))
+    const length = gap ? Math.round(base/speed) : base
+    cues.push(Object.freeze({ ...operation, ...(gap && {fastForward:true}), step, startMs: durationMs, durationMs: length }))
     durationMs += length
   }
   return Object.freeze({
@@ -80,8 +106,8 @@ export function cueAt(plan: ExportPlan, ms: number) {
   const progress = (offset - boundaries[index]) / (boundaries[index+1] - boundaries[index])
   // Settle before the change phase so the next operation is readable.
   const scrollMs = Math.min(650,cue.durationMs*.3)
-  const scroll = cue.step === plan.first ? 1 : Math.min(1,offset/scrollMs)
-  return { cue, phase: phases[index], progress, scroll }
+  const scroll = !lo || plan.cues[lo-1].step+1 !== cue.step ? 1 : Math.min(1,offset/scrollMs)
+  return { cue, cueIndex:lo, phase: phases[index], progress, scroll }
 }
 
 export function timeline<T>(recording: Recording<T>, selection: Selection, timing: Timing = {}, signal?: AbortSignal) {

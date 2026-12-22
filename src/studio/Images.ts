@@ -12,7 +12,8 @@ async function png(job: ExportJob) {
 }
 
 async function sequence(job: ExportJob) {
-  const { cues, last } = job.plan
+  const { last } = job.plan
+  const cues = job.plan.cues.filter(cue => !cue.fastForward)
   if (cues.length > 200) throw Error('Select at most 200 slides or images.')
   const { Archive } = await import('./Archive')
   const zip = new Archive()

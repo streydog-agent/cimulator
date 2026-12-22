@@ -52,6 +52,8 @@ function StudioGuide() {
       <li>Edit <em>Preview</em> to ask a question and <em>Result</em> to explain the answer. Choose <em>Use the same caption for both</em> to keep the preview text throughout the step. An edit applies only to that step, even inside a loop. <em>Clear</em> blanks both fields for this step. <em>Reset caption</em> restores the automatic text. Uncheck <em>Caption</em> to hide all captions.</li>
       <li>Choose a format and select <em>Download</em> before closing the dialog, which clears caption edits.</li>
     </ol>
+    <h2>Combine several ranges</h2>
+    <p>Choose <em>Multiple ranges</em> and enter steps in order, such as <code>1-3, 7, 10-12</code>. Skip the gaps or play them at 10× or 20× speed. Both options preserve the program state and original step numbers. PowerPoint and PNG sequences include only the selected steps.</p>
     <h2>Choose a format for PowerPoint</h2>
     <ul>
       <li><em>PNG</em> saves the frame you see. Use Insert → Pictures to add it to a slide. For a sequence, choose <em>ZIP</em> and extract the numbered images. Each shows one completed step.</li>

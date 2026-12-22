@@ -164,8 +164,8 @@ export function sourceRows(sample:Sample, settled:boolean, reduce:boolean, colum
     current.activeText !== layoutAt(sample,!settled).activeText
   let rows = current.rows
   let top = current.first
-  if (scroll < 1 && sample.cue.step > sample.plan.first) {
-    const cue = sample.plan.cues[sample.cue.step - sample.plan.first - 1]
+  if (scroll < 1 && sample.cueIndex > 0) {
+    const cue = sample.plan.cues[sample.cueIndex-1]
     const previous = layoutAt({...sample,cue,after:sample.before},true)
     top = previous.first + (current.first-previous.first)*ease(scroll)
     if (previous.first > Math.max(0,rows.length-count)) rows = previous.rows

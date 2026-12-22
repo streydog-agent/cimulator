@@ -36,3 +36,6 @@ dialog.studio {
   .studio .studio-row {font-size:12px}
   .studio select {max-width:72%}
 }
+
+.studio-ranges {display:grid;gap:8px;min-width:0}
+.studio-ranges label:first-child {display:grid;gap:4px;min-width:0}

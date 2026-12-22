@@ -7,6 +7,7 @@ export interface Sample {
   before: StudioState
   after: StudioState
   cue: Cue
+  cueIndex: number
   phase: 'highlight' | 'pause' | 'change' | 'hold'
   progress: number
   scroll: number

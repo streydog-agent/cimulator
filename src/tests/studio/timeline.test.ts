@@ -83,3 +83,22 @@ test('even a single output frame shows the last completed result', () => {
   expect(clip.frameCount(1)).toBe(1)
   expect(clip.frame(0,1)).toEqual(clip.at(400))
 })
+
+test('cuts preserve the real prior state and fast forward scales only intervening operations', () => {
+  const {recording,reads} = sample()
+  const selection = {runId:'demo',revision:2,ranges:'1, 3–4',gapSpeed:0 as const}
+  const clip = timeline(recording,selection,{duration:'quick'})
+  expect(clip.plan.cues.map(c=>c.step)).toEqual([1,3,4])
+  expect(clip.at(1000)).toMatchObject({before:{step:2},after:{step:3},scroll:1,cueIndex:1})
+  expect(reads).toEqual([2,3])
+  expect(clip.at(3000).after.step).toBe(4)
+  for (const gapSpeed of [10,20] as const) {
+    const fast = timeline(recording,{...selection,gapSpeed,ranges:'1\n4'},{duration:1000,callMs:3000,pointerMs:2000})
+    expect(fast.plan.cues.map(c=>c.durationMs)).toEqual([1000,3000/gapSpeed,2000/gapSpeed,1000])
+    expect(fast.plan.durationMs).toBe(2000+5000/gapSpeed)
+    expect(fast.at(1000).cue.fastForward).toBe(true)
+    expect(fast.at(1000+5000/gapSpeed).cue.step).toBe(4)
+  }
+  for (const ranges of ['', '0', '4-3', '1, 5', '2-3, 3', '3,1', '1-a'])
+    expect(()=>timeline(recording,{...selection,ranges})).toThrow(RangeError)
+})

@@ -11,6 +11,12 @@ Run a program to record the operations you want, then choose **Export** beside t
 5. Edit **Preview** and **Result** separately, up to 160 characters each. Preview appears before and during the change. Result appears afterward and in settled slides. **Use the same caption for both** uses Preview throughout this step. Uncheck it to restore the separate Result. Edits apply only to this occurrence, even in a loop. **Clear** blanks both fields and **Reset caption** restores automatic captions. Uncheck Caption to hide all captions. Closing the dialog discards edits.
 6. Download before closing. Playback remains paused at the original simulator position. To retry after cancellation, adjust the range or settings and download again.
 
+## Combine parts of a recording
+
+Select **Multiple ranges** and enter `1-3, 7, 10-12` to show steps 1 through 3, step 7, and steps 10 through 12. Use commas or separate lines. Keep the ranges in ascending order without overlap. Original step numbers and caption edits stay attached to each operation.
+
+**Between ranges** defaults to **Skip**. A cut jumps to the state just before the next selected operation, with intervening changes to memory and output intact. Choose **Fast forward 10×** or **Fast forward 20×** to show the intervening steps at higher speed in the preview, GIF or MP4. Very fast operations may fit between video frames. ZIP and PowerPoint include only selected steps. A single PNG captures the current preview.
+
 ## Formats and limits
 
 | Choice | What is saved | How to use it |

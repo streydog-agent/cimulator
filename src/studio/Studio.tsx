@@ -3,7 +3,7 @@ import { Download, Pause, Play, StepBack, StepForward } from 'lucide-react'
 import { captionFor, captionKey, type CaptionEdit } from './Captions'
 import { drawScene } from './Scene'
 import { sampler, type StudioSource } from './Source'
-import { makePlan, cueAt, type Timing } from './Timeline'
+import { makePlan, cueAt, type GapSpeed, type Timing } from './Timeline'
 import type { Appearance, ExportJob } from './StudioTypes'
 import { formats, layouts, customTheme, limit, save } from './Settings'
 import { supportsVideo, video as encodeVideo } from './Video'
@@ -21,6 +21,8 @@ export function Studio({source, current, animate}: {source: StudioSource; curren
   const length = source.operations.length
   const here = Math.min(length, Math.max(1,current))
   const [range, setRange] = useState('Recorded run')
+  const [ranges, setRanges] = useState('')
+  const [gapSpeed, setGapSpeed] = useState<GapSpeed>(0)
   const [first, start] = useState(1)
   const [last, end] = useState(length)
   const [speed, setSpeed] = useState('standard')
@@ -63,13 +65,18 @@ export function Studio({source, current, animate}: {source: StudioSource; curren
   }, [width,height])
   useEffect(() => () => active.current?.abort(),[])
   const duration = speed === 'custom' ? Math.round(custom*1000) : speed as Timing['duration']
-  const plan = useMemo(() => {
-    if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last > length || first > last ||
-      (typeof duration === 'number' && !(duration >= 300 && duration <= 30000))) return
+  const selection = useMemo(() => {
+    if (typeof duration === 'number' && !(duration >= 300 && duration <= 30000))
+      return {error:'Choose a duration from 0.3 to 30 seconds.'}
     const base = typeof duration === 'number' ? duration : duration === 'quick' ? 1000 : duration === 'teaching' ? 3500 : 2000
-    return makePlan(source, {runId: source.runId,revision: source.revision,first,last},
-      extend ? {duration,callMs: base+1000,pointerMs: base+1000} : {duration})
-  },[source,first,last,length,duration,extend])
+    const run = {runId:source.runId,revision:source.revision}
+    const steps = range === 'Multiple ranges' ? {...run,ranges,gapSpeed} : {...run,first,last}
+    try {
+      const plan = makePlan(source,steps,extend ? {duration,callMs:base+1000,pointerMs:base+1000} : {duration})
+      return {plan, count:plan.cues.filter(cue=>!cue.fastForward).length}
+    } catch (error) { return {error:message(error)} }
+  },[source,first,last,range,ranges,gapSpeed,duration,extend])
+  const {plan,count} = selection
   const endMs = plan?.durationMs ?? 0
   const time = Math.min(ms,endMs)
   const total = endMs + (motion ? hold : 0)
@@ -85,10 +92,10 @@ export function Studio({source, current, animate}: {source: StudioSource; curren
   const appearance = useMemo(() => theme === 'custom'
     ? {...options, background: color, theme: customTheme(color) ?? 'dark'}
     : {...options, theme: theme as Appearance['theme']}, [options,theme,color])
-  const error = !plan ? 'Choose steps 1–' + length + ' in order and a duration from 0.3 to 30 seconds.'
+  const error = !plan ? selection.error
     : theme === 'custom' && !customTheme(color) ? 'Choose a lighter or darker background for readable contrast.'
     : format === 'mp4' && !video ? 'Select an available format or resolution.'
-    : limit(format,plan.cues.length,total,fps)
+    : limit(format,count,total,fps)
   const paint = useMemo(() => async (canvas: HTMLCanvasElement, at: number, signal: AbortSignal, previewing = false) => {
     if (!plan) throw Error('Choose a valid range.')
     const sample = await read(plan,Math.min(at,plan.durationMs),signal)
@@ -148,7 +155,7 @@ export function Studio({source, current, animate}: {source: StudioSource; curren
       signal.throwIfAborted()
       const blob = await encode(job)
       signal.throwIfAborted()
-      const steps = format === 'png' ? clock!.cue.step : first + '-' + last
+      const steps = format === 'png' ? clock!.cue.step : plan.first + '-' + plan.last
       save(blob, 'Cimulator-' + steps + '.' + format)
       setStatus('Download ready · ' + Math.ceil(blob.size/1024).toLocaleString() + ' KB')
     } catch (e) {
@@ -169,12 +176,12 @@ export function Studio({source, current, animate}: {source: StudioSource; curren
         <canvas aria-label="Slide preview" width={width} height={height} ref={preview}/>
         {previewError && <p role="alert">{previewError}</p>}
         <div className="studio-row">
-          <button title="Previous operation" disabled={!plan || step <= first}
-            onClick={() => jump(plan!.cues[step-first-1].startMs)}><StepBack/></button>
+          <button title="Previous operation" disabled={!plan || step <= plan.first}
+            onClick={() => jump(plan!.cues[clock!.cueIndex-1].startMs)}><StepBack/></button>
           <button title={playing ? 'Pause preview' : 'Play preview'} disabled={!plan}
             onClick={() => {if (time === endMs) seek(0); play(!playing)}}>{playing ? <Pause/> : <Play/>}</button>
-          <button title="Next operation" disabled={!plan || step >= last}
-            onClick={() => jump(plan!.cues[step-first+1].startMs)}><StepForward/></button>
+          <button title="Next operation" disabled={!plan || step >= plan.last}
+            onClick={() => jump(plan!.cues[clock!.cueIndex+1].startMs)}><StepForward/></button>
           <input aria-label="Preview time" type="range" min={0} max={endMs} value={time} onChange={e => jump(+e.target.value)}/>
           <output>{seconds(time)} / {seconds(endMs)}</output>
         </div>
@@ -201,11 +208,24 @@ export function Studio({source, current, animate}: {source: StudioSource; curren
       </div>
       <div className="studio-settings">
         <label>Selection<select value={range} onChange={e => pick(e.target.value)}>
-          {['Recorded run','Current step','Step range'].map(s => <option key={s}>{s}</option>)}
+          {['Recorded run','Current step','Step range','Multiple ranges'].map(s => <option key={s}>{s}</option>)}
         </select></label>
         {range === 'Step range' && <div className="studio-row">
           <label>First<input type="number" min={1} max={length} value={first || ''} onChange={e => {start(+e.target.value); jump(0)}}/></label>
           <label>Last<input type="number" min={1} max={length} value={last || ''} onChange={e => {end(+e.target.value); jump(0)}}/></label>
+        </div>}
+        {range === 'Multiple ranges' && <div className="studio-ranges">
+          <label>Step ranges
+            <textarea rows={2} value={ranges} placeholder="1-5, 12, 20-30" spellCheck={false}
+              onChange={e => {setRanges(e.target.value); jump(0)}}/>
+          </label>
+          <small>Enter steps or ranges in order, separated by commas or line breaks.</small>
+          <label>Between ranges<select value={gapSpeed} onChange={e => {setGapSpeed(Number(e.target.value) as GapSpeed); jump(0)}}>
+            <option value={0}>Skip</option>
+            <option value={10}>Fast forward 10×</option>
+            <option value={20}>Fast forward 20×</option>
+          </select></label>
+          {gapSpeed !== 0 && <small>Fast forward applies to playback, GIF and MP4. Decks and PNG sequences omit the gaps.</small>}
         </div>}
         <small>{length} recorded steps · {macro ? 'Preprocessor' : 'Execution'}</small>
         <label>Layout<select value={layout} disabled={macro} onChange={e => {
@@ -255,7 +275,7 @@ export function Studio({source, current, animate}: {source: StudioSource; curren
     <div className="studio-bottom">
       <div role="status">{busy ? <><progress max={1} value={progress}/> {Math.round(progress*100)}%</> :
         error || status || (motion ? seconds(total) + ' · ' + fps + ' fps · ' + Math.ceil(total*fps/1000) + ' frames'
-          : format === 'png' ? 'Current preview frame' : (last-first+1) + ' settled steps')}</div>
+          : format === 'png' ? 'Current preview frame' : count + ' settled steps')}</div>
       {busy ? <button onClick={() => active.current?.abort()}>Cancel export</button> :
         <button className="download" disabled={!!error || !!previewError} onClick={generate}><Download/>Download {format.toUpperCase()}</button>}
     </div>
