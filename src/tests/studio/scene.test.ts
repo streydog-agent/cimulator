@@ -119,17 +119,26 @@ test('preprocessor exports paste nested headers into the caller and strike only 
   expect(skipped).toContain('typedef unsigned short uint16_t;')
   expect(skipped).not.toMatch(/DISPLAY_H|void display|#endif/)
 
-  // Leave the nested #endif, fold back to the include, then advance.
-  const resume = clip.plan.cues[cue.step+1]
-  function at(ms:number) {
-    const frame = {...clip.at(resume.startMs+ms),plan:clip.plan}
-    const parts = sourceRows(frame,false,true,80,13,frame.scroll).rows.flatMap(r=>r.pieces)
-    return parts.filter(p=>p.active).map(p=>p.text).join('')
+  // Compare both halves of the same change phase at either include depth.
+  function fade(index:number,ms:number) {
+    const sample = {...clip.at(clip.plan.cues[index].startMs+ms),plan:clip.plan}
+    return scene(sample,appearance,'Header').paint.filter(p=>p.size===24 && p.alpha<1)
   }
-  expect(at(0)).toContain('#endif /* _CIMULATOR_STDINT_H */')
-  expect(at(360)).toBe('#include <stdint.h>')
-  expect(at(600)).toBe('#endif')
-  expect(at(360)).toBe('#include <stdint.h>')
+  const open = cue.step-2, close = cue.step
+  const outer = steps.findIndex(s=>s.kind==='insert')
+  for (const ms of [980,1180]) {
+    const alpha = fade(outer,ms)[0].alpha
+    for (const index of [open,close]) {
+      const fading = fade(index,ms)
+      expect(fading.length).toBeGreaterThan(0)
+      expect(fading.every(p=>p.alpha===alpha)).toBe(true)
+      const text = fading.map(p=>p.text).join('')
+      expect(text).not.toMatch(/DISPLAY_H|void display/)
+      if ((index===open) === (ms<1080)) expect(text).toBe('#include <stdint.h>')
+      else expect(text).toContain('typedef')
+    }
+  }
+  expect(fade(close+1,980)).toEqual([])
 })
 
 test('long source pans ease in and out, independent of seek order and reduced motion', () => {

@@ -6,10 +6,10 @@ import { reducedText } from '../visualization/ExpressionSegments'
 import type { Sample } from './StudioTypes'
 
 type Span = Pick<SourceRange, 'start'|'end'>
-type Patch = Span & { text: string; inline?: { focus: Span; skipped?: Span } }
+type Patch = Span & { text: string; inline?: { focus: Span; skipped?: Span; outgoing?: Span } }
 export type Ink = 'text'|'accent'|'muted'|'keyword'|'operator'|'number'|'literal'|'function'
-interface Piece { text: string; ink: Ink; active: boolean; skipped: boolean }
-interface Row { number?: number; title?: string; pieces: Piece[]; shift?: number; opacity?: number }
+interface Piece { text: string; ink: Ink; active: boolean; skipped: boolean; outgoing: boolean }
+interface Row { number?: number; title?: string; pieces: Piece[] }
 interface Overlay {
   source: string
   name: string
@@ -60,7 +60,17 @@ function overlay(sample: Sample, settled: boolean, reduce: boolean): Overlay {
     return view
   }
   const active = after.step!
-  const header = active.header
+  // Give the include and the last directive in its child the same
+  // before/after frames as a top-level insertion and reduction.
+  const next = after.steps[after.index]
+  const child = next?.header
+  const site = active.header
+  const entering = reduce && active.kind === 'include' && site && child?.parent &&
+    child.parent.filename === site.filename && child.parent.range.start === site.range.start &&
+    next.range.start === active.range.start
+  const leaving = reduce && site?.parent && next?.range.start === active.range.start &&
+    (child?.filename === site.parent.filename || next.kind === 'included')
+  const header = settled && entering ? child : settled && leaving ? site.parent : site
   const name = after.filename
   const source = plan.source
   const patches = new Map<number, Patch>()
@@ -77,6 +87,7 @@ function overlay(sample: Sample, settled: boolean, reduce: boolean): Overlay {
   // Highlight and strike ranges are local to the innermost header.
   if (header && plan.files[header.filename] !== undefined) {
     let text = plan.files[header.filename].trimEnd()
+    const length = text.length
     let offset = 0
     for (let parent = header.parent; parent; parent = parent.parent) {
       const enclosing = plan.files[parent.filename]
@@ -86,9 +97,12 @@ function overlay(sample: Sample, settled: boolean, reduce: boolean): Overlay {
       offset += prefix.length
     }
     const shift = (span:Span) => ({start:offset+span.start,end:offset+span.end})
-    const skipped = reduce && header.skipped && (settled || header.range.line !== 1)
+    const skipped = reduce && header === site && header.skipped && (settled || header.range.line !== 1)
       ? shift(header.skipped) : undefined
-    patches.set(active.range.start, {...active.range,text,inline:{focus:shift(header.range),skipped}})
+    const body = {start:offset,end:offset+length}
+    const focus = entering && settled ? body : shift(header.range)
+    const outgoing = leaving && !settled ? body : undefined
+    patches.set(active.range.start, {...active.range,text,inline:{focus,skipped,outgoing}})
   }
   return {name,source,focus:active.range,replacements:[...patches.values()],strikes:[]}
 }
@@ -122,32 +136,6 @@ function syntax(source: string) {
 const syntaxCache = new WeakMap<Sample['plan'],Map<string,ReturnType<typeof syntax>>>()
 
 const ease = (t:number) => t*t*(3-2*t)
-type Layout = ReturnType<typeof buildRows>
-
-// Fold the child into its directive. Keep the parent's following lines
-// attached to the shrinking block, independent of the next operation.
-function foldRows(open:Layout, closed:Layout, count:number, t:number) {
-  const start = closed.activeRow
-  const height = (open.rows.length-closed.rows.length)*(1-t)
-  const top = open.first + (closed.first-open.first)*t
-  const first = Math.floor(top)
-  const rows:Row[] = []
-  for (let i=first;i<top+count;i++) {
-    if (i < start) rows.push(open.rows[i])
-    else if (i === start && t >= .5) {
-      rows.push({...closed.rows[i],opacity:Math.min(1,(t-.5)*3)})
-    } else if (i < start+height+1) {
-      // Fade each departing line before it meets the following text.
-      const opacity = Math.max(0,Math.min(1,(start+height-i)*2+1,(1-t)*3))
-      rows.push({...open.rows[i],opacity})
-    } else {
-      const row = closed.rows[i-Math.ceil(height)]
-      if (!row) break
-      rows.push({...row,shift:height-Math.ceil(height)})
-    }
-  }
-  return {name:closed.name,offset:top-first,rows}
-}
 
 // Cache layouts, never scroll positions. A seek or an out-of-order export
 // must reproduce the same fractional row offset as continuous playback.
@@ -161,7 +149,8 @@ export function sourceRows(sample:Sample, settled:boolean, reduce:boolean, colum
     rowsCache.set(sample.plan,cached)
   }
   const frames = cached.frames
-  function layoutAt(state:Sample, done:boolean, id = state.cue.step*2 + Number(done)) {
+  function layoutAt(state:Sample, done:boolean) {
+    const id = state.cue.step*2 + Number(done)
     let layout = frames.get(id)
     if (!layout) {
       layout = buildRows(state,done,reduce,columns,count)
@@ -178,21 +167,8 @@ export function sourceRows(sample:Sample, settled:boolean, reduce:boolean, colum
   if (scroll < 1 && sample.cue.step > sample.plan.first) {
     const cue = sample.plan.cues[sample.cue.step - sample.plan.first - 1]
     const previous = layoutAt({...sample,cue,after:sample.before},true)
-    const {before,after} = sample
-    const parent = 'steps' in before && before.step?.header?.parent
-    if (parent && 'steps' in after && after.step?.header?.filename === parent.filename &&
-        before.step?.range.start === after.step.range.start) {
-      // Show the include itself briefly before following the next directive.
-      const step = {...before.step,header:parent}
-      const closed = layoutAt({...sample,after:{...before,step}},true,-1)
-      if (closed.activeRow >= 0 && previous.rows.length >= closed.rows.length) {
-        if (scroll < .7) return {...foldRows(previous,closed,count,ease(Math.min(1,scroll/.55))),replacing:false}
-        top = closed.first + (current.first-closed.first)*ease((scroll-.7)/.3)
-      }
-    } else {
-      top = previous.first + (current.first-previous.first)*ease(scroll)
-      if (previous.first > Math.max(0,rows.length-count)) rows = previous.rows
-    }
+    top = previous.first + (current.first-previous.first)*ease(scroll)
+    if (previous.first > Math.max(0,rows.length-count)) rows = previous.rows
   }
   const first = Math.floor(top)
   const offset = top-first
@@ -222,12 +198,14 @@ function buildRows(sample:Sample, settled:boolean, reduce:boolean, columns:numbe
     const replacement = 'text' in range
     let active = !!focus && overlaps(focus,range)
     let skipped = strikes.some(s => overlaps(s,range))
+    let outgoing = false
     const inline = replacement ? range.inline : undefined
     let offset = 0
     for (const char of text) {
       if (inline) {
         active = offset >= inline.focus.start && offset < inline.focus.end
         skipped = !!inline.skipped && offset >= inline.skipped.start && offset < inline.skipped.end
+        outgoing = !!inline.outgoing && offset >= inline.outgoing.start && offset < inline.outgoing.end
         offset += char.length
       }
       if (active) activeText += char
@@ -243,8 +221,8 @@ function buildRows(sample:Sample, settled:boolean, reduce:boolean, columns:numbe
       if (active && activeRow < 0) activeRow = rows.length-1
       const pieces = rows.at(-1)!.pieces
       const last = pieces.at(-1)
-      if (last && last.ink === ink && last.active === active && last.skipped === skipped) last.text += value
-      else pieces.push({text:value,ink,active,skipped})
+      if (last && last.ink === ink && last.active === active && last.skipped === skipped && last.outgoing === outgoing) last.text += value
+      else pieces.push({text:value,ink,active,skipped,outgoing})
       col += width
     }
   }
@@ -265,5 +243,5 @@ function buildRows(sample:Sample, settled:boolean, reduce:boolean, columns:numbe
     }
   }
   const first = Math.max(0,Math.min(rows.length-count,activeRow-Math.floor(count/2)))
-  return {name,rows,first,activeRow,activeText}
+  return {name,rows,first,activeText}
 }

@@ -102,8 +102,7 @@ export function scene(sample:Sample, a:Appearance, caption:string, measure:Measu
   rect({x:40,y:76,w:right-40,h:1},'line')
   const codeStart = paint.length
   code.rows.forEach((row,index) => {
-    const y = 103+(index-code.offset+(row.shift ?? 0))*36
-    const opacity = row.opacity ?? 1
+    const y = 103+(index-code.offset)*36
     if (row.title) {
       text(row.title,40,y,19,'function',right-44,true)
       return
@@ -130,13 +129,13 @@ export function scene(sample:Sample, a:Appearance, caption:string, measure:Measu
     })
     if (focus) {
       highlights.push(focus)
-      rect(focus,'active',emphasis*opacity)
-      rect({...focus,y:y+14,h:2},diagnostic?'operator':'accent',emphasis*opacity)
+      rect(focus,'active',emphasis)
+      rect({...focus,y:y+14,h:2},diagnostic?'operator':'accent',emphasis)
     }
     for (const {part,left,width} of pieces) {
-      const fade = part.active && moving && code.replacing ? .28+.72*Math.abs(2*progress-1) : 1
-      tokens.push(text(part.text,left,y,24,part.skipped?'muted':part.ink,width,false,fade*opacity))
-      if (part.skipped) rect({x:left,y,w:width,h:2},'muted',opacity)
+      const fade = (part.active || part.outgoing) && moving && code.replacing ? .28+.72*Math.abs(2*progress-1) : 1
+      tokens.push(text(part.text,left,y,24,part.skipped?'muted':part.ink,width,false,fade))
+      if (part.skipped) rect({x:left,y,w:width,h:2},'muted',fade)
     }
   })
   const codeEnd = paint.length
