@@ -29,7 +29,7 @@ import { ExampleLibrary } from '../examples/ExampleLibrary'
 const icons: Partial<Record<Project, typeof FileCode>> = {
   'Bit masks': Binary, 'Float precision': ChartNoAxesColumn, 'Signed overflow': FlaskConical,
   'Function pointers': SquareFunction, 'Malloc and free': Layers, 'Struct padding': Brackets,
-  Workspace: FileCode, Statics: Layers, Headers: Files, 'Header Guards': Brackets, Macros: Hash, Strings: TextQuote, Console: Terminal, Switch: ListTree,
+  Workspace: FileCode, Statics: Layers, 'Header Motivation': FileCode, Headers: Files, 'Header Guards': Brackets, Macros: Hash, Strings: TextQuote, Console: Terminal, Switch: ListTree,
   Arithmetic: Calculator, Functions: SquareFunction, Conditionals: GitBranch,
   Loops: Repeat2, Arrays: Brackets, Pointers: ArrowUpRight,
 }
@@ -249,7 +249,7 @@ export function App() {
           <b>C</b><span className="filename" title={filename}>{filename}</span>
           {!generated && docs.size === 1 && <button title="Add file" onClick={add}><FilePlus2/></button>}
           <small className="push" role="status">{notice}</small>
-          <button className="inspect pp-toggle" data-example={(active === 'Macros' || active === 'Headers' || active === 'Header Guards') && !generated} title="Preprocess" aria-label="Preprocess" aria-pressed={panel === 'preprocess'}
+          <button className="inspect pp-toggle" data-example={(active === 'Macros' || active === 'Header Motivation' || active === 'Headers' || active === 'Header Guards') && !generated} title="Preprocess" aria-label="Preprocess" aria-pressed={panel === 'preprocess'}
             onClick={() => setPanel(panel === 'preprocess' ? null : 'preprocess')}><Hash/><span>Preprocess</span></button>
           <button className="inspect execute" title="Simulate" aria-pressed={panel === 'execution'}
             onClick={() => setPanel(panel === 'execution' ? null : 'execution')}><Play/><span>Simulate</span></button>

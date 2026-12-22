@@ -2,7 +2,53 @@ import { lessons } from './lessons'
 import { examples } from './examples'
 
 export type Files = Record<string, string>
-export type Project = keyof typeof lessons | keyof typeof examples | 'Headers' | 'Header Guards' | 'Statics'
+export type Project = keyof typeof lessons | keyof typeof examples | 'Header Motivation' | 'Headers' | 'Header Guards' | 'Statics'
+
+// Each editor buffer gets its own editable copy of these prototypes.
+const priceDeclarations = `extern int adult_tickets(int count);
+extern int child_tickets(int count);`
+
+const headerMotivation: Files = {
+  'main.c': `// Four gates share the prices in tickets.c.
+// Can you replace four copies of these two prototypes with one header?
+${priceDeclarations}
+
+extern int east_gate(void);
+extern int south_gate(void);
+extern int west_gate(void);
+
+int main(void) {
+    int north = adult_tickets(2) + child_tickets(1);
+    return north + east_gate() + south_gate() + west_gate();
+}
+`,
+  'east.c': `${priceDeclarations}
+
+int east_gate(void) {
+    return adult_tickets(1) + child_tickets(2);
+}
+`,
+  'south.c': `${priceDeclarations}
+
+int south_gate(void) {
+    return adult_tickets(1) + child_tickets(1);
+}
+`,
+  'west.c': `${priceDeclarations}
+
+int west_gate(void) {
+    return adult_tickets(3) + child_tickets(2);
+}
+`,
+  'tickets.c': `int adult_tickets(int count) {
+    return count * 10;
+}
+
+int child_tickets(int count) {
+    return count * 5;
+}
+`,
+}
 
 const headers: Files = {
   'main.c': `#include "score.h"
@@ -121,6 +167,7 @@ int tick(void) {
 
 export const projects = {
   ...Object.fromEntries(Object.entries({ ...examples, ...lessons }).map(([name, source]) => [name, { 'main.c': source }])),
+  'Header Motivation': headerMotivation,
   Headers: headers,
   'Header Guards': headerGuards,
   Statics: statics,

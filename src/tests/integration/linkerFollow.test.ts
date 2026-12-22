@@ -1,3 +1,4 @@
+import { projects } from '../../examples/projects'
 import { expect, test } from 'vitest'
 import { originalSource } from '../../language/parser/Project'
 import { prepareTrace } from '../../worker/prepareTrace'
@@ -65,4 +66,30 @@ test('a checkpoint at an indirect cross-file call resumes at the definition exac
   expect(resumed.stepForward()).toMatchObject({type:'FunctionEntered',name:'twice',range:{file:'maths.c'}})
   while (resumed.stepForward()) { /* finish */ }
   expect(resumed.currentView().event).toMatchObject({type:'ProgramReturned',value:{value:6}})
+})
+
+test('Header Motivation shares two definitions across four callers before and after refactoring', () => {
+  const starter = projects['Header Motivation']
+  expect(Object.keys(starter)).toHaveLength(5)
+  expect(originalSource(starter)).not.toContain('#include')
+  const prototypes = 'extern int adult_tickets(int count);\nextern int child_tickets(int count);'
+  const include = '#include "tickets.h"'
+  const refactored = Object.fromEntries(Object.entries(starter).map(([name, source]) =>
+    [name, name === 'tickets.c' ? include + '\n' + source : source.replace(prototypes, include)]))
+  refactored['tickets.h'] = prototypes
+  const expanded = prepareTrace({source:refactored['main.c'],files:refactored})
+  if ('error' in expanded || !expanded.units) throw Error('Expected a working shared header')
+  for (const units of [starter,refactored,expanded.units]) {
+    const source = originalSource(units)
+    const vm = new ExecutionMachine(source,1000,units,undefined,true)
+    const callers = new Set<string>()
+    for (let event = vm.stepForward(); event; event = vm.stepForward()) {
+      if (event.type !== 'LinkerFollow' || event.definitionFile !== 'tickets.c') continue
+      const {file,start,end} = event.range
+      expect(source.slice(start,end)).toBe(units === refactored ? include : 'extern int ' + event.name + '(int count);')
+      callers.add(file + ':' + event.name)
+    }
+    expect(callers.size).toBe(8)
+    expect(vm.currentView().event).toMatchObject({type:'ProgramReturned',value:{value:100}})
+  }
 })
