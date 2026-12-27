@@ -1,3 +1,4 @@
+import { embeddedLessons } from '../../examples/embedded'
 import { expect, test } from 'vitest'
 import { projects, type Project } from '../../examples/projects'
 import { catalog } from '../../examples/catalog'
@@ -7,7 +8,9 @@ import { originalSource } from '../../language/parser/Project'
 import { expressionSegments } from '../../visualization/ExpressionSegments'
 
 // ubLab.test.ts exercises both halves of each lab through the worker, including replay.
-const lessons = (Object.keys(projects) as Project[]).filter(name => !Object.hasOwn(labSources, name))
+// embeddedLessons.test.ts supplies pin inputs in both source views and replays the complete board.
+const lessons = (Object.keys(projects) as Project[]).filter(name =>
+  !Object.hasOwn(labSources, name) && !Object.hasOwn(embeddedLessons, name))
 test.each(lessons)('%s lesson runs to its stated result and replays', name => {
   const files = projects[name]
   const source = originalSource(files)

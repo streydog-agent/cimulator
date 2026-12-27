@@ -188,7 +188,7 @@ export function scene(sample:Sample, a:Appearance, caption:string, measure:Measu
     const row = 'address' in event ? endLayout.addresses.get(event.address) : undefined
     let from:Box|undefined = focus, to = row, label = transfer?.value
     if (event.type === 'VariableRead') { from = startLayout.addresses.get(event.address); to = focus }
-    if (event.type === 'FunctionEntered' && a.frames) { to = endLayout.frames.get(event.frameId); label = event.name+'()' }
+    if ((event.type === 'FunctionEntered' || event.type === 'InterruptEntered') && a.frames) { to = endLayout.frames.get(event.frameId); label = event.name+'()' }
     if (event.type === 'FunctionReturned' && a.frames) {
       from = startLayout.frames.get(event.frameId)
       to = focus

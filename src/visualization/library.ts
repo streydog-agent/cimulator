@@ -1,5 +1,5 @@
 import { fixedWidth } from '../language/FixedWidth'
-import { headerGuard, headerMacros } from '../language/lexer/HeaderMacros'
+import { headerGuard, headerIncludes, headerMacros, headerTypes } from '../language/lexer/HeaderMacros'
 import type { PreprocessStep } from '../language/lexer/Macros'
 import { builtinSignature, builtins } from '../runtime/Builtins'
 
@@ -7,12 +7,12 @@ import { builtinSignature, builtins } from '../runtime/Builtins'
 // is never re-parsed or registered as a second set of function declarations.
 function makeHeader(name: string) {
   const guard = headerGuard(name)
-  type Line = Pick<PreprocessStep, 'kind' | 'title' | 'detail' | 'header' | 'before'> & { macro?: string }
+  type Line = Pick<PreprocessStep, 'kind' | 'title' | 'detail' | 'header' | 'before'> & { macro?: string; dependency?: string }
   const lines: Line[] = []
   let source = '', line = 1
-  function add(text: string, kind?: 'define' | 'conditional', title = '', detail = '', macro?: string) {
+  function add(text: string, kind?: 'define' | 'conditional' | 'include', title = '', detail = '', macro?: string, dependency?: string) {
     const range = { start:source.length, end:source.length+text.length, line, column:1 }
-    if (kind) lines.push({ kind, title, detail, macro, before:text, header:{filename:name,range} })
+    if (kind) lines.push({ kind, title, detail, macro, dependency, before:text, header:{filename:name,range} })
     source += text + '\n'
     line++
   }
@@ -25,6 +25,15 @@ function makeHeader(name: string) {
   const bodyStart = source.length
   define(guard)
   add('')
+  for (const dependency of headerIncludes[name] ?? []) {
+    add('#include <' + dependency + '>', 'include', 'Include ' + dependency,
+      'Bring in the fixed-width integer types for the registers.', undefined, dependency)
+    add('')
+  }
+  if (headerTypes[name]) {
+    for (const line of headerTypes[name].split('\n')) add(line)
+    add('')
+  }
   if (['stddef.h','stdlib.h','stdio.h','string.h'].includes(name)) {
     add('typedef unsigned long size_t;')
     add('')
@@ -65,7 +74,7 @@ export function walkLibraries(steps: PreprocessStep[]) {
       const skipped = !step.definitions?.length
       expanded.push({...step, definitions: undefined, title: 'Open ' + name,
         detail:'Read the standard header in the current translation unit.'})
-      for (const {macro,...line} of lines) {
+      for (const {macro,dependency,...line} of lines) {
         if (skipped && line.kind !== 'conditional') continue
         const definition = macro && step.definitions?.find(d => d.name === macro)
         expanded.push({
@@ -74,7 +83,7 @@ export function walkLibraries(steps: PreprocessStep[]) {
           title: skipped && line.header?.range.line === 1 ? 'Skip ' + name : line.title,
           detail: skipped && line.header?.range.line === 1 ? step.detail : line.detail,
           after:definition ? definition.value : line.before,
-          definitions:definition ? [definition] : undefined,
+          definitions:dependency ? step.definitions?.filter(d => d.library === dependency) : definition ? [definition] : undefined,
         })
       }
     }

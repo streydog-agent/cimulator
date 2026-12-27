@@ -1,5 +1,6 @@
 import { isInteger, isPointer, isRecord, pointee, pointerCompatible, unqualified } from '../language/Types'
-import { sizeOf, typedView, type Allocation, type Memory } from './Memory'
+import { isPeripheralAddress } from '../embedded/Hardware'
+import { registerAt, sizeOf, typedView, type Allocation, type Memory } from './Memory'
 import { binary, convert, int, numeric, type ObserveConversion, type RuntimeValue, UndefinedBehavior } from './Values'
 
 export const NULL = 0
@@ -53,19 +54,34 @@ function outside(block: Allocation, pointer: RuntimeValue, position: bigint): ne
     detail + bytes + (bytes === 1n ? ' byte ' : ' bytes ') + reference)
 }
 
-export function locate(memory: Pick<Memory, 'allocations'>, pointer: RuntimeValue, allowEnd = false) {
+export function locate(memory: Pick<Memory, 'allocations' | 'board'>, pointer: RuntimeValue, allowEnd = false): { block: Allocation; index: number } {
   if (!isPointer(pointer.type)) throw new Error('Expected a pointer.')
   if (pointer.value === NULL) throw new UndefinedBehavior('Cannot dereference a null pointer.')
   // A one-past address can equal the base of an unrelated object. Never
   // infer the owner from the address, including after a lifetime ends.
-  const allocation = pointer.allocationBase === undefined ? undefined : memory.allocations.get(pointer.allocationBase)
+  const base = pointer.allocationBase
+  const target = unqualified(pointee(pointer.type))
+  if (base !== undefined && isPeripheralAddress(base) && pointer.member) {
+    // EXTICR is a C array whose words are independent bus registers.
+    const address = Number(pointer.value)
+    const length = pointer.member.dimensions[0]
+    if (address < base || address >= base + 4 * length) {
+      throw new UndefinedBehavior('Register index outside ' + pointer.member.name + '.')
+    }
+    return locate(memory, { type:pointer.type, value:address, allocationBase:address }, allowEnd)
+  }
+  // Inspector maps include detached register bytes. Only an executing VM
+  // resolves the device in the absence of a detached copy.
+  let allocation = base === undefined ? undefined : memory.allocations.get(base)
+  if (!allocation && base !== undefined && isPeripheralAddress(base)) {
+    allocation = registerAt(memory.board, base, target)
+  }
   if (!allocation || allocation.heapId !== pointer.heapId) {
     if (pointer.heapId) throw new UndefinedBehavior('Use after free. Heap allocation #' + pointer.heapId + ' was freed or resized.')
     throw new UndefinedBehavior('Invalid pointer. Its target may have gone out of scope.')
   }
   const offset = Number(pointer.value) - allocation.address
   if (offset < 0 || offset > allocation.bytes.length) throw new UndefinedBehavior('Invalid pointer outside ' + allocation.name + '.')
-  const target = unqualified(pointee(pointer.type))
   if (target === 'void') throw new Error('Incompatible pointer target.')
   let block = allocation
   if (pointer.member) {
@@ -101,6 +117,15 @@ export function locate(memory: Pick<Memory, 'allocations'>, pointer: RuntimeValu
 }
 
 export function shift(memory: Memory, pointer: RuntimeValue, delta: number | bigint, allowEnd: boolean): PointerValue {
+  if (pointer.member && pointer.allocationBase !== undefined && isPeripheralAddress(pointer.allocationBase)) {
+    const { start, dimensions, name } = pointer.member
+    const next = (Number(pointer.value) - start) / 4 + Number(delta)
+    if (unqualified(pointee(pointer.type)) !== 'unsigned int' || !Number.isInteger(next) ||
+        next < 0 || next > dimensions[0] || (!allowEnd && next === dimensions[0])) {
+      throw new UndefinedBehavior('Index ' + next + ' outside ' + name + ' (0–' + (dimensions[0]-1) + ').')
+    }
+    return { ...pointer, value: start + 4 * next }
+  }
   const { block, index } = locate(memory, pointer, true)
   const stride = cells(pointer.dimensions)
   const { start, end } = boundsOf(block, pointer)

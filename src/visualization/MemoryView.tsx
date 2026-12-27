@@ -112,7 +112,7 @@ export function MemoryView({ revealFunction, seek, view, frameId, animate }: Pro
     }
   }, [selection, tab, bytes])
   const blocks = Array.from(view.allocations.values())
-  const variables = blocks.filter(b => b.region !== 'heap' && (!b.frameId || b.frameId === frameId))
+  const variables = blocks.filter(b => !b.peripheral && b.region !== 'heap' && (!b.frameId || b.frameId === frameId))
   const items = tab === 'Memory' ? [...blocks, ...view.released] : tab === 'Variables' ? variables : []
   const event = view.event
   const touched = event && 'address' in event ? event.address : undefined
@@ -161,7 +161,7 @@ export function MemoryView({ revealFunction, seek, view, frameId, animate }: Pro
       {tab === 'Memory' && <>
         <div className="storage-usage">{(['global', 'stack'] as const).map(region =>
           <small key={region}>{region === 'global' ? 'Static' : 'Stack'} · {blocks.reduce((n, b) =>
-            b.region === region ? n + b.bytes.length : n, 0)} B live</small>)}</div>
+            !b.peripheral && b.region === region ? n + b.bytes.length : n, 0)} B live</small>)}</div>
         <button className="format" onClick={() => setBytes(!bytes)}>
           {bytes ? 'Annotated hex · Show values' : 'Values · Show bytes'}
         </button>
@@ -196,7 +196,7 @@ export function MemoryView({ revealFunction, seek, view, frameId, animate }: Pro
         const summary = stringSummary(block)
         const record = isRecord(block.type)
         const visible = !(block.array || record) || !collapsed.includes(block.address) || active
-        const role = block.region === 'heap' ? 'heap #' + block.heapId : block.static ? (block.owner ? 'local static' : 'file static') :
+        const role = block.peripheral ? 'memory-mapped I/O' : block.region === 'heap' ? 'heap #' + block.heapId : block.static ? (block.owner ? 'local static' : 'file static') :
           block.parameter ? 'parameter' : block.region === 'stack' ? 'local' : 'global'
         const offset = active && selected !== undefined ? selected - block.address : 0
         const width = sizeOf(block.type)

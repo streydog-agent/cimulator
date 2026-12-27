@@ -91,7 +91,7 @@ function SelectionDetails({ options, block, selection }: { options: Props; block
       {specific && <Clock options={options} target={historyTarget}/>}
       <button aria-label="Close memory details" onClick={close}><X/></button>
     </div>
-    <small>{hex(block.address)} · {block.bytes.length} B · {block.region}
+    <small>{hex(block.address)} · {block.bytes.length} B · {block.peripheral ? 'memory-mapped I/O' : block.region}
       {block.parameter && ' parameter'}{block.file && ' · ' + block.file}{block.owner && ' · ' + block.owner + '()'}
       {block.frameId ? ' · frame #' + block.frameId + ' · scope ' + block.scopeId : ''}
       {block.readOnly && ' · read-only'}{released ? ' · released' : view.leaving.includes(block.address) ? ' · leaving scope next' : ' · valid'}
@@ -235,7 +235,8 @@ export function HexGrid(options: Props) {
     return hexLayout(items, columns, focus, expanded).map(line => {
       const key = prefix + line.address
       if ('cells' in line) {
-        const next = line.cells.find(Boolean)?.region ?? region
+        const first = line.cells.find(Boolean)
+        const next = first?.peripheral ? 'Memory-mapped I/O' : first?.region ?? region
         const heading = next !== region
         region = next
         return <div key={key}>

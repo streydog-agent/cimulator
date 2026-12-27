@@ -1,4 +1,5 @@
 import { touch, summary, preview, type Touch } from './Access'
+import { peek, registers, readRegister, writeRegister, type Board, type Register } from '../embedded/Hardware'
 import { markUnions, readRecord, writeRecord } from './Records'
 import type { HeapSite, HeapState } from './Heap'
 import { alignOf, isEnum, isRecord, maxArrayElements, isConst, isPointer, sizeOf, unqualified, unsigned } from '../language/Types'
@@ -7,6 +8,9 @@ import { compact, convert, UndefinedBehavior, ResourceLimit, type CType, type Ob
 export { sizeOf }
 
 export interface Allocation {
+  peripheral?: true
+  /** Only the transient view returned by locate() can perform a bus transaction. */
+  device?: { board: Board; register: Register }
   revision: number
   declaration?: { start: number; end: number }
   parameter?: boolean
@@ -37,6 +41,7 @@ export interface Allocation {
 }
 
 export interface Memory {
+  board?: Board
   strings?: Map<string,number>
   trace?: Touch[]
   heap?: HeapState
@@ -48,6 +53,36 @@ export interface Memory {
 
 export function memory(limitKiB = 64): Memory {
   return { limitKiB, allocations: new Map(), next: { global: 0x1000, stack: 0x20000 }, released: [] }
+}
+
+// The bytes exist only for inspection. No device is stored in the RAM map.
+// Register shape is fixed, so its 32-bit value also identifies the byte
+// revision for the worker's differential view protocol.
+function registerView(board: Board, register: Register): Allocation {
+  const { name, address, access } = register
+  const bytes = new Uint8Array(4)
+  const value = peek(board, name)
+  new DataView(bytes.buffer).setUint32(0, value, true)
+  return {
+    peripheral: true, revision: value, name, address, bytes, initialized: Uint8Array.of(1),
+    type: 'unsigned int', region: 'global', scopeId: 0, frameId: 0,
+    count: 1, dimensions: [], array: false, readOnly: access === 'RO',
+  }
+}
+
+export function registerAllocations(board: Board): Allocation[] {
+  return registers.map(register => registerView(board, register))
+}
+
+export function registerAt(board: Board | undefined, address: number, type: CType): Allocation {
+  if (!board) throw new Error('Include <stm32u5xx.h> to access STM32U5 hardware registers.')
+  if (address % 4) throw new UndefinedBehavior('Misaligned register address. STM32U5 accesses must be aligned to four bytes.')
+  const register = registers.find(r => r.address === address)
+  if (!register) throw new UndefinedBehavior('No STM32U5 register is mapped at 0x' + address.toString(16) + '.')
+  if (unqualified(type) !== 'unsigned int') {
+    throw new Error(register.name + ' requires a 32-bit unsigned access. Use a volatile uint32_t pointer.')
+  }
+  return { ...registerView(board, register), device: { board, register } }
 }
 
 export function allocate(mem: Memory, name: string, type: CType, scopeId: number, frameId: number, length?: number | number[]) {
@@ -132,7 +167,11 @@ function offsetOf(block: Allocation, index: number) {
 }
 
 export function read(block: Allocation, index = 0, trace?: Touch[]): RuntimeValue {
-  const value = load(block, index)
+  const { device } = block
+  if (device) offsetOf(block, index)
+  const value = device
+    ? { type: block.type, value: readRegister(device.board, device.register.name) }
+    : load(block, index)
   if (trace) {
     const size = sizeOf(block.type)
     const item = touch(block, 'read', index * size, size)
@@ -140,6 +179,14 @@ export function read(block: Allocation, index = 0, trace?: Touch[]): RuntimeValu
     trace.push(item)
   }
   return value
+}
+
+// Computing the old value for a teaching animation must never perform an
+// extra volatile read, especially when the target is a write-only command.
+export function peekPrevious(block: Allocation, index: number): RuntimeValue | undefined {
+  if (!block.initialized[index]) return
+  const { device } = block
+  return device ? { type: block.type, value: peek(device.board, device.register.name) } : load(block, index)
 }
 
 // An earlier typed view may now see bytes initialized through a second alias.
@@ -177,6 +224,23 @@ function load(block: Allocation, index: number): RuntimeValue {
 }
 
 export function write(block: Allocation, input: RuntimeValue, index = 0, observe?: ObserveConversion, trace?: Touch[]) {
+  if (block.device) {
+    const { board, register } = block.device
+    const offset = offsetOf(block, index)
+    const result = convert(block.type, input, observe)
+    const before = peek(board, register.name)
+    writeRegister(board, register.name, Number(result.value))
+    if (trace) {
+      const item = touch(block, 'write', offset)
+      item.before = String(before)
+      item.after = String(peek(board, register.name))
+      if (input.type !== result.type) item.convertedFrom = { type: input.type, value: input.value }
+      trace.push(item)
+    }
+    // The C assignment expression yields the converted operand, even if the
+    // hardware ignores reserved bits or interprets the write as a command.
+    return result
+  }
   if (block.readOnly) throw new UndefinedBehavior('Cannot write to read-only storage ' + block.name + '.')
   return initialize(block, input, index, observe, trace, 'write')
 }

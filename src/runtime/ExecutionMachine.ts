@@ -1,4 +1,7 @@
-import { markUnions, memberPointer } from './Records'
+import { advance as tick, command, createBoard, enterIRQ, exitIRQ, isPeripheralAddress,
+  nextEventCycles, pendingIRQ, record as logSignals,
+  type Board, type HardwareCommand, type IRQ } from '../embedded/Hardware'
+import { markUnions, memberPointer, registerMember } from './Records'
 import { trackHeap, type HeapReport } from './HeapReport'
 import { algorithmStep, type AlgorithmState } from './Algorithms'
 import { codeTable, resolveCode } from './Code'
@@ -14,12 +17,14 @@ import { children, type ASTNode, type FunctionDefinition, type NodeInfo, type De
 import type { ProjectFiles } from '../language/parser/Project'
 import { parseProgram } from '../language/parser/Parser'
 import { checkProgram, storageKey } from '../language/semantic/CheckProgram'
-import { type Allocation, allocate, initialize, memory, read, release, typedView, write, type Memory } from './Memory'
+import { type Allocation, allocate, initialize, memory, peekPrevious, read, release, typedView, write, type Memory } from './Memory'
 import { resolve, type Scope } from './Environment'
 import { addressOf, decay, locate, operate, shift } from './Pointers'
 import { cast, literal, character, convert, declaredType, int, numeric, ResourceLimit, unary, UndefinedBehavior, type ObserveConversion, type RuntimeValue } from './Values'
 
 interface EvaluationFrame {
+  // Hold a boundary across interrupt service and idle steps without double-counting time.
+  clocked?: boolean
   linkerStage?: 'call' | 'declaration'
   target?: RuntimeValue
   callback?: boolean
@@ -35,6 +40,7 @@ interface EvaluationFrame {
 }
 
 export interface CallFrame {
+  interrupt?: IRQ
   targetId?: number
   callback?: boolean
   id: number
@@ -64,7 +70,8 @@ export interface ExecutionSnapshot {
   maxSteps: number
   stack: EvaluationFrame[]
   scopes: Scope[]
-  status: 'ready' | 'waiting' | 'running' | 'completed' | 'error'
+  sleepSite?: NodeInfo
+  status: 'ready' | 'sleeping' | 'waiting' | 'running' | 'completed' | 'error'
   event: ExecutionEvent | null
 }
 
@@ -108,6 +115,7 @@ export class ExecutionMachine {
     // Static storage exists before even the first global initializer.
     // Source order keeps addresses independent of control flow.
     const storage = memory(limits.memoryKiB)
+    if (this.libraries.includes('stm32u5xx.h')) storage.board = createBoard()
     const strings = [...this.nodes.values()].filter((node): node is Extract<ASTNode,{kind:'Literal'}> =>
       node.kind === 'Literal' && node.type === 'string')
     for (const node of strings.sort((a,b) => a.range.start-b.range.start || a.id-b.id)) {
@@ -164,13 +172,14 @@ export class ExecutionMachine {
   }
 
   currentView() {
-    const { status, event, scopes, expression } = this.state
-    const calls = this.state.calls.map(({ id, name, scopeBase, callSite, args, suspended, targetId, callback }) => {
+    const { status, event, scopes } = this.state
+    const expression = this.state.sleepSite ? undefined : this.state.expression
+    const calls = this.state.calls.map(({ id, name, scopeBase, interrupt, callSite, args, suspended, targetId, callback }) => {
       const site = callSite && this.nodes.get(callSite.id)
       const argNodes = !callback && site?.kind === 'Call' ? site.args.map(({ id, range }) => ({ id, range })) : []
       const fn = this.definition(callSite, targetId)
       const lib = fn ? undefined : builtin(name)
-      return { id, name, targetId, scopeBase, callSite, args, suspended, argNodes, file: fn?.range.file, static: fn?.static,
+      return { id, name, targetId, scopeBase, interrupt, callSite, args, suspended, argNodes, file: fn?.range.file, static: fn?.static,
         parameterNames: fn?.parameters.map(parameter => parameter.name),
         library: lib && (lib.header ?? 'Educational extension') }
     })
@@ -188,7 +197,7 @@ export class ExecutionMachine {
       frontier !== expression?.frontier && (!frameId || visible.has(frameId) || status === 'completed')
         ? frontier : [])
     return structuredClone({
-      heapReport: this.state.heapReport,
+      board: this.state.memory.board, heapReport: this.state.heapReport,
       libraries: this.libraries, records: this.program.records, enums: this.program.enums,
       functions: this.code.symbols.size ? this.code.symbols : undefined,
       leaving: this.leavingStorage(), status, event, scopes, expression, calls, allocations, released, loops, retained, io: this.state.io })
@@ -218,6 +227,28 @@ export class ExecutionMachine {
     return structuredClone(state.event)
   }
 
+  hardware(input: HardwareCommand): ExecutionEvent {
+    const state = this.state
+    const board = state.memory.board
+    if (!board || state.status === 'completed' || state.status === 'error') throw Error('No active STM32U5 program.')
+    const step = (state.event?.step ?? 0) + 1
+    const main = this.checked.main
+    const nodeId = state.event?.nodeId ?? main.id
+    const range = state.event?.range ?? { ...main.range, end: main.body.range.start }
+    if (step > state.maxSteps) {
+      state.status = 'error'
+      state.event = { type:'ResourceLimit', message:'Execution step limit reached.', attemptedInput:structuredClone(input), nodeId, range, step, eventId:step }
+    } else {
+      command(board, input)
+      if (state.status !== 'waiting') state.status = 'running'
+      state.memory.released = []
+      if (state.expression) state.expression.transition = undefined
+      state.event = { type:'HardwareInput', command:structuredClone(input), step, eventId:step, nodeId, range }
+      logSignals(board, step)
+    }
+    return structuredClone(state.event)
+  }
+
   stepForward(trace?: import('./Access').Touch[]): ExecutionEvent | null {
     if (!trace) return this.nextEvent()
     this.state.memory.trace = trace
@@ -225,9 +256,24 @@ export class ExecutionMachine {
     finally { delete this.state.memory.trace }
   }
 
+  // Keep the CMSIS base spelling in a register expression. A macro can
+  // introduce literal, cast and group nodes at exactly the same source span.
+  // Preserve the raw events, then stop at the actual bus address instead.
+  private deviceBase(node: ASTNode) {
+    let operand = node
+    for (let i = this.state.stack.length - 1; i >= 0; --i) {
+      const parent = this.nodes.get(this.state.stack[i].nodeId)!
+      if (parent.kind !== 'Group' && parent.kind !== 'Cast') {
+        return (parent.kind === 'Member' || parent.kind === 'Subscript') && parent.base === operand
+      }
+      operand = parent
+    }
+    return false
+  }
+
   private nextEvent(): ExecutionEvent | null {
     const state = this.state
-    if (state.status === 'waiting' || state.status === 'completed' || state.status === 'error') return null
+    if (state.status === 'sleeping' || state.status === 'waiting' || state.status === 'completed' || state.status === 'error') return null
     state.status = 'running'
     state.memory.released = []
     if (state.memory.heap) state.memory.heap.change = undefined
@@ -242,7 +288,7 @@ export class ExecutionMachine {
       try {
         change = step > state.maxSteps
           ? { type: 'ResourceLimit', message: 'Execution step limit reached.' }
-          : this.advance(top, node, conversions)
+          : (state.memory.board && this.boundary(state.memory.board, top, node)) ?? this.advance(top, node, conversions)
       } catch (error) {
         if (error instanceof WaitingForInput) {
           state.status = 'waiting'
@@ -265,10 +311,12 @@ export class ExecutionMachine {
         const call = parent && this.nodes.get(parent.nodeId)
         if (call?.kind === 'Call' && call.callee === node && this.checked.indirectCalls.has(call.id)) continue
       }
-      if (change.type === 'ScopeEntered' || change.type === 'ScopeExited' || node.kind === 'Block') {
+      if (change.type === 'ScopeEntered' || change.type === 'ScopeExited' || (node.kind === 'Block' && change.type !== 'InterruptReturned')) {
         state.expression = undefined
       }
-      if (state.expression && (change.type === 'ExpressionEvaluated' || change.type === 'VariableRead')) {
+      const deviceBase = !!state.memory.board && change.type === 'ExpressionEvaluated' &&
+        isPeripheralAddress(Number(change.value.value)) && this.deviceBase(node)
+      if (!deviceBase && state.expression && (change.type === 'ExpressionEvaluated' || change.type === 'VariableRead')) {
         this.reduce(state.expression, node, change.value)
       }
       if (state.expression && change.type === 'VariableAssigned' && change.result) {
@@ -279,15 +327,79 @@ export class ExecutionMachine {
       }
       if ('message' in change) state.status = 'error'
       state.event = { ...change,
+        ...(deviceBase && { deviceBase }),
         ...(node.kind === 'Literal' && change.type === 'ExpressionEvaluated' && {literalType:node.type}),
         ...(conversions.length && { conversions }),
         ...('operatorRange' in node && { operatorRange: node.operatorRange }),
         ...(node.kind === 'Group' && { grouped: true }),
-        step, eventId: step, nodeId: change.type === 'ParameterBound' ? change.parameterId : node.id,
+        step, eventId: step,
+        nodeId: change.type === 'ParameterBound' ? change.parameterId :
+          change.type === 'InterruptEntered' ? state.calls.at(-1)!.targetId! :
+          change.type === 'HardwareIdle' || change.type === 'HardwareAdvanced' ? state.sleepSite?.id ?? node.id :
+          change.type === 'InterruptReturned' ? change.resumeId : node.id,
         range: 'focus' in change && change.focus ? change.focus : node.range }
+      if (state.memory.board) logSignals(state.memory.board, step)
       trackHeap(state)
       return structuredClone(state.event)
     }
+  }
+
+  // A teaching target, not an instruction decoder. Charge a cycle at a C
+  // statement or loop test/update. Expression children never poll for IRQs.
+  private boundary(board: Board, top: EvaluationFrame, node: ASTNode): Change | undefined {
+    const state = this.state
+    if (!state.scopes.length) return
+    const loop = node.kind === 'While' || node.kind === 'For' || node.kind === 'DoWhile'
+    const end = node.kind === 'Block' && top.phase === 'children' && top.cursor === node.statements.length
+    const start = top.phase === 'start' && (node.kind === 'Declaration' || node.kind === 'If' ||
+      node.kind === 'Switch' || node.kind === 'ExpressionStatement' || node.kind === 'Return' ||
+      node.kind === 'Break' || node.kind === 'Continue')
+    if (!start && !end && !(loop && (top.phase === 'test' ||
+        (node.kind === 'For' && top.phase === 'update' && node.update)))) return
+
+    if (!top.clocked) {
+      tick(board, 1)
+      top.clocked = true
+    }
+    const irq = pendingIRQ(board)
+    if (!irq && board.sleeping) {
+      const focus = state.sleepSite?.range ?? node.range
+      const cycles = nextEventCycles(board)
+      if (cycles === undefined) {
+        state.status = 'sleeping'
+        return { type:'HardwareIdle', cycles:board.cycles, focus }
+      }
+      tick(board, cycles)
+      return { type:'HardwareAdvanced', cycles, focus }
+    }
+    if (!irq) {
+      delete top.clocked
+      return
+    }
+    const name = irq + '_IRQHandler'
+    const fn = this.checked.functions.get(name)
+    if (!fn || fn.static || fn.parameters.length || declaredType(fn) !== 'void') {
+      throw Error(irq + ' interrupt pending. Define void ' + name + '(void) and clear its flag in the handler.')
+    }
+    if (state.calls.length >= state.maxDepth) throw new ResourceLimit('Call stack limit reached entering ' + name + '.')
+    const frameId = state.nextCall++
+    const site = node.kind === 'For' && top.phase === 'update' && node.update ? node.update :
+      loop && node.test ? node.test : node
+    const callSite = { id:site.id, range:site.range }
+    if (end) {
+      const { start, end } = node.range
+      const lines = state.source.slice(start, end).split('\n')
+      const column = lines.length > 1 ? lines.at(-1)!.length : node.range.column + end - start - 1
+      callSite.range = { ...node.range, start:end-1, line:node.range.line + lines.length-1, column }
+    }
+    state.calls.push({ id:frameId, name, interrupt:irq, targetId:fn.id, scopeBase:state.scopes.length,
+      stackBase:state.stack.length, args:[], callSite, suspended:state.expression })
+    state.expression = undefined
+    state.scopes.push({ id:fn.body.id, variables:new Map() })
+    state.stack.push({ ...frame(fn.body), phase:'children' })
+    delete state.sleepSite
+    enterIRQ(board, irq)
+    return { type:'InterruptEntered', frameId, name, focus:{ ...fn.range, end:fn.body.range.start } }
   }
 
   private allocate(decl: Declaration | Parameter, length?: number | number[]) {
@@ -379,8 +491,9 @@ export class ExecutionMachine {
     }
     const store = (pointer: RuntimeValue, input: RuntimeValue, observe: ObserveConversion, previous?: RuntimeValue): Change => {
       const { block, index } = locate(memory, pointer)
-      const beforeWrite = block.initialized[index] ? read(block, index) : undefined
+      const beforeWrite = peekPrevious(block, index)
       const value = (node.kind === 'Declaration' ? initialize : write)(block, input, index, observe, memory.trace)
+      const registerWrite = block.device && { access:block.device.register.access, after:block.device.board.regs[block.device.register.name] }
       stack.pop()
       // Only enclosing expressions consume the result of a side effect.
       const parent = stack.at(-1)
@@ -391,7 +504,7 @@ export class ExecutionMachine {
       if (result) parent!.temporaries.push(result)
       const sourceRange = node.kind === 'Assignment' ? node.right.range
         : node.kind === 'Declaration' ? node.initializer?.range : node.range
-      return { type: 'VariableAssigned', previous: beforeWrite, sourceRange, result, name: elementName(block, index), value, address: Number(pointer.value) }
+      return { type: 'VariableAssigned', ...(registerWrite && { registerWrite }), previous: beforeWrite, sourceRange, result, name: elementName(block, index), value, address: Number(pointer.value) }
     }
     const access = (pointer: RuntimeValue, indirect: boolean): Change => {
       const { block, index } = locate(memory, pointer)
@@ -627,6 +740,7 @@ export class ExecutionMachine {
           const result = lib!.io ? stdio(name, values, memory, io) : runBuiltin(memory, name, values, {
             step: (this.state.event?.step ?? 0) + 1, nodeId: node.id, range: node.range,
           })
+          if (name === '__WFI' && memory.board?.sleeping) this.state.sleepSite = { id:node.id, range:node.range }
           if (memory.heap?.change) {
             top.phase = 'finish'
             top.temporaries = [...values, result]
@@ -748,8 +862,10 @@ export class ExecutionMachine {
       case 'Member': {
         if (!values.length) return evaluate(node.base, node.operator === '.' ? 'address' : undefined)
         const base = values[0].record ? this.materializeRecord(values[0]) : values[0]
-        const pointer = memberPointer(locate(memory, base), node.member, this.checked.records)
-        if (pointer.member!.dimensions.length) return deliver(pointer)
+        const pointer = isPeripheralAddress(Number(base.value))
+          ? registerMember(base, node.member, this.checked.records)
+          : memberPointer(locate(memory, base), node.member, this.checked.records)
+        if (pointer.member?.dimensions.length) return deliver(pointer)
         return access(pointer, node.operator === '->')
       }
       case 'Literal':
@@ -898,6 +1014,10 @@ export class ExecutionMachine {
       state.stack.length = call.stackBase
       state.scopes.length = call.scopeBase
       state.expression = call.suspended
+      if (call.interrupt) {
+        exitIRQ(state.memory.board!)
+        return { type:'InterruptReturned', name:call.name, frameId:call.id, resumeId:call.callSite.id, focus:call.callSite.range }
+      }
       if (value) state.stack.at(-1)!.temporaries.push(value)
       return { type: 'FunctionReturned', callback: call.callback, name: call.name, frameId: call.id, value,
         callId: call.callSite.id, callSite: call.callSite.range }

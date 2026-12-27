@@ -66,3 +66,18 @@ test('indentation and bracket/quote pairing are active for C', () => {
     expect(insertBracket(doc(''), pair[0])?.newDoc.toString()).toBe(pair)
   }
 })
+
+test('device completions and hover details follow the direct board include and register prefix', () => {
+  const include = '#include <stm32u5xx.h>\n'
+  const options = (source: string) => completeC(new CompletionContext(doc(source), source.length, true))!.options
+  const ordinary = options('int main(){GPIO')
+  expect(ordinary.some(o => o.label === 'volatile')).toBe(true)
+  expect(ordinary.some(o => o.label === 'GPIOA' || o.label === '__WFI')).toBe(false)
+  expect(options('// ' + include + 'int main(){GPIO').some(o => o.label === 'GPIOA')).toBe(false)
+  const source = include + 'int main(){GPIOA->ODR |= LED;}'
+  expect(options(source).map(o => o.label)).toEqual(expect.arrayContaining(['GPIOA','uint32_t','NVIC_EnableIRQ','EXTI_IMR1_IM13']))
+  expect(options(include + 'int main(){GPIOA->O').map(o => o.label)).toEqual(['MODER','IDR','ODR','BSRR'])
+  expect(options(include + 'int main(){EXTI->').map(o => o.label)).toContain('EXTICR')
+  expect(hintAt(doc(source), source.indexOf('LED'))).toContain('#define LED 0x20U')
+  expect(hintAt(doc(source), source.indexOf('ODR'))).toContain('0x42020014')
+})

@@ -1,3 +1,4 @@
+import { masks } from '../embedded/Hardware'
 import { allocateHeap, freeHeap, type HeapSite } from './Heap'
 import { bounds, functionPointer, signature, displayType } from '../language/Types'
 import { write, type Memory } from './Memory'
@@ -34,6 +35,33 @@ function register(header: string | null, name: string, result: CType, params: Re
   const signature = Object.entries(params).map(([name, type]) => ({ name, type }))
   registry.set(name, { name, header, params: signature, result, variadic, io: header === 'stdio.h' })
   if (run) implementations.set(name, run)
+}
+
+function hardware(mem: Memory) {
+  if (!mem.board) throw new Error('Include <stm32u5xx.h> to use the embedded board controls.')
+  return mem.board
+}
+
+for (const name of ['__enable_irq', '__disable_irq', '__WFI']) {
+  register('stm32u5xx.h', name, 'void', {}, mem => {
+    const board = hardware(mem)
+    if (name === '__WFI') {
+      if (board.active) throw new Error('Return from the interrupt handler first. Interrupts cannot nest in this model.')
+      if (!board.enabled) throw new Error('Call __enable_irq() before __WFI() so an interrupt can wake this simulated CPU.')
+      board.sleeping = true
+    } else board.enabled = name === '__enable_irq'
+    return 0
+  })
+}
+
+for (const name of ['NVIC_EnableIRQ', 'NVIC_DisableIRQ']) {
+  register('stm32u5xx.h', name, 'void', { irqn: 'int' }, (mem, [arg]) => {
+    const board = hardware(mem)
+    const irq = arg.value === masks.EXTI13_IRQn ? 'EXTI13' : arg.value === masks.TIM2_IRQn ? 'TIM2' : undefined
+    if (!irq) throw new Error('Unsupported IRQ number. Use EXTI13_IRQn or TIM2_IRQn.')
+    board.enabledIRQs[irq] = name === 'NVIC_EnableIRQ'
+    return 0
+  })
 }
 
 const string = 'const char*'

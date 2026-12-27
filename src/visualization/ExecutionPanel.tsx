@@ -1,3 +1,4 @@
+import { BoardView } from '../embedded/BoardView'
 import { StandardHeaders } from './StandardHeaders'
 import type { RevealFunction } from './FunctionTarget'
 import { defaultLimits, validLimits } from '../execution/Limits'
@@ -40,6 +41,8 @@ function focusRange(event: ExecutionEvent | null | undefined, preview: boolean) 
 }
 
 interface Props {
+  guide?: string
+  inputStop?: string
   files?: ProjectFiles
   implicitExterns?: readonly number[]
   source: string
@@ -60,7 +63,7 @@ export function ExecutionPanel(props: Props) {
     linkerFollow={project && follow} toggle={project ? setFollow : undefined}/>
 }
 
-function ExecutionSession({ source, files, editor, animate, setAnimate, timing, setTiming, close, linkerFollow, toggle, implicitExterns }:
+function ExecutionSession({ guide, inputStop, source, files, editor, animate, setAnimate, timing, setTiming, close, linkerFollow, toggle, implicitExterns }:
   Props & { linkerFollow: boolean; toggle?: (enabled: boolean) => void }) {
   const [limits, setLimits] = useState(() => load('limits', validLimits) ?? defaultLimits)
   const [recovered, setRecovered] = useState(false)
@@ -117,7 +120,7 @@ function ExecutionSession({ source, files, editor, animate, setAnimate, timing, 
       }),
       EditorView.scrollIntoView(event?.type === 'BranchSelected' && event.skippedElse
         ? event.skippedElse.start : range.start,
-        event?.type === 'CallSite' || event?.type === 'LinkerFollow' || (event?.type === 'FunctionEntered' && event.focus)
+        event?.type === 'InterruptEntered' || event?.type === 'InterruptReturned' || event?.type === 'CallSite' || event?.type === 'LinkerFollow' || (event?.type === 'FunctionEntered' && event.focus)
           ? { y: 'center' } : undefined),
     ] })
   }
@@ -263,6 +266,19 @@ function ExecutionSession({ source, files, editor, animate, setAnimate, timing, 
       {range && <div className="location">{range.file && range.file + ' · '}Line {range.line} · Column {range.column}</div>}
       </>}
       {event?.type === 'LinkerFollow' && !paused && <div className="location">Teaching step · The linker connects the call to its definition before execution.</div>}
+      {state?.board && inputStop && state.history.step === 0 && <button className="lab-run"
+        disabled={busy} onClick={() => send({type:'FAST_FORWARD', untilWrite:inputStop})}>
+        Run to button press
+      </button>}
+      {state?.board && inputStop && event?.type === 'VariableAssigned' && event.name === inputStop &&
+        <div className="location">Press the button now, then continue.</div>}
+      {state?.board && <BoardView board={state.board} animate={animate && !fast}
+        disabled={busy || state.status === 'completed' || state.status === 'error'}
+        send={command => send({ type:'HARDWARE', command })} seek={seek}/>}
+      {state?.board && guide && <details className="lab-instructions">
+        <summary>Lab instructions</summary>
+        <p>{guide}</p>
+      </details>}
       {state && <Console key={'console-' + resetCount} view={state} send={send} disabled={busy}/>}
       {state && <ValueTransfer editor={editor} view={state} busy={busy || !!paused} preview={preview || !!reverse}
         duration={animate ? transferDuration : 0}/>}

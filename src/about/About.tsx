@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Search } from 'lucide-react'
 import { builtins, builtinSignature } from '../runtime/Builtins'
+import { registers } from '../embedded/Hardware'
+import { hex } from '../visualization/format'
+import { embeddedNames } from '../examples/embedded'
 import { defaultLimits } from '../execution/Limits'
 import { Guide } from './Guide'
 import gifenc from '../../node_modules/gifenc/LICENSE.md?raw'
@@ -12,7 +15,7 @@ const docs = 'https://github.com/streydog-agent/cimulator/blob/main/docs/'
 const topics = [
   ['#about', 'Get started'], ['#about/language', 'C language'],
   ['#about/inspecting', 'Inspecting values'], ['#about/functions', 'Functions'], ['#about/errors', 'Errors'],
-  ['#about/studio', 'Animation Studio'],
+  ['#about/embedded', 'Embedded C'], ['#about/studio', 'Animation Studio'],
 ]
 
 function Intro() {
@@ -104,6 +107,34 @@ function Inspecting() {
   </>
 }
 
+function Embedded() {
+  return <>
+    <h1>STM32U5 teaching board</h1>
+    <p>Choose a lab below to open its editable program and hardware inspector. Use the lesson menu above the code to switch programs. For your own code, start a new STM32U5 program in Editor tools or include <code>&lt;stm32u5xx.h&gt;</code>.</p>
+    <h2>From a press to a light</h2>
+    <ol>
+      <li>Open <a href="#embedded/First%20interrupt">First interrupt</a> and select <em>Run to button press</em>. The CPU sleeps at <code>__WFI()</code>. Step back to inspect how the program configured the board.</li>
+      <li>Select <em>Press button</em>. PC13 rises and EXTI records the edge. Open the IRQ badge to inspect the masks and pending flag.</li>
+      <li>Step forward. The handler appears on the call stack. Follow its write to RPR1 and watch PA5 light up. Select a transition under Trace to revisit its step.</li>
+    </ol>
+    <h2>Explore the labs</h2>
+    <ol>{embeddedNames.map(name => <li key={name}><a href={'#embedded/' + encodeURIComponent(name)}>{name}</a></li>)}</ol>
+    <h2>One second per blink</h2>
+    <p>The timer runs at 1 MHz. With PSC = 999 and ARR = 499, an update takes 1,000 × 500 cycles or half a second. Two toggles complete a blink. PSC takes effect on update. Generating one through EGR loads the prescaler and sets UIF. Write zero to clear UIF before enabling the interrupt. Setting ARR to zero blocks counting.</p>
+    <h2>Register map</h2>
+    <p>The board uses STM32U575 non-secure addresses. Enable the peripheral clock in RCC before reading or writing GPIO or TIM2. Each register occupies four bytes. WO means write-only, RO means read-only, RW permits both. W1C and W0C specify whether writing a one or zero clears a flag.</p>
+    {registers.map(r => <details key={r.name}>
+      <summary><code>{r.name}</code> · {hex(r.address)}</summary>
+      <p>{r.description} {r.access} · Reset {hex(r.reset)} · Mask {hex(r.mask)}</p>
+    </details>)}
+    <h2>Where the model stops</h2>
+    <p>PA5 drives an active-high LED and PC13 is an active-high button. Check your board schematic for its wiring. The lab models digital I/O and line 13 interrupts, with a fixed clock and simplified reset states. Cimulator keeps its usual eight-byte pointers. U5 pointers are four bytes.</p>
+    <p>One virtual cycle passes at each C statement boundary, loop test or update and block completion. Sleeping jumps to the next scheduled input or eligible timer update. Playback speed only changes the viewing pace. Simultaneous requests favor EXTI13 over TIM2. Interrupts cannot nest in these labs.</p>
+    <p>Every written access runs, including volatile accesses. The simulator has no optimizing compiler. A single simulated <code>counter++</code> says nothing about atomicity on a physical board. Compare Lost update with Critical section to see a handler interrupt separate load and store statements.</p>
+    <p>Inputs and transitions rewind with execution. Changing input in the past creates a new future. The schedule holds up to 128 edges and Trace shows the latest 128 transitions. Animation Studio includes the board with Variables.</p>
+  </>
+}
+
 function Language() {
   return <>
     <h1>Supported C</h1>
@@ -112,6 +143,7 @@ function Language() {
     <p>Use if, switch, for, while and do–while to control execution. Each function call gets a stack frame. Static locals retain their values. File-level static names are private to a translation unit. Use extern to refer to a shared definition.</p>
     <p>Memory is little-endian. A char takes 1 byte, short takes 2, int and float take 4, and long, double and pointers take 8. Pointer arithmetic advances by the size of the pointed-to object.</p>
     <p>The simulator uses a deterministic evaluation order and stops for detected undefined behavior. Other C implementations can make different choices. Arbitrary system calls and file I/O are outside this subset.</p>
+    <p>The <a href="#about/embedded">Embedded C labs</a> use volatile register access, GPIO, external interrupts and a timer.</p>
     <h2>Heap memory</h2>
     <p>Choose Malloc and free. Open Heap after allocation to inspect live storage, aliases and lost references. malloc leaves bytes uninitialized, calloc clears them and free ends the lifetime. A successful realloc starts a new lifetime even at the same address. Jump back to the last reachable step to investigate a leak.</p>
     <h2>Function pointers</h2>
@@ -203,7 +235,7 @@ export default function About({ route }: {route: string}) {
         {topics.map(([path,label]) => <a key={path} href={path} aria-current={route === path ? 'page' : undefined}>{label}</a>)}
       </div>
       {route === '#about/errors' ? <Errors/> : route === '#about/functions' ? <Functions/> :
-        route === '#about/studio' ? <StudioGuide/> : route === '#about/language' ? <Language/> : route === '#about/inspecting' ? <Inspecting/> : <Intro/>}
+        route === '#about/embedded' ? <Embedded/> : route === '#about/studio' ? <StudioGuide/> : route === '#about/language' ? <Language/> : route === '#about/inspecting' ? <Inspecting/> : <Intro/>}
     </div>
   </article>
 }

@@ -18,14 +18,17 @@ export function createSession() {
         switch (request.type) {
           case 'FAST_FORWARD': {
             // Bounded batches keep pause/reset responsive while retaining every stop.
-            for (let i = 0; i < 16; i++) {
+            const batch = request.untilWrite ? 128 : 16
+            for (let i = 0; i < batch; i++) {
               const event = controller?.stepForward()
-              if (!event || event.type === 'WaitingForInput') break
+              if (!event || event.type === 'WaitingForInput' || event.type === 'HardwareIdle') break
+              if (event.type === 'VariableAssigned' && event.name === request.untilWrite) break
             }
             break
           }
           case 'STEP_FORWARD': controller?.stepForward(); break
           case 'STEP_BACKWARD': controller?.stepBackward(); break
+          case 'HARDWARE': controller?.hardware(request.command); break
           case 'INPUT': controller?.supplyInput(request.text, request.eof); break
           case 'RESET': controller?.reset(); break
           case 'SEEK': controller?.seek(request.step); break

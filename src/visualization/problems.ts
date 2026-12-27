@@ -6,6 +6,11 @@ const titles = {
 }
 
 function suggestion(message: string) {
+  if (/clock disabled/i.test(message)) return 'Open Registers and select RCC. Enable the port in AHB2ENR1 or TIM2 in APB1ENR1 before accessing the device.'
+  if (/interrupt pending/i.test(message)) return 'Check the vector name and void signature. Clear EXTI flags by writing one and TIM2 UIF by writing zero.'
+  if (/__WFI|interrupts cannot nest|unsupported IRQ number/i.test(message)) return 'Use EXTI13_IRQn or TIM2_IRQn. Enable the source and NVIC line, then wait in main with global interrupts enabled.'
+  if (/virtual cycle limit reached/i.test(message)) return
+  if (/STM32U5|peripheral field|requires a 32-bit unsigned access|^(GPIO[AC]|TIM2|EXTI)_.* is (read|write)-only/i.test(message)) return 'Check the register address, width and access rule in About → Embedded C. Use the names in <stm32u5xx.h>.'
   if (/unsequenced/i.test(message)) return 'Separate the read and the change into two statements so their order is clear.'
   if (/double free|invalid realloc/i.test(message)) return 'Release an allocation once. After a successful realloc, use the returned pointer and replace old aliases.'
   if (/use after free/i.test(message)) return 'Rewind to free or realloc. Finish reading the old block before releasing it, or use the new pointer after resizing.'

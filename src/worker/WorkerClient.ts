@@ -55,7 +55,7 @@ export class WorkerClient {
 
   navigate(request: PlaybackRequest) {
     if (this.pending === 'RESET' || this.queued?.type === 'RESET') return
-    if ((this.pending === 'BRANCH' || this.pending === 'INPUT') && request.type === 'SEEK') return
+    if ((this.pending === 'BRANCH' || this.pending === 'HARDWARE' || this.pending === 'INPUT') && request.type === 'SEEK') return
     if (this.pending || !this.worker) this.queued = request
     else this.send(request)
   }

@@ -3,6 +3,16 @@ import { hex, display } from './format'
 
 export function describe(event: ExecutionEvent, source: string) {
   switch (event.type) {
+    case 'HardwareInput': {
+      const cmd = event.command
+      if (cmd.type === 'cancel') return 'Cleared scheduled pin changes'
+      if (cmd.type === 'schedule') return 'Scheduled ' + cmd.waveform + ' on P' + (cmd.port ?? 'C') + (cmd.pin ?? 13)
+      return 'P' + (cmd.port ?? 'C') + cmd.pin + ' input → ' + (cmd.high ? 'high' : 'low')
+    }
+    case 'HardwareIdle': return 'CPU asleep · change a pin or schedule input, then resume'
+    case 'HardwareAdvanced': return 'CPU asleep · advanced ' + event.cycles + ' µs to the next hardware event'
+    case 'InterruptEntered': return 'Interrupt · suspend the current function and enter ' + event.name
+    case 'InterruptReturned': return event.name + ' finished · resume interrupted code'
     case 'InputSupplied': return event.eof ? 'End of input' : 'Input received'
     case 'WaitingForInput': return 'Waiting for input'
     case 'OutputWritten': return 'Wrote ' + event.text.length + ' characters to the console'
@@ -27,11 +37,20 @@ export function describe(event: ExecutionEvent, source: string) {
     case 'LinkerFollow': return 'Linker follow · ' + event.name + '() declared here → defined in ' + event.definitionFile
     case 'FunctionEntered': return 'Called ' + event.name
     case 'ParameterBound': return 'Bound ' + event.name + ' = ' + display(event.value)
-    case 'FunctionReturned': return event.name + ' returned ' + (event.value ? display(event.value) : 'without a value')
+    case 'FunctionReturned': return event.name === '__WFI' ? 'Wait for an enabled interrupt' :
+      event.name + ' returned ' + (event.value ? display(event.value) : 'without a value')
     case 'ScopeEntered': return 'Entered a block'
     case 'ScopeExited': return 'Left the block'
     case 'VariableDeclared': return 'Declared ' + event.name
-    case 'VariableAssigned': return 'Stored ' + display(event.value) + ' in ' + event.name
+    case 'VariableAssigned': {
+      const write = event.registerWrite
+      if (write) {
+        const action = write.access === 'W1C' ? ' · ones clear flags' : write.access === 'W0C' ? ' · zeros clear flags' : ''
+        const result = write.access === 'WO' ? ' · command' : action + ' · now ' + hex(write.after)
+        return 'Wrote ' + hex(Number(event.value.value)) + ' to ' + event.name + result
+      }
+      return 'Stored ' + display(event.value) + ' in ' + event.name
+    }
     case 'VariableRead': return 'Read ' + event.name + ' → ' + display(event.value)
     case 'ExpressionEvaluated':
       if (event.literalType === 'string') return 'String literal → ' + display(event.value) + ' in global memory'

@@ -75,7 +75,8 @@ export function makePlan(recording: Omit<Recording<unknown>, 'read'>, selection:
     const operation = recording.operations[step-1]
     if (!operation) throw new Error('Missing recorded step ' + step)
     const { type } = operation
-    const base = type === 'FunctionEntered' || type === 'FunctionReturned' || type === 'FunctionResolved' ? call :
+    const base = type === 'InterruptEntered' || type === 'InterruptReturned' ||
+      type === 'FunctionEntered' || type === 'FunctionReturned' || type === 'FunctionResolved' ? call :
       type === 'PointerDereferenced' || type === 'AddressResolved' ? pointer : normal
     const length = gap ? Math.round(base/speed) : base
     cues.push(Object.freeze({ ...operation, ...(gap && {fastForward:true}), step, startMs: durationMs, durationMs: length }))

@@ -180,3 +180,28 @@ test('Studio only paints implicit extern for expanded header prototypes with Lin
     expect(clip.plan.source).not.toContain('extern void add_points')
   }
 })
+
+test('the U5 board and register names follow an interrupt through a detached recording', () => {
+  const source = `#include <stm32u5xx.h>
+void TIM2_IRQHandler(void) {
+    TIM2->SR = 0;
+    GPIOA->BSRR = LED;
+}
+int main(void) {
+    RCC->AHB2ENR1 = RCC_AHB2ENR1_GPIOAEN;
+    GPIOA->MODER = GPIO_MODER_MODE5_0;
+    RCC->APB1ENR1 = RCC_APB1ENR1_TIM2EN;
+    TIM2->DIER = TIM_DIER_UIE;
+    TIM2->EGR = TIM_EGR_UG;
+    NVIC_EnableIRQ(TIM2_IRQn);
+    return 0;
+}`
+  const sample = replay(source)
+  const enter = sample('InterruptEntered')
+  const leave = sample('InterruptReturned')
+  const paint = (s:Sample) => scene(s, { ...appearance, heap:false, memory:false }, '').paint.map(p=>p.text)
+  expect(paint(enter)).toContain('TIM2 ISR')
+  expect(paint(leave)).toContain('LED on')
+  expect(code(leave)).toContain('GPIOA->BSRR')
+  expect(code(leave)).not.toContain('0x42020000->')
+})

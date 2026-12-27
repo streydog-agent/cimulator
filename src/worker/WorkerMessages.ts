@@ -13,7 +13,8 @@ export interface CompileDiagnostic {
 
 export type PlaybackRequest =
   | { type: 'STEP_FORWARD' | 'STEP_BACKWARD' | 'RESET' | 'BRANCH' }
-  | { type: 'FAST_FORWARD' }
+  | { type: 'FAST_FORWARD'; untilWrite?: string }
+  | { type: 'HARDWARE'; command: import('../embedded/Hardware').HardwareCommand }
   | { type: 'INPUT'; text: string; eof: boolean }
   | { type: 'SEEK'; step: number }
 

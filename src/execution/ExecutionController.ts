@@ -1,3 +1,4 @@
+import { registerAllocations } from '../runtime/Memory'
 import { VariableHistory } from './VariableHistory'
 import type { Touch } from '../runtime/Access'
 import type { Limits } from './Limits'
@@ -45,9 +46,11 @@ export class ExecutionController {
 
   currentView() {
     const view = this.machine.currentView()
+    // Device bytes are inspection-only views. They are never RAM in a checkpoint.
+    if (view.board) for (const block of registerAllocations(view.board)) view.allocations.set(block.address, block)
     // Map raw event numbers on the detached view only. Literal events can
     // occur between visible stops, so the prior reachable stop may be earlier.
-    if (view.heapReport?.blocks.length) {
+    if (view.heapReport?.blocks.length || view.board) {
       const visible = (event: number) => {
         let lo = 0, hi = this.cursor + 1
         while (lo + 1 < hi) {
@@ -57,7 +60,13 @@ export class ExecutionController {
         }
         return lo
       }
-      for (const block of view.heapReport.blocks) {
+      for (const transition of view.board?.trace ?? []) {
+        // If the clock advanced on a hidden operand, the first stop that
+        // actually shows the edge is the following visible operation.
+        const prior = visible(transition.step)
+        transition.step = prior + Number(this.stops[prior] < transition.step)
+      }
+      for (const block of view.heapReport?.blocks ?? []) {
         block.allocated = visible(block.allocated)
         if (block.lastReachable !== undefined) block.lastReachable = visible(block.lastReachable)
       }
@@ -86,11 +95,22 @@ export class ExecutionController {
       this.variables.append(trace, event, this.cursor + 1, frame)
       this.history.record(this.machine, event)
       // A string reduces to the address of its first byte in static storage.
-      if (event.literalType && event.literalType !== 'string') continue
+      if (event.deviceBase || (event.literalType && event.literalType !== 'string')) continue
       this.stops.push(event.step)
       this.cursor++
       return event
     }
+  }
+
+  hardware(input: import('../embedded/Hardware').HardwareCommand) {
+    const event = this.machine.hardware(input)
+    this.fork()
+    this.history.truncate(this.stops[this.cursor])
+    this.stops.length = this.cursor + 1
+    this.history.record(this.machine, event)
+    this.stops.push(event.step)
+    this.cursor++
+    return event
   }
 
   supplyInput(text: string, eof = false) {

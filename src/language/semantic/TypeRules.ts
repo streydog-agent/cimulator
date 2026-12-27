@@ -1,3 +1,4 @@
+import { isPeripheralAddress } from '../../embedded/Hardware'
 import { recordLayout, type RecordInitializer } from './Records'
 import { builtin, type Builtin } from '../../runtime/Builtins'
 import { cast, character, literal, type RuntimeValue } from '../../runtime/Values'
@@ -357,7 +358,11 @@ export function checkTypes(
         if (isRecord(type) || (type !== 'void' && isRecord(get(node.operand)))) fail(node, 'A cast requires scalar types.')
         if (type !== 'void' && type !== 'bool' && isFunctionPointer(type) !== isFunctionPointer(value(node.operand)) && !zero(node.operand))
           fail(node, 'Cannot cast between function pointers and object addresses.')
-        if (type !== 'void' && !(isPointer(type) && isPointer(value(node.operand)))) compatible(type, node.operand)
+        // Only constant peripheral addresses can form object pointers from
+        // nonzero integers. The bus validates the selected target at access.
+        const address = constants.get(node.operand.id)
+        const mmio = isPointer(type) && address && isInteger(address.type) && isPeripheralAddress(Number(address.value))
+        if (!mmio && type !== 'void' && !(isPointer(type) && isPointer(value(node.operand)))) compatible(type, node.operand)
         break
       }
       case 'Conditional': {

@@ -1,0 +1,141 @@
+.cim-board {
+  container-type: inline-size;
+  margin-block: 10px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--panel);
+  font: 13px/1.45 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.cim-board strong { color: var(--text); font-weight: 600 }
+.cim-board code { color: var(--blue); font-size: 13px }
+.cim-board small { display: block; font-size: 11px; margin: 0; color: var(--muted) }
+.cim-board button { padding: 6px; gap: 4px; min-height: 32px; font-size: inherit }
+.cim-board button[aria-expanded=true], .cim-board [data-lit=true], .cim-board [aria-pressed=true] {
+  color: var(--accent); background: var(--active);
+}
+.cim-board svg { flex-shrink: 0 }
+.cim-row, .cim-heading, .cim-tools, .cim-register-link, .cim-access, .cim-notice {
+  display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: space-between;
+}
+
+.cim-heading { margin: -4px -4px 4px 0; font-size: 12px }
+.cim-heading strong { display: flex; gap: 6px; align-items: center; letter-spacing: .04em }
+.cim-heading strong svg { color: var(--accent) }
+.cim-heading button svg { width: 13px; height: 13px }
+.cim-heading [aria-expanded=true] svg { transform: rotate(180deg) }
+.cim-board-io { display: grid; grid-template-columns: .9fr 1.1fr; gap: 6px }
+.cim-board-io button {
+  line-height: 1.4;
+  gap: 9px;
+  padding: 8px 6px;
+  border: 1px solid var(--line);
+  justify-content: center;
+  text-align: left;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+.cim-board-io button + button { border-color: color-mix(in srgb, var(--blue) 50%, var(--line)); color: var(--blue) }
+.cim-board-io button[aria-pressed=true], .cim-board-io button[data-led=true] { border-color: var(--accent) }
+.cim-led, .cim-switch {
+  flex-shrink: 0; display: grid; place-items: center;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--line); border: 2px solid var(--muted);
+}
+.cim-led::before {
+  content: ''; width: 6px; height: 4px; transform: translate(-3px,-4px) rotate(-35deg);
+  border-radius: 50%; background: var(--panel);
+}
+[data-led=true] .cim-led {
+  background: #46e3aa; border-color: var(--accent);
+  box-shadow: 0 0 14px #34ffc777, inset 0 0 6px #00824a;
+}
+[data-led=true] .cim-led::before { background: white }
+.cim-switch {
+  border-radius: 5px; background: var(--bg); border: 1px solid var(--blue);
+  box-shadow: 0 2px var(--blue); transform: translateY(-1px);
+}
+.cim-switch::after { content: ''; width: 12px; height: 12px; border-radius: 50%; background: var(--blue) }
+[aria-pressed=true] .cim-switch { transform: translateY(1px); border-color: var(--accent); box-shadow: none }
+[aria-pressed=true] .cim-switch::after { background: var(--accent) }
+.cim-notice { margin-top: 6px; font-size: 12px; color: var(--orange) }
+.cim-tools { margin: 5px -3px -4px; gap: 1px; font-size: 12px }
+.cim-tools button { padding-inline: 4px; flex: 1 1 auto; justify-content: center; gap: 5px; font-weight: 500 }
+.cim-tools svg { width: 15px; height: 15px }
+.cim-access {
+  width: 100%; margin-top: 5px; padding: 5px 2px 0; font-size: 12px;
+  border-top: 1px solid var(--line); border-radius: 0;
+}
+
+.cim-content {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px;
+  padding-top: 9px; margin-top: 8px; border-top: 1px solid var(--line);
+}
+.cim-content p { margin: 0 }
+.cim-board :is(input,select) {
+  min-width: 0; max-width: 100%; padding: 6px; font: inherit; color: var(--text);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 5px;
+}
+.cim-content progress { width: 100%; accent-color: var(--accent); height: 10px }
+.cim-content .cim-register-link { margin-top: -5px; width: 100%; padding: 5px 0; gap: 8px; text-align: left }
+.cim-register-link span { flex: 1; min-width: 76px }
+.cim-register-link span, .cim-register-link code:last-child { text-align: right; color: var(--text) }
+.cim-highlight { border-radius: 6px; padding: 7px; background: var(--active); color: var(--accent) }
+.cim-highlight code { color: inherit }
+.cim-board .cim-action {
+  color: var(--accent); justify-content: center; border: 1px solid var(--line); background: var(--surface);
+}
+.cim-irq { display: grid; gap: 5px; border-top: 1px solid var(--line); padding-top: 6px }
+.cim-irq .cim-action { flex: 1 1 auto }
+.cim-bit-row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 3px }
+.cim-bit-row > span { text-align: center; align-self: center }
+.cim-bit-row button {
+  display: grid; gap: 0; justify-content: center; padding: 4px 0;
+  background: var(--surface); font-weight: 600; color: var(--text);
+}
+.cim-bit-row button[aria-pressed=true] { outline: 1px solid var(--accent); outline-offset: -1px }
+.cim-bit-row button[aria-pressed=true]:focus-visible { outline: 2px solid var(--blue); outline-offset: 0 }
+.cim-bit-row button[data-changed=true] { box-shadow: inset 0 -3px var(--orange) }
+.cim-board form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
+.cim-board form label { display: grid; gap: 4px; min-width: 0; align-content: end }
+.cim-board form :is(p,span,button) { grid-column: 1 / -1 }
+.cim-board form .cim-action { background: var(--accent); color: var(--bg); font-weight: 600 }
+.cim-warn { color: var(--orange) }
+.cim-queue { max-height: 150px; overflow: auto }
+.cim-queue > div { padding: 4px; background: var(--surface) }
+
+.cim-scale { display: flex }
+.cim-waves { padding: 3px 6px 5px; background: var(--surface); border-radius: 6px }
+.cim-lane { display: grid; grid-template-columns: 60px minmax(0,1fr); align-items: center; font-size: 12px }
+.cim-lane svg { height: 20px; width: 100%; overflow: visible }
+.cim-waves .cim-row { margin: 4px 0 0 60px; font-size: 12px }
+.cim-transitions { max-height: 220px; overflow: auto }
+.cim-transitions button { width: 100%; justify-content: space-between; flex-wrap: wrap; text-align: left }
+.cim-transitions button span:last-child { flex: 1 1 100%; color: var(--text) }
+.cim-transitions button[data-current=true] { background: var(--active); color: var(--accent) }
+@media (prefers-reduced-motion: no-preference) {
+  .cim-board[data-motion=true] :is(.cim-led,.cim-switch,.cim-bit-row button) {
+    transition: background-color .15s, border-color .15s, box-shadow .15s, transform .15s;
+  }
+}
+@container (max-width: 360px) {
+  .cim-tools svg { display: none }
+}
+@container (max-width: 315px) {
+  .cim-heading strong svg, .cim-heading .cim-irq-prefix { display: none }
+}
+@container (max-width: 285px) {
+  .cim-board-io button { font-size: 12px; gap: 5px; padding-inline: 2px }
+  .cim-heading { gap: 0 }
+  .cim-heading button { padding-inline: 4px }
+  .cim-tools button { padding-inline: 2px }
+  .cim-content form { grid-template-columns: 1fr }
+}
+@media (max-width:760px) {
+  .cim-board button { min-height: 36px }
+  .cim-board :is(input,select) { font-size: 16px; min-height: 38px }
+}

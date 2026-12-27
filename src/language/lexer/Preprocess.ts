@@ -1,4 +1,4 @@
-import { headerGuard, headerMacros } from './HeaderMacros'
+import { headerGuard, headerIncludes, headerMacros, headerTypes } from './HeaderMacros'
 import { lex } from './Lexer'
 import { SyntaxDiagnostic, type SourceRange, type Token } from './Token'
 import { evaluateIf } from './IfExpression'
@@ -171,10 +171,22 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
           const guard = headerGuard(header)
           const skipped = library && macros.definitions.has(guard)
           if (library && !skipped) {
-            for (const [key, value] of Object.entries({ [guard]: '', ...headerMacros[header] })) {
+            const add = (library: string, key: string, value: string) => {
               macros.definitions.set(key, { body: scan(value, range).tokens, variadic: false })
               if (tracing) definitions.push({ name: key, signature: key, value, library })
             }
+            add(header, guard, '')
+            for (const dependency of headerIncludes[header] ?? []) {
+              const key = headerGuard(dependency)
+              if (macros.definitions.has(key)) continue
+              add(dependency, key, '')
+              for (const [name, value] of Object.entries(headerMacros[dependency])) add(dependency, name, value)
+              // The generated include is inside the teaching header. Only the
+              // compiler needs an additional marker to resolve its typedefs.
+              if (!tracing) emit([{ ...first, gap: '', text: '#include <' + dependency + '>', range, include: true }])
+            }
+            if (!tracing && headerTypes[header]) emit(scan(headerTypes[header], range).tokens)
+            for (const [key, value] of Object.entries(headerMacros[header])) add(header, key, value)
           }
           // The parser resolves this marker through the built-in registry.
           // Emitting the display prototypes as user functions would redeclare them.

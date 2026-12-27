@@ -22,7 +22,10 @@ test.each(rows)('$expression returns $expected and replays from a sparse checkpo
   const header = fn.header ? '#include <' + fn.header + '>\n' : ''
   const outcome = expected === 'void' ? expression + ';return 1;' : 'return ' + expression + ' == ' + expected + ';'
   const comparator = name === 'qsort' || name === 'bsearch' ? 'int compare(const void *a,const void *b){return 0;}' : ''
-  const program = header + comparator + 'int main(void){char buf[8]="A"; int n=0; ' + outcome + '}'
+  const wait = name === '__WFI'
+  const vector = wait ? 'void TIM2_IRQHandler(void){TIM2->SR=0;}' : ''
+  const setup = wait ? 'RCC->APB1ENR1=RCC_APB1ENR1_TIM2EN; TIM2->ARR=100; TIM2->DIER=TIM_DIER_UIE; TIM2->CR1=TIM_CR1_CEN|TIM_CR1_OPM; NVIC_EnableIRQ(TIM2_IRQn);' : ''
+  const program = header + comparator + vector + 'int main(void){char buf[8]="A"; int n=0; ' + setup + outcome + '}'
   const controller = new ExecutionController(program, 1000, 1)
   controller.supplyInput('7', true)
   const initial = controller.getCurrentState()
@@ -38,7 +41,8 @@ test.each(rows)('$expression returns $expected and replays from a sparse checkpo
     if (name === 'strncpy') expect([...bytes('buf')]).toEqual([66, 0, 0, 0, 0, 0, 0, 0])
   }
   const final = controller.getCurrentState()
-  expect(calls).toEqual([['FunctionEntered', name], ['FunctionReturned', name]])
+  const setupCalls = wait ? [['FunctionEntered', 'NVIC_EnableIRQ'], ['FunctionReturned', 'NVIC_EnableIRQ']] : []
+  expect(calls).toEqual([...setupCalls, ['FunctionEntered', name], ['FunctionReturned', name]])
   expect(final.event).toMatchObject({ type: 'ProgramReturned', value: { value: 1 } })
   const outputs: Record<string, string> = { printf: '007', putchar: 'A', puts: 'Hi\n' }
   expect(final.io.output).toBe(outputs[name] ?? '')

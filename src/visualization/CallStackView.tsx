@@ -65,6 +65,7 @@ export function CallStackView({ source, view, preview, animate, selected, select
                   </span>
                 </span>)})</code>
               {(call.file || call.static) && <small>{call.static && 'static '}{call.file ?? 'main.c'}</small>}
+              {call.interrupt && <small>ISR</small>}
               {call.library && <small>{call.library}</small>}
               <small className="push">{recursive && 'Recursive · '}{call === active ? 'Executing' : 'Paused'} · #{call.id}</small>
             </button>
@@ -78,7 +79,7 @@ export function CallStackView({ source, view, preview, animate, selected, select
             </>}
             {site && caller && <button className="frame-origin" onClick={() => jump(caller.id)}
               title={'Jump to ' + source.slice(site.start, site.end)}>
-              <CornerUpLeft/>Called by {caller.name} #{caller.id} · {site.file && site.file + ' · '}Line {site.line}
+              <CornerUpLeft/>{call.interrupt ? 'Interrupted' : 'Called by'} {caller.name} #{caller.id} · {site.file && site.file + ' · '}Line {site.line}
             </button>}
           </motion.div>
         }).reverse()}

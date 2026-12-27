@@ -5,6 +5,9 @@ import { type EditorState, type Text, Facet } from '@codemirror/state'
 import { closeHoverTooltips, Decoration, EditorView, hasHoverTooltips, hoverTooltip } from '@codemirror/view'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import type { layout } from '../language/parser/Project'
+import { registers } from '../embedded/Hardware'
+import { deviceMacros, deviceTypeNames } from '../language/lexer/DeviceHeader'
+import { fixedWidth } from '../language/FixedWidth'
 import { builtins, builtinSignature } from '../runtime/Builtins'
 import { read, type Allocation } from '../runtime/Memory'
 import { declarationLabel, display } from '../visualization/format'
@@ -44,6 +47,7 @@ function index(state: EditorState) {
   const units = state.facet(sections)[0] ?? []
   let file = -1
   const occurrences = new Map<number, Binding>()
+  const deviceHeaders: Span[] = []
   const visible: { binding: Binding; from: number; to: number }[] = []
   const scopes = [{ names: new Map<string, Binding>(), end: state.doc.length }]
   const external = new Map<string, Binding>()
@@ -52,12 +56,19 @@ function index(state: EditorState) {
   syntaxTree(state).iterate({
     enter(ref) {
       if (opens(ref.node)) scopes.push({ names: new Map(), end: ref.to })
-      if (ref.name !== 'Identifier') return
+      if (ref.name !== 'Identifier' && ref.name !== 'PreprocDirective') return
       while (units[file + 1]?.offset <= ref.from) {
         file++
         scopes[0] = { names: new Map(), end: units[file + 1]?.offset ?? state.doc.length }
       }
       const name = state.sliceDoc(ref.from, ref.to)
+      if (ref.name === 'PreprocDirective') {
+        // Completion is also available for an incomplete document. Only use
+        // direct includes visible in this unit. The VM decides active headers.
+        if (/^#\s*include\s*(?:<stm32u5xx\.h>|"stm32u5xx\.h")/.test(name))
+          deviceHeaders.push({ from: ref.to, to: scopes[0].end })
+        return
+      }
       const span = { from: ref.from, to: ref.to }
       const decl = declarator(ref.node)
       let binding: Binding | undefined
@@ -84,7 +95,7 @@ function index(state: EditorState) {
       if (opens(ref.node)) scopes.pop()
     },
   })
-  return { occurrences, visible }
+  return { occurrences, visible, deviceHeaders }
 }
 
 const cache = new WeakMap<Tree, ReturnType<typeof index>>()
@@ -99,20 +110,54 @@ export function bindingAt(state: EditorState, pos: number) {
   return word && symbols(state).occurrences.get(word.from)
 }
 
-const keywords = 'int short long char float double void const signed unsigned size_t bool static extern if else for while do switch case default break continue return sizeof struct union enum typedef offsetof _Alignof'.split(' ')
+const keywords = 'int short long char float double void const volatile signed unsigned size_t bool static extern if else for while do switch case default break continue return sizeof struct union enum typedef offsetof _Alignof'.split(' ')
 const library = new Map(builtins.map(fn => {
   const detail = builtinSignature(fn)
   const info = fn.header ? '#include <' + fn.header + '>' : 'Cimulator extension'
   return [fn.name, { label: fn.name, type: 'function', detail, info }]
 }))
 
+const boardHeader = '#include <stm32u5xx.h>'
+const boardNames = new Map<string, Completion>()
+for (const [label, detail] of Object.entries(deviceMacros)) {
+  boardNames.set(label, { label, type: 'constant', detail, info: boardHeader })
+}
+for (const label of [...Object.values(deviceTypeNames), ...fixedWidth.keys()]) {
+  boardNames.set(label, { label, type: 'type', info: boardHeader })
+}
+
+function boardVisible(state: EditorState, pos: number) {
+  return symbols(state).deviceHeaders.some(r => r.from <= pos && pos <= r.to)
+}
+
+// Restrict member hints to a known peripheral base, e.g. GPIOC->IDR.
+function fields(state: EditorState, pos: number) {
+  const device = /\b(\w+)\s*->\s*$/.exec(state.sliceDoc(Math.max(0, pos - 32), pos))?.[1]
+  if (!device || !Object.hasOwn(deviceTypeNames, device)) return
+  return registers.filter(r => r.name.startsWith(device + '_')).map(reg => ({
+    label: reg.name === 'EXTI_EXTICR4' ? 'EXTICR' : reg.name.slice(device.length + 1),
+    type: 'property',
+    detail: (reg.name === 'EXTI_EXTICR4' ? '[3] ' : '') + reg.access + ' 0x' + reg.address.toString(16),
+    info: reg.description,
+  }))
+}
+
 export function completeC(context: CompletionContext) {
   const { state, pos } = context
   const word = context.matchBefore(/[a-zA-Z_]\w*$/)
-  if (state.readOnly || !context.explicit && (!word || word.text.length < 2)) return null
+  if (state.readOnly) return null
   const node = syntaxTree(state).resolveInner(pos, -1)
   if (/Comment|String|CharLiteral|PreprocArg/.test(node.name)) return null
-  const options = new Map<string, Completion>(library)
+  const board = boardVisible(state, pos)
+  const from = word?.from ?? pos
+  const members = board && fields(state, from)
+  if (members) return { from, options: members, validFor: /^\w*$/ }
+  if (!context.explicit && (!word || word.text.length < 2)) return null
+  const options = new Map<string, Completion>()
+  for (const [name, item] of library) {
+    if (board || item.info !== boardHeader) options.set(name, item)
+  }
+  if (board) for (const [name, item] of boardNames) options.set(name, item)
   for (const label of keywords) options.set(label, { label, type: 'keyword' })
   for (const { binding, from, to } of symbols(state).visible) {
     if (from <= pos && (pos < to || pos === to && state.sliceDoc(pos - 1, pos) !== '}')) {
@@ -138,11 +183,20 @@ export function setHoverValues(view: EditorView, allocations?: Map<number, Alloc
 
 export function hintAt(state: EditorState, pos: number, live?: LiveValues) {
   const word = state.wordAt(pos)
-  if (!word || syntaxTree(state).resolveInner(word.from, 1).name !== 'Identifier') return
+  if (!word) return
+  const node = syntaxTree(state).resolveInner(word.from, 1)
+  const name = state.sliceDoc(word.from, word.to)
+  if (node.name === 'FieldIdentifier' && boardVisible(state, pos)) {
+    const reg = fields(state, word.from)?.find(item => item.label === name)
+    if (reg) return reg.label + ' ' + reg.detail + '\n' + reg.info
+  }
+  if (node.name !== 'Identifier') return
   const symbol = bindingAt(state, pos)
   if (!symbol) {
-    const fn = library.get(state.sliceDoc(word.from, word.to))
-    if (fn) return fn.detail + '\n' + fn.info
+    if (boardVisible(state, pos) && Object.hasOwn(deviceMacros, name))
+      return '#define ' + name + ' ' + deviceMacros[name] + '\n' + boardHeader
+    const fn = library.get(name)
+    if (fn && (fn.info !== boardHeader || boardVisible(state, pos))) return fn.detail + '\n' + fn.info
     return
   }
   if (symbol.callable || live?.doc !== state.doc) return

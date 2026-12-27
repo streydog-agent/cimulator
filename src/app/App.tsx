@@ -1,7 +1,9 @@
 import { lazy, Suspense } from 'react'
+import { embeddedNames, pressAfter } from '../examples/embedded'
+import { catalog } from '../examples/catalog'
 import { LabContext } from '../examples/LabContext'
 import { labFor } from '../examples/ubLab'
-import { Binary, FlaskConical, ChartNoAxesColumn, BookOpen } from 'lucide-react'
+import { Cpu, Binary, FlaskConical, ChartNoAxesColumn, BookOpen } from 'lucide-react'
 import { AboutContext } from './AboutContext'
 import '../about/about.css'
 import { PreprocessPanel } from '../visualization/PreprocessPanel'
@@ -27,13 +29,14 @@ import { projectNames, useFiles } from './useFiles'
 import { ExampleLibrary } from '../examples/ExampleLibrary'
 
 const icons: Partial<Record<Project, typeof FileCode>> = {
-  'Bit masks': Binary, 'Float precision': ChartNoAxesColumn, 'Signed overflow': FlaskConical,
+  [embeddedNames[0]]: Cpu, 'Bit masks': Binary, 'Float precision': ChartNoAxesColumn, 'Signed overflow': FlaskConical,
   'Function pointers': SquareFunction, 'Malloc and free': Layers, 'Struct padding': Brackets,
   Workspace: FileCode, Statics: Layers, 'Header Motivation': FileCode, Headers: Files, 'Header Guards': Brackets, Macros: Hash, Strings: TextQuote, Console: Terminal, Switch: ListTree,
   Arithmetic: Calculator, Functions: SquareFunction, Conditionals: GitBranch,
   Loops: Repeat2, Arrays: Brackets, Pointers: ArrowUpRight,
 }
-const shortcuts = projectNames.filter(name => icons[name])
+const shortcuts = projectNames.filter(name => icons[name] && name !== embeddedNames[0])
+shortcuts.splice(1, 0, embeddedNames[0])
 
 function download(source: string, filename: string) {
   const link = document.createElement('a')
@@ -123,6 +126,20 @@ export function App() {
   const expanded = preferences[active] ?? hasDirectives
   const [expansion, setExpansion] = useState<{units?: Record<string,string>; implicitExterns?: number[]}>()
   const simulationFiles = generated ? (expanded ? expansion?.units : files) : undefined
+  const labName = embeddedNames.find(name => name === active)
+  // Links open an editable lab and its board without replacing another draft.
+  useEffect(() => {
+    const name = route === '#embedded' ? embeddedNames[0]
+      : embeddedNames.find(n => route === '#embedded/' + encodeURIComponent(n))
+    if (!name) return
+    select(name)
+    setPreferences(old => ({ ...old, [name]: false }))
+    setGenerated(undefined)
+    setTarget(undefined)
+    changePanel('execution')
+    history.replaceState(null, '', location.pathname + location.search)
+    setRoute('')
+  }, [route, select])
   const state = generated ?? docs.get(current)!
   const filename = generated ? expanded ? 'expanded.c' : 'project.c' : current
 
@@ -273,7 +290,19 @@ export function App() {
           {[true, false].map(value => <button key={String(value)} aria-pressed={expanded === value}
             title={(panel === 'execution' ? 'Restart simulation with ' : 'Simulate with ') + (value ? 'expanded macros' : 'original source')}
             onClick={() => chooseSource(value)}>{value ? 'Expanded' : 'Unexpanded'}</button>)}
-          {panel === 'execution' && <small>Restarts run</small>}
+          {labName ? <select aria-label="Embedded C lesson" value={labName} onChange={event => {
+            const name = embeddedNames.find(n => n === event.target.value)
+            if (!name) return
+            const running = panel === 'execution'
+            setPanel(null)
+            select(name)
+            if (running) {
+              setPreferences(old => ({ ...old, [name]: false }))
+              changePanel('execution')
+            }
+          }}>
+            {embeddedNames.map((name,i) => <option key={name} value={name}>{i+1} · {name}</option>)}
+          </select> : panel === 'execution' && <small>Restarts run</small>}
         </div>}
         {!panel && lab && <div className="lab-version">
           <FlaskConical size={15} aria-hidden/>
@@ -301,7 +330,8 @@ export function App() {
           setTarget(undefined)
         }}/>}
       {panel === 'execution' && <LabContext.Provider value={lab}>
-        <ExecutionPanel files={simulationFiles} implicitExterns={generated && expanded ? expansion?.implicitExterns : undefined} key={active + ':' + expanded + ':' + source} source={source}
+        <ExecutionPanel guide={labName && catalog[labName].watch}
+          inputStop={labName && !edited(active) ? pressAfter[labName] : undefined} files={simulationFiles} implicitExterns={generated && expanded ? expansion?.implicitExterns : undefined} key={active + ':' + expanded + ':' + source} source={source}
           editor={editor} timing={timing} setTiming={setTiming} animate={animate} setAnimate={setAnimate} close={() => setPanel(null)}/>
       </LabContext.Provider>}
       {inspect && <AstInspector editor={editor} files={simulationFiles} source={source} from={state.selection.main.from} to={state.selection.main.to}
@@ -324,6 +354,7 @@ export function App() {
       <button title="Close" onClick={() => tools.current?.close()}><X/></button>
       <h3>Editor tools</h3>
       <button onClick={() => openWorkspace('')}><FileCode/>New blank program</button>
+      <button onClick={() => openWorkspace('#include <stm32u5xx.h>\n\nint main(void) {\n    return 0;\n}\n')}><Cpu/>New STM32U5 program</button>
       <button onClick={() => upload.current?.click()}><Upload/>Open .c file in Workspace</button>
       <button onClick={() => {
         tools.current?.close()

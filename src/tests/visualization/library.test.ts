@@ -16,7 +16,7 @@ test('each simulator header shows exactly its registered declarations and valid 
     expect(steps).toHaveLength(1)
     const trace = walkLibraries(steps).steps
     const lines = text.split('\n')
-    const prototypes = lines.filter(line => line.endsWith(';') && !line.startsWith('typedef'))
+    const prototypes = lines.filter(line => line.endsWith(');'))
     expect(prototypes).toEqual(builtins.filter(f => f.header === header).map(f => builtinSignature(f)+';'))
     expect(trace.slice(1).map(s => s.before)).toEqual(lines.filter(line => line.startsWith('#')))
     for (const step of trace.slice(1)) {

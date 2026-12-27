@@ -1,4 +1,4 @@
-import { isConst, sizeOf, unqualified } from '../language/Types'
+import { isConst, pointee, sizeOf, unqualified } from '../language/Types'
 import type { RecordLayout } from '../language/parser/AST'
 import type { PointerValue } from './Pointers'
 import type { Allocation } from './Memory'
@@ -109,5 +109,22 @@ export function memberPointer({ block, index }: { block: Allocation; index: numb
     type: field.type + '*', value: start, allocationBase: owner.address, heapId: block.heapId,
     member: { start, type: field.type, name, dimensions, readonly: block.readOnly || isConst(field.type), unions },
     ...(dimensions.length > 1 && { dimensions: dimensions.slice(1) }),
+  }
+}
+
+// A device is not a RAM allocation. Compute the field's bus address from the
+// header's actual C layout. Only the final register is read or written.
+export function registerMember(pointer: RuntimeValue, member: string, records: Record<string, RecordLayout>): PointerValue {
+  const type = unqualified(pointee(pointer.type))
+  const field = records[type]?.fields.find(f => f.name === member)
+  if (!field || pointer.allocationBase !== pointer.value || (field.dimensions?.length ?? 0) > 1 ||
+      unqualified(field.type) !== 'unsigned int' || member.startsWith('RESERVED')) {
+    throw new Error('Invalid peripheral field ' + member + '. Use a named 32-bit register from <stm32u5xx.h>.')
+  }
+  const start = Number(pointer.value) + field.offset
+  return {
+    type: field.type + '*', value: start, allocationBase: start,
+    ...(field.dimensions?.length && { member: { start, type:field.type, name:member,
+      dimensions:field.dimensions, readonly:isConst(field.type) } }),
   }
 }

@@ -1,7 +1,7 @@
 import { displayType, isPointer, isRecord } from '../language/Types'
 import type { ExecutionSnapshot } from '../runtime/ExecutionMachine'
 import { locate } from '../runtime/Pointers'
-import { read, type Allocation, type Memory } from '../runtime/Memory'
+import { read, registerAllocations, type Allocation, type Memory } from '../runtime/Memory'
 import { bytePattern } from '../visualization/bitPattern'
 import { definitionsAt } from '../visualization/definitionsAt'
 import { display, hex } from '../visualization/format'
@@ -52,9 +52,10 @@ function windowAt<T>(items:T[], index:number, limit:number) {
 function memoryRows(blocks:Allocation[], address:number|undefined, previous:ExecutionSnapshot,
   settled:boolean, binary:boolean, limit:number): PanelRow[] {
   const columns = binary ? 2 : 8
+  const priorDevices = previous.memory.board ? registerAllocations(previous.memory.board) : []
   const rows:PanelRow[] = []
   for (const b of windowAt(blocks,blocks.findIndex(b => contains(b,address)),limit)) {
-    const prior = previous.memory.allocations.get(b.address)
+    const prior = previous.memory.allocations.get(b.address) ?? priorDevices.find(d => d.address === b.address)
     const active = contains(b,address)
     const focus = active ? Math.floor((address!-b.address)/columns) : 0
     const end = Math.ceil(b.bytes.length/columns)
@@ -82,13 +83,26 @@ export function panels(sample:Sample, appearance:Appearance, settled:boolean, he
   }
   if (!('memory' in sample.after && 'memory' in sample.before)) return []
   const a = appearance
-  const count = [a.variables,a.frames,a.heap,a.memory,a.binary].filter(Boolean).length
+  const board = state.memory.board
+  const count = [a.variables,a.frames,a.heap,a.memory,a.binary,board && a.variables].filter(Boolean).length
   if (!count) return []
   const limit = Math.max(1,Math.floor((height/count-48)/33))
   const event = sample.after.event
   const address = event && 'address' in event ? event.address : undefined
   const blocks = [...state.memory.allocations.values()]
   const result:Panel[] = []
+  if (board && a.variables) {
+    const signal = board.trace.at(-1)!
+    const access = board.lastAccess
+    const status = board.sleeping ? 'Sleeping' : board.active ? board.active + ' ISR' : board.enabled ? 'IRQ enabled' : 'IRQ masked'
+    const rows: PanelRow[] = [
+      {label:signal.led ? 'LED on' : 'LED off',value:signal.button ? 'Button down' : 'Button up',active:signal.led},
+      {label:'CPU',value:status,active:!!board.active},
+    ]
+    if (access) rows.push({label:access.name,value:(access.kind === 'read' ? 'Read ' : 'Write ') + hex(access.value),
+      active:access.cycles === board.cycles})
+    result.push({title:'U5 lab · ' + board.cycles + ' µs',rows:rows.slice(0,limit)})
+  }
   if (a.frames) {
     const rows = state.calls.slice(-limit).reverse().map(c => ({
       frame:c.id, label:c.name+'('+c.args.slice(0,4).map(v=>display(v)).join(', ')+(c.args.length>4?', …':'')+')',
@@ -112,6 +126,7 @@ export function panels(sample:Sample, appearance:Appearance, settled:boolean, he
     }
     result.push({title:'Heap',rows:rows.slice(0,limit)})
   }
+  if (board && (a.memory || a.binary)) blocks.push(...registerAllocations(board))
   for (const binary of [false,true]) {
     if (binary ? a.binary : a.memory) result.push({title:binary?'Binary':'Memory',
       rows:memoryRows(blocks,address,sample.before,settled,binary,limit)})

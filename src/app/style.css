@@ -207,3 +207,16 @@ main > .resize::after { height: 42px; width: 3px }
 @media (max-width: 760px) {
   .app:has(.console form:focus-within) { height: var(--visible-height, 100dvh) }
 }
+
+.source-mode select {
+  flex: 0 1 auto; min-width: 0; margin-left: auto; padding: 5px 3px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--line);
+  font: inherit; border-radius: 5px;
+}
+@container (max-width: 495px) {
+  .source-mode:has(select) span { display: none }
+}
+.lab-instructions { color: var(--muted); font-size: 13px; margin-block: 10px }
+.lab-instructions summary { cursor: pointer; color: var(--blue) }
+.lab-instructions p { line-height: 1.55; margin: 6px 0 }
+.lab-run { margin-top: 8px; color: var(--accent); background: var(--active); font-size: 13px }

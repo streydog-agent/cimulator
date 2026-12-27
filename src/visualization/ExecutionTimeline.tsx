@@ -30,7 +30,7 @@ export function ExecutionTimeline({ implicitExterns, client, seekRef, state, bus
   const { interval } = timingAt(timing, speed, animate, hasTransition(state), transferring)
   const rewound = step < lastStep
   const fast = speed === 16
-  const stopped = about || !state || state.status === 'error' || state.status === 'completed' || (state.status === 'waiting' && !rewound)
+  const stopped = about || !state || state.status === 'error' || state.status === 'completed' || ((state.status === 'waiting' || state.status === 'sleeping') && !rewound)
 
   const scrub = useRef<number | undefined>(undefined)
   const [destination, setDestination] = useState<number>()
@@ -78,7 +78,7 @@ export function ExecutionTimeline({ implicitExterns, client, seekRef, state, bus
       <Launch implicitExterns={implicitExterns} worker={client ?? null} step={step} animate={animate} enabled={!!lastStep && !busy}
         pause={() => { cancelSeek(); play(false) }}/>
       <output>{destination ?? step} / {lastStep}</output>
-      {rewound && state?.status !== 'waiting' && <button title="Branch here · discard later steps and execute one new step"
+      {rewound && state?.status !== 'waiting' && state?.status !== 'sleeping' && <button title="Branch here · discard later steps and execute one new step"
         aria-label="Branch here" disabled={busy} onClick={() => move({ type: 'BRANCH' })}>
         <GitBranch size={15}/>Branch
       </button>}

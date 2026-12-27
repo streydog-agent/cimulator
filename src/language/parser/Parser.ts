@@ -11,7 +11,7 @@ import type {
 
 const tags = new Set(['struct', 'union', 'enum'])
 const specifiers = new Set(['int', 'short', 'long', 'char', 'float', 'double', 'void',
-  'const', 'unsigned', 'signed', 'size_t', 'bool', '_Bool'])
+  'const', 'volatile', 'unsigned', 'signed', 'size_t', 'bool', '_Bool'])
 const assignments = ['=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>=']
 const precedence = [
   assignments, ['?'], ['||'], ['&&'], ['|'], ['^'], ['&'], ['==', '!='],
@@ -252,24 +252,35 @@ class Parser {
     return { type: this.tags.resolve(tag), pointers: 0 }
   }
 
+  // Every VM access already executes, including repeated MMIO reads. We
+  // accept volatile in qualifier positions without optimizing or modelling
+  // volatile-specific type compatibility. Preserve the separate const levels.
+  private qualifiers() {
+    let immutable = false
+    while (this.current.text === 'volatile' || this.current.text === 'const') {
+      if (this.take().text === 'const') immutable = true
+    }
+    return immutable
+  }
+
   private baseType(typedef = false): Alias {
     const start = this.current.range
     const words: string[] = []
-    let immutable = false
-    while (this.match('const')) immutable = true
+    let immutable = this.qualifiers()
     const tagged = tags.has(this.current.text)
     const binding = tagged ? this.taggedType(typedef) : this.binding(this.current.text)
     if (binding && typeof binding === 'object') {
       if (!tagged) this.take()
       const resolved = { ...binding, type: this.tags.resolve(binding.type) }
-      while (this.match('const')) immutable = true
+      if (this.qualifiers()) immutable = true
       return immutable ? { ...resolved, constLevels: [...new Set([...(binding.constLevels ?? []), binding.pointers])] } : resolved
     }
     if (fixedWidth.has(this.current.text) && binding === undefined)
       this.fail('Include <stdint.h> before using ' + this.current.text + '.')
     while (specifiers.has(this.current.text)) {
-      if (this.match('const')) immutable = true
-      else words.push(this.take().text)
+      if (this.current.text === 'const' || this.current.text === 'volatile') {
+        if (this.qualifiers()) immutable = true
+      } else words.push(this.take().text)
     }
     if (!words.length) this.fail('Expected a type such as int or double.')
     const invalid = (): never => { throw new SyntaxDiagnostic(start, 'Invalid combination of type specifiers.') }
@@ -297,7 +308,7 @@ class Parser {
     const constLevels = [...(base.constLevels ?? [])]
     while (this.match('*')) {
       pointers++
-      while (this.match('const')) if (constLevels.at(-1) !== pointers) constLevels.push(pointers)
+      if (this.qualifiers()) constLevels.push(pointers)
     }
     return constLevels.length ? { type: base.type, pointers, constLevels } : { type: base.type, pointers }
   }

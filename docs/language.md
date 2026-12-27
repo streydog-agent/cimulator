@@ -17,6 +17,7 @@ int main(void) {
 | --- | --- |
 | Entry point | `int main(void)` or `int main()`. Reaching the end returns 0. |
 | Storage | File, function and block scopes, shadowing, multiple declarators, `static`, `extern`, `const` on an object or a pointer level |
+| Embedded C | `#include <stm32u5xx.h>`, a simulated STM32U575 register subset, GPIO, EXTI, TIM2, interrupt handlers and `volatile` syntax |
 | Functions | Named definitions, prototypes, recursion, pass by value, array parameters, function pointers and callbacks, scalar, record, pointer or `void` results |
 | Dynamic allocation | `malloc`, `calloc`, `realloc`, `free` and heap lifetime checks |
 | Aggregates and names | Structs, unions, enums, typedefs, member access, designated initializers and compound literals |
@@ -49,6 +50,16 @@ int main(void) {
 | `long`, `long long` and unsigned variants, `size_t`, `double`, pointers | 8 |
 
 This is an educational LP64, little-endian model. Small integer operands promote to `int`. Integer division truncates toward zero. Unsigned integer arithmetic wraps. Explicit narrowing to a signed integer from an integer retains the low bits in two's complement. Out-of-range implicit signed conversions and signed overflow stop execution. Floating-point values use IEEE-754 binary32 and binary64. Non-finite results and division by zero stop execution. The simulator uses exact integers for 64-bit arithmetic.
+
+## Embedded C
+
+Choose **Meet STM32U5** or include `<stm32u5xx.h>` in a program to select the teaching board. The guarded header includes `<stdint.h>` and provides CMSIS-style pointers, register structs, masks and [board controls](library.md). With a direct include, type `GPIOA->` in the editor to see available registers. Hover over a field for its address and meaning.
+
+Register reads and writes use aligned 32-bit accesses. For example, `GPIOA->ODR` selects the output latch at `0x42020014`. An explicit cast from a constant integer in the peripheral address range can also form an object pointer. Dereferencing requires the embedded board, a supported address, an appropriate type and any required peripheral clock. This teaching model retains the simulator’s LP64 data sizes, including eight-byte pointers.
+
+The parser accepts `volatile` on objects and pointers. The interpreter performs all source accesses, including repeated reads, and preserves `const` restrictions. It does not simulate optimizer behavior or enforce volatile-specific pointer compatibility. A volatile declaration alone cannot protect a multi-statement update from interruption.
+
+Cimulator checks interrupt eligibility at statement boundaries and loop tests or updates. **Lost update** and **Critical section** spell out a load, an increment and a store as separate C statements. Rewind and vary the button timing to see how their order matters. The simulator does not infer the instructions or atomicity of a native increment.
 
 ## Arrays and pointers
 

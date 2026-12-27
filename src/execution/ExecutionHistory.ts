@@ -5,7 +5,9 @@ import type { ExecutionEvent } from './ExecutionEvent'
 // Byte buffers are exact. Allow additional space for objects, maps and frames.
 // This is a retention estimate, independent of the browser's heap representation.
 function weight(state: ExecutionSnapshot) {
+  const board = state.memory.board
   let bytes = 1024 + state.source.length * 2 + state.scopes.length * 256
+  if (board) bytes += 1536 + board.trace.length * 160 + board.queue.length * 64
   if (state.heapReport) bytes += 192 * state.heapReport.blocks.length + 256 * state.heapReport.links.length
   if (state.files) for (const text of Object.values(state.files)) bytes += 2 * text.length
   for (const entry of state.reductions) bytes += 128 + entry.frontier.length * 256
@@ -26,7 +28,7 @@ function weight(state: ExecutionSnapshot) {
 
 // Each deterministic transition can be reconstructed from a checkpoint.
 // Only external input needs its payload retained between checkpoints.
-type ReplayEntry = Pick<ExecutionEvent, 'type' | 'nodeId'> & { input?: { text: string; eof: boolean } }
+type ReplayEntry = Pick<ExecutionEvent, 'type' | 'nodeId'> & { hardware?: import('../embedded/Hardware').HardwareCommand; input?: { text: string; eof: boolean } }
 
 export class ExecutionHistory {
   // Snapshots are private, detached on capture and cloned on restore. Never
@@ -60,6 +62,8 @@ export class ExecutionHistory {
   record(machine: ExecutionMachine, event: ExecutionEvent) {
     if (event.step !== this.length + 1) throw new Error('Expected the next step in this branch.')
     this.#events.push({ type: event.type, nodeId: event.nodeId,
+      hardware: event.type === 'HardwareInput' ? structuredClone(event.command) :
+        event.type === 'ResourceLimit' ? structuredClone(event.attemptedInput) : undefined,
       input: event.type === 'InputSupplied' ? { text: event.text, eof: event.eof } : undefined })
     if (event.step % this.#stride !== 0) return
     const snapshot = machine.snapshot()
@@ -153,7 +157,7 @@ function replay(machine: ExecutionMachine, events: readonly ReplayEntry[], base:
   for (let i = base; i < step; i++) {
     signal?.throwIfAborted()
     const recorded = events[i]
-    event = recorded.input
+    event = recorded.hardware ? machine.hardware(recorded.hardware) : recorded.input
       ? machine.supplyInput(recorded.input.text, recorded.input.eof)
       : machine.stepForward()
     if (event?.type !== recorded.type || event.nodeId !== recorded.nodeId || event.step !== i + 1) {

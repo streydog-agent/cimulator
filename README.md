@@ -51,6 +51,7 @@ After stepping through a program or preprocessing a file, select **Export** to o
 
 ## References
 
+- [STM32U5 embedded C labs and register map](docs/embedded.md)
 - [Inspecting values](https://streydog-agent.github.io/cimulator/#about/inspecting) · [Variable history](docs/variable-history.md) · [Bookmarks](docs/bookmarks.md)
 - [Integer bits](docs/bits.md) · [Floating-point values](docs/floats.md) · [Undefined behavior lab](docs/ub-lab.md)
 - [Using the editor, playback and inspectors](docs/walkthrough.md)

@@ -20,9 +20,9 @@ In **Memory**, `word` occupies six bytes, `48 65 6C 6C 6F 00` in hex. The final 
 
 ## Reading the tables
 
-Each row is independent. For a runnable program, put the expression in `int main(void) { … }` after `char buf[8] = "A"; int n = 0;`. Input is the single character `7` followed by EOF. The last column describes effects and special cases. Where pointers are returned, the value `buf` means the address of the first element.
+Each row is independent. Some calls require the setup described in their section. For a runnable program, put the expression in `int main(void) { … }` after `char buf[8] = "A"; int n = 0;`. Input is the single character `7` followed by EOF. The last column describes effects and special cases. Where pointers are returned, the value `buf` means the address of the first element.
 
-Headers are optional for built-in function calls in Cimulator. Fixed-width integer typedefs require `<stdint.h>`. Include them for portable source. The simulator supplies declarations from a [registry](../src/runtime/Builtins.ts). It also accepts `<stdbool.h>`, `<stddef.h>`, `<stdint.h>` and `<limits.h>` without implementing every macro and typedef from those headers.
+Headers are optional for standard library calls in Cimulator. Board controls require `<stm32u5xx.h>`. Fixed-width integer typedefs require `<stdint.h>`. Include them for portable source. The simulator supplies declarations from a [registry](../src/runtime/Builtins.ts). It also accepts `<stdbool.h>`, `<stddef.h>`, `<stdint.h>` and `<limits.h>` without implementing every macro and typedef from those headers.
 
 ### `<stdio.h>`
 
@@ -87,6 +87,27 @@ Use an unsigned byte (0–255) or EOF (−1). For a potentially negative `char c
 | `int isalpha(int c)` | `isalpha('1')` | `0` | Tests for an upper- or lowercase letter. |
 | `int toupper(int c)` | `toupper('a')` | `65` | Converts lowercase to uppercase, preserving other inputs. |
 | `int tolower(int c)` | `tolower('A')` | `97` | Converts uppercase to lowercase, preserving other inputs. |
+
+### `<stm32u5xx.h>` · Embedded C
+
+Include this teaching header to select the STM32U575-inspired board. It includes `<stdint.h>`, defines register structs and provides a subset of CMSIS-style names. Open **Preprocess** to see the source. Try **Embedded C** in Browse for editable examples.
+
+- `GPIOA->ODR` selects the output data register at offset `0x14` from the GPIOA base, `0x42020000`. The teaching alias `GPIOA_ODR` expands to `(*(volatile uint32_t *)0x42020014U)`.
+- The active-high LED is PA5 and the active-high button is PC13. Enable the port clocks in `RCC->AHB2ENR1` and configure the two mode bits for each pin before using them.
+- Enable TIM2 in `RCC->APB1ENR1`. Its simulated input clock is 1 MHz. Force an update with `TIM2->EGR = TIM_EGR_UG` to load the prescaler, then clear the update flag with `TIM2->SR = 0` before enabling update interrupts.
+- The simulator retains its LP64 C data model. Register accesses are aligned 32-bit operations. General peripheral behavior, assembly timing, nesting, power modes and optimizer decisions are outside this teaching subset.
+
+| Signature | Example | Returns | What happens |
+| --- | --- | --- | --- |
+| `void __enable_irq(void)` | `__enable_irq()` | `void` | Allows enabled sources with pending flags to request service at a C statement boundary. |
+| `void __disable_irq(void)` | `__disable_irq()` | `void` | Masks interrupt delivery globally. Peripherals keep running and can latch flags. |
+| `void __WFI(void)` | `__WFI()` | `void` | Sleeps until an eligible interrupt wakes the CPU. For this example enable a one-shot timer and its NVIC line first. |
+| `void NVIC_EnableIRQ(int irqn)` | `NVIC_EnableIRQ(TIM2_IRQn)` | `void` | Enables one vector in the nested vectored interrupt controller. The board supports TIM2 and EXTI13. |
+| `void NVIC_DisableIRQ(int irqn)` | `NVIC_DisableIRQ(EXTI13_IRQn)` | `void` | Masks one vector without acknowledging its peripheral flag. |
+
+Define `void EXTI13_IRQHandler(void)` or `void TIM2_IRQHandler(void)` for the sources you enable. Clear the EXTI rising flag by writing a one to its bit in RPR1. Clear the timer update flag by writing a zero to UIF in SR. The simulator diagnoses waiting inside a handler or with global interrupts disabled.
+
+The VM performs each access, including repeated volatile reads. It accepts `volatile` on values and pointers while preserving `const` checks. It does not enforce volatile-specific pointer conversions. The **Volatile reads** example stores an explicit cached sample for comparison. Volatile alone gives no guarantee that several statements execute together.
 
 ### Educational extensions
 

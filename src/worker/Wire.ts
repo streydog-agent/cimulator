@@ -11,7 +11,7 @@ export type Packet = Exclude<Response, State> | (Omit<State, 'io'> & {
 // writes only within the same deterministic history, never across branches.
 export function pack(request: Request, next: Response, previous?: Response): Packet {
   if (next.type !== 'STATE' || previous?.type !== 'STATE' ||
-    ['INPUT', 'BRANCH', 'RESET', 'LOAD_PROGRAM'].includes(request.type)) return next
+    ['INPUT', 'HARDWARE', 'BRANCH', 'RESET', 'LOAD_PROGRAM'].includes(request.type)) return next
   const allocations: View['allocations'] = new Map()
   for (const [address, block] of next.allocations) {
     const old = previous.allocations.get(address)
