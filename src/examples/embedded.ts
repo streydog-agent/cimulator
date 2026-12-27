@@ -6,7 +6,7 @@ export const embeddedTopic = 'Embedded C'
 // Hardware stimuli are student actions. No source text controls the scheduler.
 function program(body: string, declarations = '') {
   const lines = body.split('\n').map(line => line ? '    ' + line : '').join('\n')
-  return '#include <stm32u5xx.h>\n\n' + declarations + 'int main(void) {\n' + lines + '\n}\n'
+  return '#include <cim32.h>\n\n' + declarations + 'int main(void) {\n' + lines + '\n}\n'
 }
 
 const portA = 'RCC->AHB2ENR1 |= RCC_AHB2ENR1_GPIOAEN;'
@@ -50,7 +50,7 @@ copy = copy + 1;
 counter = copy;`
 
 export const embeddedLessons = {
-  'Meet STM32U5': program(`// Enable the GPIOA peripheral clock.
+  'Meet CIM-32': program(`// Enable the GPIOA peripheral clock.
 ${led}
 
 // The board LED uses PA5.
@@ -301,9 +301,9 @@ export const embeddedNames = Object.keys(embeddedLessons) as EmbeddedName[]
 export function embeddedCatalog(make: typeof lesson) {
   const lab = (...args: [Parameters<typeof lesson>[1], string, string, number, string]) => make(embeddedTopic, ...args)
   return {
-    'Meet STM32U5': lab('Beginner', 'Light the LED on a simulated STM32U5 board.',
+    'Meet CIM-32': lab('Beginner', 'Light the LED on a simulated CIM-32 board.',
       'In Registers, find RCC and GPIOA. First the clock opens access to port A. Then MODER bits 11 and 10 select output mode for PA5. Writing bit 5 of ODR drives the LED high.',
-      1, 'Leave out the last MODER assignment. What changes in ODR and on the LED? Try Preprocess to inspect stm32u5xx.h.'),
+      1, 'Leave out the last MODER assignment. What changes in ODR and on the LED? Try Preprocess to inspect cim32.h.'),
     'Register pointers': lab('Beginner', 'Write a pin through a memory-mapped pointer.',
       'Compare out with the GPIOA_ODR address in Registers. The 32-bit register lives 0x14 bytes after the GPIOA base. Its bit 5 has numeric value 32.',
       32, 'Use &GPIOA->ODR as the initializer. Does the pointer hold the same address?'),

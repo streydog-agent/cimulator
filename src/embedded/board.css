@@ -76,6 +76,7 @@
   padding-top: 9px; margin-top: 8px; border-top: 1px solid var(--line);
 }
 .cim-content p { margin: 0 }
+.cim-content a { color: var(--blue); padding-block: 5px }
 .cim-board :is(input,select) {
   min-width: 0; max-width: 100%; padding: 6px; font: inherit; color: var(--text);
   background: var(--surface); border: 1px solid var(--line); border-radius: 5px;

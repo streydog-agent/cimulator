@@ -119,7 +119,7 @@ export function registerMember(pointer: RuntimeValue, member: string, records: R
   const field = records[type]?.fields.find(f => f.name === member)
   if (!field || pointer.allocationBase !== pointer.value || (field.dimensions?.length ?? 0) > 1 ||
       unqualified(field.type) !== 'unsigned int' || member.startsWith('RESERVED')) {
-    throw new Error('Invalid peripheral field ' + member + '. Use a named 32-bit register from <stm32u5xx.h>.')
+    throw new Error('Invalid peripheral field ' + member + '. Use a named 32-bit register from <cim32.h>.')
   }
   const start = Number(pointer.value) + field.offset
   return {

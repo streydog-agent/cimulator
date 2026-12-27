@@ -181,8 +181,8 @@ test('Studio only paints implicit extern for expanded header prototypes with Lin
   }
 })
 
-test('the U5 board and register names follow an interrupt through a detached recording', () => {
-  const source = `#include <stm32u5xx.h>
+test('the CIM-32 board and register names follow an interrupt through a detached recording', () => {
+  const source = `#include <cim32.h>
 void TIM2_IRQHandler(void) {
     TIM2->SR = 0;
     GPIOA->BSRR = LED;

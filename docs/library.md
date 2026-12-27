@@ -22,7 +22,7 @@ In **Memory**, `word` occupies six bytes, `48 65 6C 6C 6F 00` in hex. The final 
 
 Each row is independent. Some calls require the setup described in their section. For a runnable program, put the expression in `int main(void) { … }` after `char buf[8] = "A"; int n = 0;`. Input is the single character `7` followed by EOF. The last column describes effects and special cases. Where pointers are returned, the value `buf` means the address of the first element.
 
-Headers are optional for standard library calls in Cimulator. Board controls require `<stm32u5xx.h>`. Fixed-width integer typedefs require `<stdint.h>`. Include them for portable source. The simulator supplies declarations from a [registry](../src/runtime/Builtins.ts). It also accepts `<stdbool.h>`, `<stddef.h>`, `<stdint.h>` and `<limits.h>` without implementing every macro and typedef from those headers.
+Headers are optional for standard library calls in Cimulator. Board controls require `<cim32.h>`. Fixed-width integer typedefs require `<stdint.h>`. Include them for portable source. The simulator supplies declarations from a [registry](../src/runtime/Builtins.ts). It also accepts `<stdbool.h>`, `<stddef.h>`, `<stdint.h>` and `<limits.h>` without implementing every macro and typedef from those headers.
 
 ### `<stdio.h>`
 
@@ -88,9 +88,9 @@ Use an unsigned byte (0–255) or EOF (−1). For a potentially negative `char c
 | `int toupper(int c)` | `toupper('a')` | `65` | Converts lowercase to uppercase, preserving other inputs. |
 | `int tolower(int c)` | `tolower('A')` | `97` | Converts uppercase to lowercase, preserving other inputs. |
 
-### `<stm32u5xx.h>` · Embedded C
+### `<cim32.h>` · Embedded C
 
-Include this teaching header to select the STM32U575-inspired board. It includes `<stdint.h>`, defines register structs and provides a subset of CMSIS-style names. Open **Preprocess** to see the source. Try **Embedded C** in Browse for editable examples.
+Include this teaching header to select [CIM-32](embedded.md), a simulated microcontroller inspired by the STM32U5 family. It includes `<stdint.h>`, defines register structs and provides a subset of CMSIS-style names. Open **Preprocess** to see the source. Try **Embedded C** in Browse for editable examples. The older `<stm32u5xx.h>` spelling remains an alias for the same teaching header.
 
 - `GPIOA->ODR` selects the output data register at offset `0x14` from the GPIOA base, `0x42020000`. The teaching alias `GPIOA_ODR` expands to `(*(volatile uint32_t *)0x42020014U)`.
 - The active-high LED is PA5 and the active-high button is PC13. Enable the port clocks in `RCC->AHB2ENR1` and configure the two mode bits for each pin before using them.

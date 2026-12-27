@@ -72,10 +72,10 @@ export function BoardView({ board: snapshot, sweep, waitCycles, pause, send, see
   const showCounter = tool === 'Timer' || nextMatchCycles(board) !== undefined || live === 'TIM2'
   const pending = irqSources.some(source => interruptState(board, source) === 'Pending')
   const status = live ? live + (active ? ' ISR' : ' ready') : pending ? 'Pending' : enabled ? 'On' : 'Off'
-  return <div className="cim-board" role="group" aria-label="STM32U5 hardware" data-motion={animate}
+  return <div className="cim-board" role="group" aria-label="CIM-32 hardware" data-motion={animate}
     data-compressed={compressed} data-counting={board !== snapshot}>
     <div className="cim-heading">
-      <strong><Cpu aria-hidden="true" size={16}/> STM32U5 lab</strong>
+      <strong><Cpu aria-hidden="true" size={16}/> CIM-32 lab</strong>
       <button className="cim-clock" onClick={() => toggle('Timer')} aria-expanded={tool === 'Timer'} title={board.cycles + ' cycles at 1 MHz'}>{elapsed(board.cycles)}</button>
       <button aria-expanded={tool === 'IRQ'} onClick={() => toggle('IRQ')} aria-label={'IRQ · ' + status} data-lit={!!(live || pending)}>
         <span className={live ? 'cim-irq-prefix' : ''}>IRQ ·</span>{status}<ChevronDown aria-hidden="true"/>
@@ -103,7 +103,7 @@ export function BoardView({ board: snapshot, sweep, waitCycles, pause, send, see
         <Icon aria-hidden="true"/>{tab}
       </button>)}
     </div>
-    {tool && <div className="cim-content" role="group" aria-label={'STM32U5 ' + tool}>
+    {tool && <div className="cim-content" role="group" aria-label={'CIM-32 ' + tool}>
       {tool === 'Pins' && <Pins board={board} port={port} pin={pin} select={select} choose={choose} send={send} disabled={disabled}/>}
       {tool === 'Registers' && <Registers board={board} selected={register} choose={choose}
         port={port} pin={pin} select={select} bit={bit} setBit={setBit}/>}
@@ -201,6 +201,7 @@ function Registers({ board, selected, choose, port, pin, select, bit, setBit }: 
     </label>
     <div className="cim-row"><strong><code>{name}</code></strong><code>{hex(address)}</code></div>
     <span>{permissions[access]} · reset {hex(reset)} · mask {hex(mask)}</span>
+    <a href={'#about/registers/' + name + (gpio ? '/' + index : '')}>Explore {name} fields</a>
     {!clockEnabled(board,name) && <button className="cim-action"
       onClick={() => choose(gpio ? 'RCC_AHB2ENR1' : 'RCC_APB1ENR1')}>Clock off · Inspect RCC</button>}
     <p>{description}</p>
@@ -270,6 +271,7 @@ function TimerPanel({board, choose}: {board: Board} & Choose) {
       </div>}
     <p>Each tick takes PSC + 1 cycles. An update takes ARR + 1 ticks from zero. Toggling an LED at every update takes two periods for a full blink.</p>
     <p>One simulated cycle is 1 µs. Playback speed changes how quickly you watch, while the simulated rate stays fixed.</p>
+    <a href="#about/registers/TIM2_CR1">TIM2 register guide</a>
     {registers.filter(r => r.name.startsWith('TIM2_')).map(({ name }) =>
       <button key={name} className="cim-register-link" onClick={() => choose(name)}>
         <code>{name}</code><code>{hex(board.regs[name])}</code>

@@ -68,7 +68,7 @@ test('indentation and bracket/quote pairing are active for C', () => {
 })
 
 test('device completions and hover details follow the direct board include and register prefix', () => {
-  const include = '#include <stm32u5xx.h>\n'
+  const include = '#include <cim32.h>\n'
   const options = (source: string) => completeC(new CompletionContext(doc(source), source.length, true))!.options
   const ordinary = options('int main(){GPIO')
   expect(ordinary.some(o => o.label === 'volatile')).toBe(true)
@@ -77,6 +77,7 @@ test('device completions and hover details follow the direct board include and r
   const source = include + 'int main(){GPIOA->ODR |= LED;}'
   expect(options(source).map(o => o.label)).toEqual(expect.arrayContaining(['GPIOA','uint32_t','NVIC_EnableIRQ','EXTI_IMR1_IM13']))
   expect(options(include + 'int main(){GPIOA->O').map(o => o.label)).toEqual(['MODER','IDR','ODR','BSRR'])
+  expect(options('#include <stm32u5xx.h>\nint main(){TIM2->').map(o => o.label)).toContain('PSC')
   expect(options(include + 'int main(){EXTI->').map(o => o.label)).toContain('EXTICR')
   expect(hintAt(doc(source), source.indexOf('LED'))).toContain('#define LED 0x20U')
   expect(hintAt(doc(source), source.indexOf('ODR'))).toContain('0x42020014')

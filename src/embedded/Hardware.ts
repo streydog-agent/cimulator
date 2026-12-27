@@ -273,7 +273,7 @@ function drivePin(board: Board, { port, pin, high }: Omit<PinEvent, 'cycles'>) {
 export function advance(board: Board, cycles: number) {
   const end = board.cycles + cycles
   if (!Number.isSafeInteger(cycles) || cycles < 0 || !Number.isSafeInteger(end)) {
-    throw new RangeError('STM32U5 virtual cycle limit reached.')
+    throw new RangeError('CIM-32 virtual cycle limit reached.')
   }
   while (board.queue.length && board.queue[0].cycles <= end) {
     const event = board.queue.shift()!
@@ -316,7 +316,7 @@ export function command(board: Board, input: HardwareCommand) {
     ? [0, 5000, 8000, 10000, 15000, 400000]
     : Array.from({ length: waveform === 'square' ? 2 * count : 2 }, (_, i) => i * width)
   if (offsets.length + board.queue.length > 128) throw new RangeError('Schedule is full. Cancel queued edges first.')
-  if (!Number.isSafeInteger(board.cycles + delay + offsets.at(-1)!)) throw new RangeError('STM32U5 virtual cycle limit reached.')
+  if (!Number.isSafeInteger(board.cycles + delay + offsets.at(-1)!)) throw new RangeError('CIM-32 virtual cycle limit reached.')
   for (const [i, offset] of offsets.entries()) {
     board.queue.push({ cycles: board.cycles + delay + offset, port, pin, high: i % 2 === 0 })
   }

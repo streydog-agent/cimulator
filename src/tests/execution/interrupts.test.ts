@@ -5,7 +5,7 @@ import { createSession } from '../../worker/session'
 
 const input = { type: 'pin', pin: 13, high: true } as const
 const vector = 'void EXTI13_IRQHandler(void) { EXTI->RPR1 = BUTTON; count++; }'
-const program = (body: string, handler = vector) => `#include <stm32u5xx.h>
+const program = (body: string, handler = vector) => `#include <cim32.h>
 volatile int count = 0;
 ${handler}
 int main(void) {
@@ -25,7 +25,7 @@ function run(cpu: ExecutionController) {
   return cpu.getCurrentState().event
 }
 
-describe('STM32U5 statement-boundary interrupt delivery', () => {
+describe('CIM-32 statement-boundary interrupt delivery', () => {
   it('sleeps without spinning, preserves a caller and local, and supports an explicit handler return', () => {
     const cpu = new ExecutionController(program('count = f();', `
       void EXTI13_IRQHandler(void) { int one = 1; count += one; EXTI->RPR1 = BUTTON; return; }

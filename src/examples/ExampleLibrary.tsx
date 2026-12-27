@@ -32,7 +32,7 @@ export function ExampleLibrary({active, edited, choose}: Props) {
     if (level && item.level !== level) return false
     const lab = labFor(name)?.lab
     const keywords = lab ? ['UB lab', lab.focus, lab.diagnostic, lab.fix] :
-      item.topic === embeddedTopic ? ['STM32U5', 'hardware', 'microcontroller'] : []
+      item.topic === embeddedTopic ? ['CIM-32', 'cim32', 'STM32U5', 'hardware', 'microcontroller'] : []
     return [name, item.topic, item.goal, item.watch, ...keywords].join(' ').toLowerCase().includes(query.trim().toLowerCase())
   }) : []
   function show(name?: Project) {
@@ -103,7 +103,7 @@ export function ExampleLibrary({active, edited, choose}: Props) {
         </div>
         <div className="lesson-grid" key={query + topic + level}>
           {topic === labTopic && <p className="lab-intro">Run a fault, inspect the last valid step, then open its correction. Each version keeps its own draft. Compiler checks stop before the first step.</p>}
-          {topic === embeddedTopic && <p className="lab-intro">Start with Meet STM32U5. Explore GPIO, interrupts and timers, then try the shared counter labs. Each guide gives the button timing for its example. The simulated board uses a 1 MHz timer clock, PA5 for the LED and PC13 for the button.</p>}
+          {topic === embeddedTopic && <p className="lab-intro">Start with Meet CIM-32. Explore GPIO, interrupts and timers, then try the shared counter labs. Each guide gives the button timing for its example. The simulated board uses a 1 MHz timer clock, PA5 for the LED and PC13 for the button.</p>}
           {!matches.length && <p role="status">No matches. Try another topic or difficulty.</p>}
           {matches.map(name => <button key={name} aria-label={name} className={name === featured ? 'featured' : ''} onClick={() => show(name)}>
             <small>{topic === embeddedTopic && <>{embeddedNames.findIndex(n => n === name)+1} · </>}{name === featured && <><Star size={14}/>Featured · </>}{topic || catalog[name].topic} · {catalog[name].level}</small>

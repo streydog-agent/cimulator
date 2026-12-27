@@ -10,7 +10,7 @@ import { cast, int } from '../../runtime/Values'
 test('a stored register pointer resolves on the device bus and never aliases RAM', () => {
   const mem = memory(), board = createBoard()
   const pointer = cast('unsigned int*', int(bases.GPIOA + 0x14))
-  expect(() => locate(mem, pointer)).toThrow(/STM32U5/)
+  expect(() => locate(mem, pointer)).toThrow(/CIM-32/)
   mem.board = board
   const p = allocate(mem, 'p', pointer.type, 1, 1)
   write(p, pointer)

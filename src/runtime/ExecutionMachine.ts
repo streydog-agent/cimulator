@@ -115,7 +115,7 @@ export class ExecutionMachine {
     // Static storage exists before even the first global initializer.
     // Source order keeps addresses independent of control flow.
     const storage = memory(limits.memoryKiB)
-    if (this.libraries.includes('stm32u5xx.h')) storage.board = createBoard()
+    if (this.libraries.includes('cim32.h')) storage.board = createBoard()
     const strings = [...this.nodes.values()].filter((node): node is Extract<ASTNode,{kind:'Literal'}> =>
       node.kind === 'Literal' && node.type === 'string')
     for (const node of strings.sort((a,b) => a.range.start-b.range.start || a.id-b.id)) {
@@ -230,7 +230,7 @@ export class ExecutionMachine {
   hardware(input: HardwareCommand): ExecutionEvent {
     const state = this.state
     const board = state.memory.board
-    if (!board || state.status === 'completed' || state.status === 'error') throw Error('No active STM32U5 program.')
+    if (!board || state.status === 'completed' || state.status === 'error') throw Error('No active CIM-32 program.')
     const step = (state.event?.step ?? 0) + 1
     const main = this.checked.main
     const nodeId = state.event?.nodeId ?? main.id

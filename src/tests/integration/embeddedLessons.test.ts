@@ -45,10 +45,10 @@ test.each(embeddedNames)('%s runs with the guided inputs and replays in both vie
 })
 
 test.each([
-  ['int main(){__enable_irq();}', 'Include <stm32u5xx.h>'],
-  ['#include <stm32u5xx.h>\nint main(){__disable_irq(); __WFI();}', '__enable_irq()'],
-  ['#include <stm32u5xx.h>\nint main(){NVIC_EnableIRQ(100);}', 'IRQ'],
-  [`#include <stm32u5xx.h>
+  ['int main(){__enable_irq();}', 'Include <cim32.h>'],
+  ['#include <cim32.h>\nint main(){__disable_irq(); __WFI();}', '__enable_irq()'],
+  ['#include <cim32.h>\nint main(){NVIC_EnableIRQ(100);}', 'IRQ'],
+  [`#include <cim32.h>
     void TIM2_IRQHandler(void){__WFI();}
     int main(){
         RCC->APB1ENR1 = RCC_APB1ENR1_TIM2EN;

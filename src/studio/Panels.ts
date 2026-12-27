@@ -101,7 +101,7 @@ export function panels(sample:Sample, appearance:Appearance, settled:boolean, he
     ]
     if (access) rows.push({label:access.name,value:(access.kind === 'read' ? 'Read ' : 'Write ') + hex(access.value),
       active:access.cycles === board.cycles})
-    result.push({title:'U5 lab · ' + board.cycles + ' µs',rows:rows.slice(0,limit)})
+    result.push({title:'CIM-32 lab · ' + board.cycles + ' µs',rows:rows.slice(0,limit)})
   }
   if (a.frames) {
     const rows = state.calls.slice(-limit).reverse().map(c => ({

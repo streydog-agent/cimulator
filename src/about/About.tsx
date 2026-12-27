@@ -6,6 +6,7 @@ import { hex } from '../visualization/format'
 import { embeddedNames } from '../examples/embedded'
 import { defaultLimits } from '../execution/Limits'
 import { Guide } from './Guide'
+import { RegisterGuide } from './RegisterGuide'
 import gifenc from '../../node_modules/gifenc/LICENSE.md?raw'
 import fflate from '../../node_modules/fflate/LICENSE?raw'
 import mp4Muxer from '../../node_modules/mp4-muxer/LICENSE?raw'
@@ -15,7 +16,7 @@ const docs = 'https://github.com/streydog-agent/cimulator/blob/main/docs/'
 const topics = [
   ['#about', 'Get started'], ['#about/language', 'C language'],
   ['#about/inspecting', 'Inspecting values'], ['#about/functions', 'Functions'], ['#about/errors', 'Errors'],
-  ['#about/embedded', 'Embedded C'], ['#about/studio', 'Animation Studio'],
+  ['#about/embedded', 'Embedded C'], ['#about/registers', 'Registers'], ['#about/studio', 'Animation Studio'],
 ]
 
 function Intro() {
@@ -109,8 +110,10 @@ function Inspecting() {
 
 function Embedded() {
   return <>
-    <h1>STM32U5 teaching board</h1>
-    <p>Choose a lab below to open its editable program and hardware inspector. Use the lesson menu above the code to switch programs. For your own code, start a new STM32U5 program in Editor tools or include <code>&lt;stm32u5xx.h&gt;</code>.</p>
+    <h1>CIM-32 teaching board</h1>
+    <p>CIM-32 is Cimulator’s teaching microcontroller, inspired by the STM32U5 family. It borrows peripheral names, register offsets and interrupt numbers from the <a href="https://github.com/STMicroelectronics/cmsis-device-u5/blob/main/Include/stm32u575xx.h">STM32U575 device header</a>. The labs use a simplified clock, pin wiring and interrupt model.</p>
+    <p>Choose a lab below to open its editable program and hardware inspector. Use the lesson menu above the code to switch programs. For your own code, start a new CIM-32 program in Editor tools or include <code>&lt;cim32.h&gt;</code>.</p>
+    <p>Look up <a href="#about/registers/GPIOA_MODER">GPIO pin modes</a>, <a href="#about/registers/TIM2_CR1">TIM2 controls</a> or <a href="#about/registers/EXTI_EXTICR4">interrupt routing</a> in the register guide. Older programs using <code>&lt;stm32u5xx.h&gt;</code> still select CIM-32.</p>
     <h2>From a press to a light</h2>
     <ol>
       <li>Open <a href="#embedded/First%20interrupt">First interrupt</a> and select <em>Run to button press</em>. The CPU sleeps at <code>__WFI()</code>. Step back to inspect how the program configured the board.</li>
@@ -121,14 +124,16 @@ function Embedded() {
     <ol>{embeddedNames.map(name => <li key={name}><a href={'#embedded/' + encodeURIComponent(name)}>{name}</a></li>)}</ol>
     <h2>One second per blink</h2>
     <p>The timer runs at 1 MHz. With PSC = 999 and ARR = 499, an update takes 1,000 × 500 cycles or half a second. Two toggles complete a blink. PSC takes effect on update. Generating one through EGR loads the prescaler and sets UIF. Write zero to clear UIF before enabling the interrupt. Setting ARR to zero blocks counting.</p>
+    <p>In <a href="#embedded/Timer%20blink">Timer blink</a>, select the amber time compression indicator during sleep. It shows how many hardware cycles the simulator grouped into one step and how playback speed affects the animation.</p>
     <h2>Register map</h2>
     <p>The board uses STM32U575 non-secure addresses. Enable the peripheral clock in RCC before reading or writing GPIO or TIM2. Each register occupies four bytes. WO means write-only, RO means read-only, RW permits both. W1C and W0C specify whether writing a one or zero clears a flag.</p>
     {registers.map(r => <details key={r.name}>
       <summary><code>{r.name}</code> · {hex(r.address)}</summary>
       <p>{r.description} {r.access} · Reset {hex(r.reset)} · Mask {hex(r.mask)}</p>
+      <p><a href={'#about/registers/' + r.name}>Explore {r.name} fields and example code</a></p>
     </details>)}
     <h2>Where the model stops</h2>
-    <p>PA5 drives an active-high LED and PC13 is an active-high button. Check your board schematic for its wiring. The lab models digital I/O and line 13 interrupts, with a fixed clock and simplified reset states. Cimulator keeps its usual eight-byte pointers. U5 pointers are four bytes.</p>
+    <p>PA5 drives an active-high LED and PC13 is an active-high button. Check your board schematic for its wiring. The lab models digital I/O and line 13 interrupts, with a fixed clock and simplified reset states. Cimulator keeps its usual eight-byte pointers. STM32U5 pointers are four bytes.</p>
     <p>One virtual cycle passes at each C statement boundary, loop test or update and block completion. Sleeping jumps to the next scheduled input or eligible timer update. Playback speed only changes the viewing pace. Simultaneous requests favor EXTI13 over TIM2. Interrupts cannot nest in these labs.</p>
     <p>Every written access runs, including volatile accesses. The simulator has no optimizing compiler. A single simulated <code>counter++</code> says nothing about atomicity on a physical board. Compare Lost update with Critical section to see a handler interrupt separate load and store statements.</p>
     <p>Inputs and transitions rewind with execution. Changing input in the past creates a new future. The schedule holds up to 128 edges and Trace shows the latest 128 transitions. Animation Studio includes the board with Variables.</p>
@@ -218,23 +223,28 @@ function Errors() {
 
 export default function About({ route }: {route: string}) {
   const page = useRef<HTMLElement>(null)
+  const topic = route.startsWith('#about/registers/') ? '#about/registers' : route
   useEffect(() => {
     const heading = page.current?.querySelector('h1')
     if (heading) {
-      heading.tabIndex = -1
-      heading.focus({preventScroll: true})
       document.title = heading.textContent + ' · Cimulator'
+      // A selection updates the shareable address within the current guide.
+      if (!page.current?.querySelector('.reg-select:focus-within')) {
+        heading.tabIndex = -1
+        heading.focus({preventScroll: true})
+        if (page.current) page.current.scrollTop = 0
+      }
     }
-    if (page.current) page.current.scrollTop = 0
     return () => { document.title = 'Cimulator · C Editor' }
   }, [route])
   return <article ref={page} className="about" aria-label="About Cimulator">
     <div className="about-inner">
       <a className="back-link" href="#"><ArrowLeft size={18}/>Return to editor</a>
       <div role="navigation" aria-label="Documentation">
-        {topics.map(([path,label]) => <a key={path} href={path} aria-current={route === path ? 'page' : undefined}>{label}</a>)}
+        {topics.map(([path,label]) => <a key={path} href={path} aria-current={topic === path ? 'page' : undefined}>{label}</a>)}
       </div>
-      {route === '#about/errors' ? <Errors/> : route === '#about/functions' ? <Functions/> :
+      {topic === '#about/registers' ? <RegisterGuide route={route}/> :
+        route === '#about/errors' ? <Errors/> : route === '#about/functions' ? <Functions/> :
         route === '#about/embedded' ? <Embedded/> : route === '#about/studio' ? <StudioGuide/> : route === '#about/language' ? <Language/> : route === '#about/inspecting' ? <Inspecting/> : <Intro/>}
     </div>
   </article>

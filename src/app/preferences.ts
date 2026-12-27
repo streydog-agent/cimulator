@@ -23,6 +23,17 @@ export function save(key: string, value: unknown) {
   } catch { return false }
 }
 
+// Lesson titles also identify drafts. Preserve edited programs verbatim.
+export function migrateBoardLesson() {
+  const old = 'Meet STM32U5'
+  const current = 'Meet CIM-32'
+  const draft = load('draft.' + old, validFiles)
+  if (draft && !load('draft.' + current, validFiles) && save('draft.' + current, draft)) {
+    save('draft.' + old, undefined)
+  }
+  if (load('active', (value): value is typeof old => value === old)) save('active', current)
+}
+
 export function useSetting<T extends boolean | number | string>(key: string, initial: T, allowed?: readonly T[]) {
   const [value, change] = useState<T>(() => load(key, (v): v is T =>
     typeof v === typeof initial && (!allowed || allowed.includes(v as T))) ?? initial)

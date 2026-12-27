@@ -1,0 +1,34 @@
+.reg-select, .reg-spec, .reg-field > div { display: flex; flex-wrap: wrap; gap: 12px }
+.reg-select { margin: 20px 0 14px }
+.reg-select label { display: grid; gap: 5px; font-size: 13px; color: var(--muted); min-width: 0 }
+.reg-select label:first-child { flex: 1 1 165px }
+.reg-select select {
+  font: 16px monospace; min-width: 0; width: 100%; padding: 10px 8px;
+  border: 1px solid var(--muted); border-radius: 7px; color: var(--text); background: var(--panel);
+}
+.reg-card, .reg-snippet {
+  padding: clamp(10px, 3vw, 20px); background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+}
+.about .reg-card h2 { margin: 0 0 4px; font-size: 18px; color: var(--text) }
+.about .reg-card h2 code { font-size: 16px; display: inline-block }
+.reg-spec { justify-content: space-between; margin: 14px 0; border-block: 1px solid var(--line); padding-block: 10px }
+.reg-spec dt, .reg-note { color: var(--muted); font-size: 13px }
+.reg-spec dd { margin: 0 }
+.reg-bits > div { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 2px; margin-bottom: 3px }
+.reg-bits span, .reg-field strong {
+  background: var(--line); border-radius: 4px; font: 600 13px/30px monospace; text-align: center;
+}
+.reg-bits [data-used=false] { background: var(--surface); color: var(--muted) }
+.reg-card [data-field="0"] { background: var(--accent); color: var(--bg) }
+.reg-card [data-field="1"] { background: var(--orange); color: var(--bg) }
+.reg-note { margin-top: 8px }
+.reg-field { border-top: 1px solid var(--line); padding-top: 15px; margin-top: 15px }
+.reg-field > div { align-items: center; gap: 6px 12px }
+.reg-field strong { padding-inline: 10px }
+.reg-field p { margin: 8px 0 0 }
+@media (max-width: 480px) {
+  .reg-bits span { font-size: 11px; line-height: 25px }
+  .reg-bits > div { gap: 1px }
+  .reg-spec > div { flex-basis: 100%; display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap }
+  .reg-spec { gap: 4px }
+}

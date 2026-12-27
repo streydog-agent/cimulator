@@ -1,7 +1,7 @@
 import { deviceMacros, deviceTypes } from './DeviceHeader'
 
-export const headerIncludes: Record<string, string[]> = { 'stm32u5xx.h': ['stdint.h'] }
-export const headerTypes: Record<string, string> = { 'stm32u5xx.h': deviceTypes }
+export const headerIncludes: Record<string, string[]> = { 'cim32.h': ['stdint.h'] }
+export const headerTypes: Record<string, string> = { 'cim32.h': deviceTypes }
 
 // The compiler and read-only teaching headers share this LP64 subset.
 export function headerGuard(name: string) {
@@ -9,7 +9,7 @@ export function headerGuard(name: string) {
 }
 
 export const headerMacros: Record<string, Record<string, string>> = {
-  'stm32u5xx.h': deviceMacros,
+  'cim32.h': deviceMacros,
   'math.h': {},
   'ctype.h': {},
   'stdio.h': { NULL: '0', EOF: '(-1)' },

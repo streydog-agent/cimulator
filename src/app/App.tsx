@@ -129,7 +129,7 @@ export function App() {
   const labName = embeddedNames.find(name => name === active)
   // Links open an editable lab and its board without replacing another draft.
   useEffect(() => {
-    const name = route === '#embedded' ? embeddedNames[0]
+    const name = route === '#embedded' || route === '#embedded/Meet%20STM32U5' ? embeddedNames[0]
       : embeddedNames.find(n => route === '#embedded/' + encodeURIComponent(n))
     if (!name) return
     select(name)
@@ -354,7 +354,7 @@ export function App() {
       <button title="Close" onClick={() => tools.current?.close()}><X/></button>
       <h3>Editor tools</h3>
       <button onClick={() => openWorkspace('')}><FileCode/>New blank program</button>
-      <button onClick={() => openWorkspace('#include <stm32u5xx.h>\n\nint main(void) {\n    return 0;\n}\n')}><Cpu/>New STM32U5 program</button>
+      <button onClick={() => openWorkspace('#include <cim32.h>\n\nint main(void) {\n    return 0;\n}\n')}><Cpu/>New CIM-32 program</button>
       <button onClick={() => upload.current?.click()}><Upload/>Open .c file in Workspace</button>
       <button onClick={() => {
         tools.current?.close()

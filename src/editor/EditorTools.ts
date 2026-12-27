@@ -65,7 +65,7 @@ function index(state: EditorState) {
       if (ref.name === 'PreprocDirective') {
         // Completion is also available for an incomplete document. Only use
         // direct includes visible in this unit. The VM decides active headers.
-        if (/^#\s*include\s*(?:<stm32u5xx\.h>|"stm32u5xx\.h")/.test(name))
+        if (/^#\s*include\s*(?:<(?:cim32|stm32u5xx)\.h>|"(?:cim32|stm32u5xx)\.h")/.test(name))
           deviceHeaders.push({ from: ref.to, to: scopes[0].end })
         return
       }
@@ -117,7 +117,7 @@ const library = new Map(builtins.map(fn => {
   return [fn.name, { label: fn.name, type: 'function', detail, info }]
 }))
 
-const boardHeader = '#include <stm32u5xx.h>'
+const boardHeader = '#include <cim32.h>'
 const boardNames = new Map<string, Completion>()
 for (const [label, detail] of Object.entries(deviceMacros)) {
   boardNames.set(label, { label, type: 'constant', detail, info: boardHeader })

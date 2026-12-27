@@ -139,11 +139,11 @@ Forming a pointer one past an array is allowed. Reading through it stops executi
 
 Waiting for input is a pause. Provide a line or send EOF to continue. The compiler can check a function’s declared parameters before execution. Format-dependent checks need the actual format string and run during the call.
 
-## Runtime · STM32U5 embedded C
+## Runtime · CIM-32 embedded C
 
 | Problem | What can I try? |
 | --- | --- |
-| Missing STM32U5 header at device access, invalid peripheral field, unsupported width, misaligned or unmapped register | Yes |
+| Missing CIM-32 header at device access, invalid peripheral field, unsupported width, misaligned or unmapped register | Yes |
 | GPIO or TIM2 clock disabled in RCC, read of a write-only register or write to a read-only register | Yes |
 | Interrupt pending with a missing, static or incorrectly declared handler | Yes |
 | Unsupported IRQ number, sleeping with global interrupts disabled or calling `__WFI` in a handler | Yes |

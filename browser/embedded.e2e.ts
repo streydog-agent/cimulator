@@ -1,5 +1,48 @@
 import { test, expect } from '@playwright/test'
 
+test('the CIM-32 guide follows a selected GPIO pin and returns to the suspended program', async ({page}) => {
+  await page.setViewportSize({width:375, height:667})
+  await page.goto('./#embedded/Meet%20CIM-32')
+  const button = (name:string) => page.getByRole('button',{name,exact:true})
+  await expect(page.locator('.cm-content').first()).toContainText('#include <cim32.h>')
+  await button('Step forward').click()
+  await expect(page.locator('.track output')).toContainText('1 / 1')
+  await button('Registers').click()
+  await page.getByRole('combobox',{name:'Inspect',exact:true}).selectOption('GPIOA_MODER')
+  await page.getByRole('link', {name:'Explore GPIOA_MODER fields'}).click()
+  await expect(page.getByRole('heading', {name:'CIM-32 register guide'})).toBeVisible()
+  await expect(page.locator('.reg-field')).toContainText('0x00000C00')
+  await page.getByRole('combobox',{name:'Pin',exact:true}).selectOption('15')
+  await expect(page.locator('.reg-field')).toContainText('0xC0000000')
+  const select = page.getByRole('combobox',{name:'Register',exact:true})
+  await select.focus()
+  await select.selectOption('GPIOA_BSRR')
+  await expect(page.locator('.reg-field').last()).toContainText('0x80000000')
+  await expect(select).toBeFocused()
+  await select.selectOption('TIM2_CR1')
+  await expect(page.locator('.reg-field')).toHaveCount(2)
+  await expect(page.locator('.reg-card')).toContainText('OPM')
+  expect(await page.locator('.about').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.getByRole('link', {name:'Return to editor'}).click()
+  await expect(page.locator('.track output')).toContainText('1 / 1')
+})
+
+test('legacy device links, saved drafts and includes still run on CIM-32', async ({page}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('cimulator.v1.active', JSON.stringify('Meet STM32U5'))
+    localStorage.setItem('cimulator.v1.draft.Meet STM32U5', JSON.stringify({
+      'main.c':'#include <stm32u5xx.h>\nint main(void){ return sizeof(GPIOA->ODR); }',
+    }))
+  })
+  await page.goto('./')
+  await expect(page.locator('.cm-content').first()).toContainText('sizeof(GPIOA->ODR)')
+  await page.goto('./#embedded/Meet%20STM32U5')
+  await expect(page.getByRole('group',{name:'CIM-32 hardware'})).toBeVisible()
+  await page.getByLabel('Playback speed').selectOption('16')
+  await page.getByRole('button',{name:'Play',exact:true}).click()
+  await expect(page.locator('.operation')).toContainText('main returned 4')
+})
+
 test('Timer blink fills during a single sleeping step, then reloads before ISR entry', async ({ page }) => {
   await page.setViewportSize({ width:390, height:844 })
   await page.emulateMedia({ reducedMotion:'no-preference' })
@@ -60,7 +103,7 @@ test('wake the board, inspect the ISR and seek back to the button edge on a phon
   await page.goto('./#embedded/First%20interrupt')
   const button = (name:string) => page.getByRole('button',{name,exact:true})
   const operation = page.locator('.operation')
-  const board = page.getByRole('group',{name:'STM32U5 hardware'})
+  const board = page.getByRole('group',{name:'CIM-32 hardware'})
   await button('Run to button press').click()
   await expect(operation).toContainText('CPU asleep')
   await expect(board.getByRole('button',{name:/time compression/})).toHaveCount(0)

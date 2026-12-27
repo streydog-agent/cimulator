@@ -75,10 +75,10 @@ export function registerAllocations(board: Board): Allocation[] {
 }
 
 export function registerAt(board: Board | undefined, address: number, type: CType): Allocation {
-  if (!board) throw new Error('Include <stm32u5xx.h> to access STM32U5 hardware registers.')
-  if (address % 4) throw new UndefinedBehavior('Misaligned register address. STM32U5 accesses must be aligned to four bytes.')
+  if (!board) throw new Error('Include <cim32.h> to access CIM-32 hardware registers.')
+  if (address % 4) throw new UndefinedBehavior('Misaligned register address. CIM-32 accesses must be aligned to four bytes.')
   const register = registers.find(r => r.address === address)
-  if (!register) throw new UndefinedBehavior('No STM32U5 register is mapped at 0x' + address.toString(16) + '.')
+  if (!register) throw new UndefinedBehavior('No CIM-32 register is mapped at 0x' + address.toString(16) + '.')
   if (unqualified(type) !== 'unsigned int') {
     throw new Error(register.name + ' requires a 32-bit unsigned access. Use a volatile uint32_t pointer.')
   }

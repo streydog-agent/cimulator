@@ -145,13 +145,14 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
         const target = name === '<' || name?.startsWith('"') ? args : expandDirective(args)
         const spelling = render(target)
         if (!/^(?:<[^>\n]+>|"[^"\n]+")$/.test(spelling)) fail('Expected a header name after #include.')
-        const header = spelling.slice(1, -1)
-        if (once.has(header)) {
-          if (compact && !origin) macros.record({ range, depth, kind: 'included', title: 'Skip ' + header,
+        const requested = spelling.slice(1, -1)
+        if (once.has(requested)) {
+          if (compact && !origin) macros.record({ range, depth, kind: 'included', title: 'Skip ' + requested,
             detail: '#pragma once already included this file.', before: render(line), after: '', reduction: true, commit: true })
           else record('include', 'Already included with #pragma once.')
         }
-        else if (options.headers && Object.hasOwn(options.headers, header)) {
+        else if (options.headers && Object.hasOwn(options.headers, requested)) {
+          const header = requested
           const contents = options.headers[header]
           const insert = compact && !origin
           const start = output.length
@@ -164,6 +165,9 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
             detail: 'Keep the emitted tokens. Macros defined in ' + header + ' are available below.',
             before: contents.trimEnd(), after: render(output.slice(start)).trimEnd(), reduction: true, commit: true })
         } else {
+          // Resolve legacy device includes after project headers. Both names
+          // share a guard, type declarations and a single peripheral bus.
+          const header = requested === 'stm32u5xx.h' ? 'cim32.h' : requested
           if (spelling.startsWith('"') && !Object.hasOwn(headerMacros, header))
             fail('Missing header "' + header + '". Load it with Headers before preprocessing.')
           const definitions: MacroDefinition[] = []
@@ -190,7 +194,7 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
           }
           // The parser resolves this marker through the built-in registry.
           // Emitting the display prototypes as user functions would redeclare them.
-          const text = '#include ' + spelling
+          const text = '#include ' + (header === requested ? spelling : '<' + header + '>')
           if (!skipped) emit([{ ...first, gap: '', text, spelling: undefined, range, include: true }])
           record('include', skipped ? guard + ' is already defined. Skip the guarded contents.' :
             library ? 'Include ' + header + '. Declarations pass through to the compiler.' :

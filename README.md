@@ -4,6 +4,8 @@
 
 Cimulator is a browser-based C teaching environment. Step into a call, see an expression reduce in place, follow a pointer to the bytes it changes, then rewind to check what happened. Student programs run in a custom TypeScript interpreter inside a Web Worker. The site needs only static hosting.
 
+The [embedded C labs](https://streydog-agent.github.io/cimulator/#about/embedded) use **CIM-32**, a teaching microcontroller inspired by the STM32U5 family. Include `<cim32.h>` to program the simulated board. Explore GPIO, TIM2, clock enables and external interrupts in the [interactive register guide](https://streydog-agent.github.io/cimulator/#about/registers).
+
 ## Run offline
 
 The offline ZIP follows reviewed releases and may lag behind the live site.
@@ -51,7 +53,7 @@ After stepping through a program or preprocessing a file, select **Export** to o
 
 ## References
 
-- [STM32U5 embedded C labs and register map](docs/embedded.md)
+- [CIM-32 embedded C labs and register map](docs/embedded.md)
 - [Inspecting values](https://streydog-agent.github.io/cimulator/#about/inspecting) · [Variable history](docs/variable-history.md) · [Bookmarks](docs/bookmarks.md)
 - [Integer bits](docs/bits.md) · [Floating-point values](docs/floats.md) · [Undefined behavior lab](docs/ub-lab.md)
 - [Using the editor, playback and inspectors](docs/walkthrough.md)

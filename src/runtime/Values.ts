@@ -113,7 +113,7 @@ function converted(type: CType, source: RuntimeValue): RuntimeValue {
 export function cast(type: CType, source: RuntimeValue): RuntimeValue {
   type = unqualified(type)
   if (type === 'void') return { type, value: 0 }
-  // Only the STM32U5 device window has integer-addressed object pointers.
+  // Only the CIM-32 device window has integer-addressed object pointers.
   // Actual use also requires the board, register and access width in locate.
   if (isPointer(type) && isInteger(source.type) && isPeripheralAddress(Number(source.value))) {
     const value = Number(source.value)

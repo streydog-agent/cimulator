@@ -38,12 +38,12 @@ function register(header: string | null, name: string, result: CType, params: Re
 }
 
 function hardware(mem: Memory) {
-  if (!mem.board) throw new Error('Include <stm32u5xx.h> to use the embedded board controls.')
+  if (!mem.board) throw new Error('Include <cim32.h> to use the embedded board controls.')
   return mem.board
 }
 
 for (const name of ['__enable_irq', '__disable_irq', '__WFI']) {
-  register('stm32u5xx.h', name, 'void', {}, mem => {
+  register('cim32.h', name, 'void', {}, mem => {
     const board = hardware(mem)
     if (name === '__WFI') {
       if (board.active) throw new Error('Return from the interrupt handler first. Interrupts cannot nest in this model.')
@@ -55,7 +55,7 @@ for (const name of ['__enable_irq', '__disable_irq', '__WFI']) {
 }
 
 for (const name of ['NVIC_EnableIRQ', 'NVIC_DisableIRQ']) {
-  register('stm32u5xx.h', name, 'void', { irqn: 'int' }, (mem, [arg]) => {
+  register('cim32.h', name, 'void', { irqn: 'int' }, (mem, [arg]) => {
     const board = hardware(mem)
     const irq = arg.value === masks.EXTI13_IRQn ? 'EXTI13' : arg.value === masks.TIM2_IRQn ? 'TIM2' : undefined
     if (!irq) throw new Error('Unsupported IRQ number. Use EXTI13_IRQn or TIM2_IRQn.')
