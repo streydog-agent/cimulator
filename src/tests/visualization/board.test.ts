@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { elapsed, bitMeaning, signalChanges, tracePaths, interruptState, timerPeriod, timerSweep, timerFrame } from '../../embedded/BoardInspector'
+import { elapsed, bitMeaning, signalChanges, tracePaths, interruptState, timerPeriod, timerSweep, timerFrame, sleepRate } from '../../embedded/BoardInspector'
 import { advance, createBoard, pendingIRQ, type Signal } from '../../embedded/Hardware'
 
 test('the timer readout keeps individual microseconds visible near a half-second match', () => {
@@ -17,6 +17,23 @@ test('period uses the active prescaler until update and zero ARR stops counting'
   expect(timerPeriod(board)).toBe(500000)
   board.regs.TIM2_ARR = 0
   expect(timerPeriod(board)).toBeUndefined()
+})
+
+test('the sleep rate excludes the statement cycle and final hold and scales with playback', () => {
+  const from = createBoard()
+  from.sleeping = true
+  from.prescaler = 999
+  from.phase = 2
+  Object.assign(from.regs, { RCC_APB1ENR1:1, TIM2_CR1:1, TIM2_ARR:499 })
+  const to = structuredClone(from)
+  advance(to, 499998)
+  // One cycle is charged at the statement boundary before HardwareAdvanced.
+  const wait = 499997
+  const normal = timerSweep(from, to, 1)!
+  expect(normal.countDuration).toBe(1200)
+  expect(normal.duration - normal.countDuration).toBe(200)
+  expect(sleepRate(wait, normal)).toBeCloseTo(499997 / 1200000, 9)
+  expect(sleepRate(wait, timerSweep(from, to, 4)!)).toBeCloseTo(499997 / 300000, 9)
 })
 
 test('sleep frames count from the current prescaler phase and keep the IRQ hidden until reload', () => {

@@ -1,4 +1,5 @@
 import type { ExecutionEvent } from '../execution/ExecutionEvent'
+import { elapsed } from '../embedded/BoardInspector'
 import { hex, display } from './format'
 
 export function describe(event: ExecutionEvent, source: string) {
@@ -10,7 +11,7 @@ export function describe(event: ExecutionEvent, source: string) {
       return 'P' + (cmd.port ?? 'C') + cmd.pin + ' input → ' + (cmd.high ? 'high' : 'low')
     }
     case 'HardwareIdle': return 'CPU asleep · change a pin or schedule input, then resume'
-    case 'HardwareAdvanced': return 'CPU asleep · ' + event.cycles + ' µs wait for hardware'
+    case 'HardwareAdvanced': return 'CPU asleep · Hardware runs for ' + elapsed(event.cycles)
     case 'InterruptEntered': return 'Interrupt · suspend the current function and enter ' + event.name
     case 'InterruptReturned': return event.name + ' finished · resume interrupted code'
     case 'InputSupplied': return event.eof ? 'End of input' : 'Input received'

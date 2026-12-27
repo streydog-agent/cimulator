@@ -9,11 +9,16 @@ import type { PlaybackRequest, View } from '../worker/WorkerMessages'
 import './timeline.css'
 import { BookmarkTrack } from './BookmarkTrack'
 
+export interface TimelineControls {
+  seek: (step: number) => void
+  pause: () => void
+}
+
 interface Props {
   sweepDuration?: number
   implicitExterns?: readonly number[]
   client?: import('../worker/WorkerClient').WorkerClient | null
-  seekRef?: Ref<(step: number) => void>
+  controlsRef?: Ref<TimelineControls>
   state?: View
   timing: Timing
   animate: boolean
@@ -22,7 +27,7 @@ interface Props {
   reset: () => void
 }
 
-export function ExecutionTimeline({ sweepDuration, implicitExterns, client, seekRef, state, busy, send, reset, animate, timing }: Props) {
+export function ExecutionTimeline({ sweepDuration, implicitExterns, client, controlsRef, state, busy, send, reset, animate, timing }: Props) {
   const about = useContext(AboutContext)
   const [playing, play] = useState(false)
   const [speed, setSpeed] = useSetting<number>('speed', 1, [0.5,1,2,4,16])
@@ -52,7 +57,11 @@ export function ExecutionTimeline({ sweepDuration, implicitExterns, client, seek
     })
   }
 
-  useImperativeHandle(seekRef, () => seek)
+  function pause() {
+    cancelSeek()
+    play(false)
+  }
+  useImperativeHandle(controlsRef, () => ({ seek, pause }))
 
   // Only schedule the next operation after the previous worker response.
   // Motion and its completion callbacks are deliberately outside this loop.
@@ -64,20 +73,19 @@ export function ExecutionTimeline({ sweepDuration, implicitExterns, client, seek
   }, [busy, playing, speed, stopped, send, step, interval, fast])
 
   function move(request: PlaybackRequest) {
-    cancelSeek()
-    play(false)
+    pause()
     send(request, speed)
   }
 
   return <footer className="timeline">
     <div className="track">
-      <BookmarkTrack view={state} busy={busy} pause={() => { cancelSeek(); play(false) }} seek={seek}>
+      <BookmarkTrack view={state} busy={busy} pause={pause} seek={seek}>
         <input aria-label="Execution history" type="range" min={0} max={lastStep || 1}
           value={destination ?? step} disabled={!lastStep} aria-valuetext={'Step ' + (destination ?? step) + ' of ' + lastStep}
           onChange={event => seek(event.target.valueAsNumber)}/>
       </BookmarkTrack>
       <Launch implicitExterns={implicitExterns} worker={client ?? null} step={step} animate={animate} enabled={!!lastStep && !busy}
-        pause={() => { cancelSeek(); play(false) }}/>
+        pause={pause}/>
       <output>{destination ?? step} / {lastStep}</output>
       {rewound && state?.status !== 'waiting' && state?.status !== 'sleeping' && <button title="Branch here · discard later steps and execute one new step"
         aria-label="Branch here" disabled={busy} onClick={() => move({ type: 'BRANCH' })}>
@@ -86,8 +94,7 @@ export function ExecutionTimeline({ sweepDuration, implicitExterns, client, seek
     </div>
     <div className="controls">
       <button title="Reset execution" aria-label="Reset execution" onClick={() => {
-        play(false)
-        cancelSeek()
+        pause()
         reset()
       }}><RotateCcw/></button>
       <button title="Step backward" aria-label="Step backward" disabled={busy || !step}

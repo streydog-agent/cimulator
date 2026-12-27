@@ -7,12 +7,15 @@ import {
 } from './Hardware'
 import { elapsed, interruptState, bitMeaning, modes, timerPeriod, timerFrame, type TimerSweep } from './BoardInspector'
 import { InputSchedule, LogicAnalyzer } from './BoardSignals'
+import { TimeCompression } from './TimeCompression'
 import { hex } from '../visualization/format'
 import './board.css'
 
 interface Props {
   board: Board
   sweep?: TimerSweep
+  waitCycles: number
+  pause: () => void
   send: (command: HardwareCommand) => void
   seek: (step: number) => void
   disabled: boolean
@@ -35,7 +38,7 @@ function useSleepFrame(snapshot: Board, sweep?: TimerSweep) {
     setFrame(sweep.from)
     // Leave the final count visible briefly before revealing the reload.
     const animation = tween(0, [0, 1, 1], {
-      duration: sweep.duration / 1000, times: [0, 6 / 7, 1], ease: 'linear',
+      duration: sweep.duration / 1000, times: [0, sweep.countDuration / sweep.duration, 1], ease: 'linear',
       onUpdate: progress => setFrame(timerFrame(sweep, progress)),
       onComplete: () => setFrame(undefined),
     })
@@ -44,8 +47,9 @@ function useSleepFrame(snapshot: Board, sweep?: TimerSweep) {
   return sweep && frame ? frame : snapshot
 }
 
-export function BoardView({ board: snapshot, sweep, send, seek, disabled, animate }: Props) {
+export function BoardView({ board: snapshot, sweep, waitCycles, pause, send, seek, disabled, animate }: Props) {
   const board = useSleepFrame(snapshot, sweep)
+  const compressed = waitCycles > 1
   const [tool, setTool] = useState<Tool>()
   const [port, setPort] = useState<Port>('C')
   const [pin, setPin] = useState(13)
@@ -68,15 +72,17 @@ export function BoardView({ board: snapshot, sweep, send, seek, disabled, animat
   const showCounter = tool === 'Timer' || nextMatchCycles(board) !== undefined || live === 'TIM2'
   const pending = irqSources.some(source => interruptState(board, source) === 'Pending')
   const status = live ? live + (active ? ' ISR' : ' ready') : pending ? 'Pending' : enabled ? 'On' : 'Off'
-  return <div className="cim-board" role="group" aria-label="STM32U5 hardware" data-motion={animate}>
+  return <div className="cim-board" role="group" aria-label="STM32U5 hardware" data-motion={animate}
+    data-compressed={compressed} data-counting={board !== snapshot}>
     <div className="cim-heading">
       <strong><Cpu aria-hidden="true" size={16}/> STM32U5 lab</strong>
-      <button onClick={() => toggle('Timer')} aria-expanded={tool === 'Timer'} title={board.cycles + ' cycles at 1 MHz'}>{elapsed(board.cycles)}</button>
+      <button className="cim-clock" onClick={() => toggle('Timer')} aria-expanded={tool === 'Timer'} title={board.cycles + ' cycles at 1 MHz'}>{elapsed(board.cycles)}</button>
       <button aria-expanded={tool === 'IRQ'} onClick={() => toggle('IRQ')} aria-label={'IRQ · ' + status} data-lit={!!(live || pending)}>
         <span className={live ? 'cim-irq-prefix' : ''}>IRQ ·</span>{status}<ChevronDown aria-hidden="true"/>
       </button>
     </div>
     {showCounter && <TimerCounter board={board}/>}
+    {compressed && <TimeCompression cycles={waitCycles} sweep={sweep} pause={pause}/>}
     <div className="cim-board-io">
       <button data-led={on} onClick={() => { select('A',5); setTool('Pins') }} title="Inspect PA5">
         <span className="cim-led" aria-hidden="true"/><span>LED {on ? 'on' : 'off'}<small>PA5 · {modes[pinMode(board,'A',5)]}</small></span>
@@ -88,8 +94,8 @@ export function BoardView({ board: snapshot, sweep, send, seek, disabled, animat
         <span>{pressed ? 'Release' : 'Press'} button<small>PC13 · {pressed ? 'Pressed' : 'Released'}</small></span>
       </button>
     </div>
-    {(sleeping || board.queue.length > 0) && <div className="cim-notice">
-      {sleeping && <span>CPU asleep</span>}
+    {((sleeping && !compressed) || board.queue.length > 0) && <div className="cim-notice">
+      {sleeping && !compressed && <span>CPU asleep</span>}
       {board.queue.length > 0 && <span>{board.queue.length} queued · next in {elapsed(board.queue[0].cycles - board.cycles)}</span>}
     </div>}
     <div className="cim-tools">

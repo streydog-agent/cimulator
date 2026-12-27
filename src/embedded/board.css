@@ -86,8 +86,40 @@
   border: 0; border-radius: 3px; background: var(--line);
 }
 .cim-counter progress::-webkit-progress-bar { background: var(--line) }
-.cim-counter progress::-webkit-progress-value { background: var(--accent) }
-.cim-counter progress::-moz-progress-bar { background: var(--accent) }
+.cim-counter progress::-webkit-progress-value { background: var(--count-color, var(--accent)) }
+.cim-counter progress::-moz-progress-bar { background: var(--count-color, var(--accent)) }
+.cim-board[data-compressed=true] { --count-color: var(--orange) }
+.cim-board[data-compressed=true] .cim-counter code { color: var(--orange) }
+.cim-board[data-compressed=true] .cim-clock, .cim-board .cim-compression {
+  background: color-mix(in srgb, var(--orange) 10%, var(--panel));
+  color: var(--orange);
+}
+.cim-board .cim-compression {
+  margin: 0 0 8px; width: 100%; padding-inline: 8px; text-align: left;
+  border: 1px solid color-mix(in srgb, var(--orange) 35%, var(--line));
+}
+.cim-compression strong { color: inherit }
+.cim-compression svg:last-child { margin-left: auto; width: 16px }
+.cim-board .cim-compression:hover { border-color: var(--orange) }
+.cim-time-details {
+  width: min(405px, 94%); max-height: 90dvh; padding: 16px 18px;
+  font-size: 14px; line-height: 1.5; text-align: left;
+}
+.cim-time-details h3 { margin: 0; font-size: 18px }
+.cim-time-details h4 { margin: 16px 0 4px }
+.cim-time-details p { margin: 9px 0; color: var(--muted) }
+.cim-time-details p:last-child { margin-bottom: 0 }
+.cim-time-details dl { margin: 6px 0 }
+.cim-time-details dl div {
+  display: flex; flex-wrap: wrap; gap: 4px; justify-content: space-between;
+  border-top: 1px solid var(--line); padding: 6px 0;
+}
+.cim-time-details dd { margin: 0; font-weight: 600 }
+.cim-ratio {
+  padding: 8px; border-radius: 6px; font-weight: 600; text-align: center;
+  color: var(--orange); background: color-mix(in srgb, var(--orange) 10%, var(--panel));
+}
+.cim-playback-rate { color: var(--accent); background: var(--active) }
 .cim-content .cim-register-link { margin-top: -5px; width: 100%; padding: 5px 0; gap: 8px; text-align: left }
 .cim-register-link span { flex: 1; min-width: 76px }
 .cim-register-link span, .cim-register-link code:last-child { text-align: right; color: var(--text) }
@@ -124,9 +156,18 @@
 .cim-transitions button { width: 100%; justify-content: space-between; flex-wrap: wrap; text-align: left }
 .cim-transitions button span:last-child { flex: 1 1 100%; color: var(--text) }
 .cim-transitions button[data-current=true] { background: var(--active); color: var(--accent) }
+@keyframes cim-fast-clock {
+  from { transform: translateX(-2px); opacity: .45 }
+  to { transform: translateX(2px); opacity: 1 }
+}
 @media (prefers-reduced-motion: no-preference) {
-  .cim-board[data-motion=true] :is(.cim-led,.cim-switch,.cim-bit-row button) {
-    transition: background-color .15s, border-color .15s, box-shadow .15s, transform .15s;
+  .cim-board[data-motion=true] progress::-webkit-progress-value { transition: background-color .15s }
+  .cim-board[data-motion=true] progress::-moz-progress-bar { transition: background-color .15s }
+  .cim-board[data-motion=true][data-counting=true] .cim-compression svg:first-child {
+    animation: cim-fast-clock .32s ease-in-out infinite alternate;
+  }
+  .cim-board[data-motion=true] :is(.cim-led,.cim-switch,.cim-bit-row button,.cim-clock,.cim-counter code) {
+    transition: color .15s, background-color .15s, border-color .15s, box-shadow .15s, transform .15s;
   }
 }
 @container (max-width: 360px) {
@@ -145,4 +186,8 @@
 @media (max-width:760px) {
   .cim-board button { min-height: 36px }
   .cim-board :is(input,select) { font-size: 16px; min-height: 38px }
+}
+@media (max-width:760px) and (max-height:700px) {
+  .cim-board[data-compressed=true] .cim-counter { margin-block: 0 5px }
+  .cim-board[data-compressed=true] .cim-heading { margin-bottom: 0 }
 }

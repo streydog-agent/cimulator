@@ -11,7 +11,7 @@ import type { ProjectFiles } from '../language/parser/Project'
 import { hasTransition, timingAt, RevealTimer, type Timing } from './Timing'
 import { Console } from './Console'
 import { TimingSettings } from './TimingSettings'
-import { ExecutionTimeline } from './ExecutionTimeline'
+import { ExecutionTimeline, type TimelineControls } from './ExecutionTimeline'
 import { describe } from './describe'
 import { MemoryView as Storage } from './MemoryView'
 import { setHoverValues } from '../editor/EditorTools'
@@ -73,8 +73,9 @@ function ExecutionSession({ guide, inputStop, source, files, editor, animate, se
   const [selected, select] = useState<number>()
   const [response, setResponse] = useState<Response>()
   const [generation, restart] = useState(0)
-  const timelineSeek = useRef<((step: number) => void) | null>(null)
-  const seek = useCallback((step: number) => timelineSeek.current?.(step), [])
+  const timeline = useRef<TimelineControls>(null)
+  const seek = useCallback((step: number) => timeline.current?.seek(step), [])
+  const pause = useCallback(() => timeline.current?.pause(), [])
   const [resetCount, setResetCount] = useState(0)
   const [busy, setBusy] = useState(true)
   const worker = useRef<WorkerClient | null>(null)
@@ -282,6 +283,7 @@ function ExecutionSession({ guide, inputStop, source, files, editor, animate, se
       {state?.board && inputStop && event?.type === 'VariableAssigned' && event.name === inputStop &&
         <div className="location">Press the button now, then continue.</div>}
       {state?.board && <BoardView board={state.board} sweep={sweep} animate={animate && !fast}
+        waitCycles={event?.type === 'HardwareAdvanced' ? event.cycles : 0} pause={pause}
         disabled={busy || state.status === 'completed' || state.status === 'error'}
         send={command => send({ type:'HARDWARE', command })} seek={seek}/>}
       {state?.board && guide && <details className="lab-instructions">
@@ -314,7 +316,7 @@ function ExecutionSession({ guide, inputStop, source, files, editor, animate, se
         select={inspect} jump={id => inspect(id, true)} animate={animate && !fast}/>}
       {state && <MemoryView seek={busy ? undefined : seek} revealFunction={revealFunction} key={resetCount} view={state} frameId={frame?.id} animate={animate && !fast}/>}
     </div>
-    <ExecutionTimeline sweepDuration={sweep?.duration} implicitExterns={implicitExterns} client={worker.current} seekRef={timelineSeek} key={resetCount} timing={timing} animate={animate} state={state} busy={busy} send={send} reset={() => {
+    <ExecutionTimeline sweepDuration={sweep?.duration} implicitExterns={implicitExterns} client={worker.current} controlsRef={timeline} key={resetCount} timing={timing} animate={animate} state={state} busy={busy} send={send} reset={() => {
       setResetCount(n => n + 1)
       if (state) send({ type: 'RESET' })
       else {

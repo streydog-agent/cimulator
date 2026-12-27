@@ -14,6 +14,8 @@ export function timerPeriod(board: Board) {
 export interface TimerSweep {
   from: Board
   cycles: number
+  speed: number
+  countDuration: number
   duration: number
 }
 
@@ -24,7 +26,14 @@ export function timerSweep(from: Board | undefined, to: Board | undefined, speed
   const cycles = to.cycles - from.cycles
   const match = nextMatchCycles(from)
   if (match === undefined || cycles <= 1 || cycles > match) return
-  return { from, cycles, duration: 1400 / speed }
+  const countDuration = 1200 / speed
+  return { from, cycles, speed, countDuration, duration: countDuration + 200 / speed }
+}
+
+// The event counts only the wait in µs. The visual sweep can also include
+// a statement boundary, and holds the final count before revealing the IRQ.
+export function sleepRate(waitCycles: number, sweep: TimerSweep) {
+  return waitCycles / (sweep.countDuration * 1000)
 }
 
 // Only sample up to the last cycle before the event. The worker snapshot
