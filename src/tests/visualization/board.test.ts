@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import { elapsed, bitMeaning, signalChanges, tracePaths, interruptState, timerPeriod } from '../../embedded/BoardInspector'
-import { createBoard, type Signal } from '../../embedded/Hardware'
+import { elapsed, bitMeaning, signalChanges, tracePaths, interruptState, timerPeriod, timerSweep, timerFrame } from '../../embedded/BoardInspector'
+import { advance, createBoard, pendingIRQ, type Signal } from '../../embedded/Hardware'
 
 test('the timer readout keeps individual microseconds visible near a half-second match', () => {
   expect([0, 1, 999, 1_000, 499_999, 500_000, 1_000_001].map(elapsed)).toEqual([
@@ -17,6 +17,47 @@ test('period uses the active prescaler until update and zero ARR stops counting'
   expect(timerPeriod(board)).toBe(500000)
   board.regs.TIM2_ARR = 0
   expect(timerPeriod(board)).toBeUndefined()
+})
+
+test('sleep frames count from the current prescaler phase and keep the IRQ hidden until reload', () => {
+  const from = createBoard()
+  from.sleeping = from.enabledIRQs.TIM2 = true
+  from.prescaler = 999
+  from.phase = 500
+  Object.assign(from.regs, { RCC_APB1ENR1:1, TIM2_CR1:9, TIM2_DIER:1, TIM2_ARR:499, TIM2_CNT:100 })
+  const to = structuredClone(from)
+  advance(to, 399500)
+  const sweep = timerSweep(from, to, 1)!
+  const halfway = timerFrame(sweep, 0.5)
+  expect(halfway.regs.TIM2_CNT).toBe(300)
+  const peak = timerFrame(sweep, 1)
+  expect(peak.cycles).toBe(to.cycles - 1)
+  expect(peak.regs.TIM2_CNT).toBe(499)
+  expect(pendingIRQ(peak)).toBeUndefined()
+  expect(peak.regs.TIM2_CR1).toBe(9)
+  expect(from.regs.TIM2_CNT).toBe(100)
+  expect(to.regs.TIM2_CNT).toBe(0)
+  expect(to.regs.TIM2_CR1).toBe(8)
+  expect(pendingIRQ(to)).toBe('TIM2')
+  expect(timerSweep(from, to, 0)).toBeUndefined()
+  expect(timerSweep(from, to, 16)).toBeUndefined()
+  expect(timerSweep(to, from, 1)).toBeUndefined()
+})
+
+test('an earlier scheduled pin event ends a sleep sweep without inventing a timer update', () => {
+  const from = createBoard()
+  from.sleeping = true
+  from.queue.push({ port:'C', pin:13, high:true, cycles:7 })
+  Object.assign(from.regs, { RCC_APB1ENR1:1, TIM2_CR1:1, TIM2_ARR:19 })
+  const to = structuredClone(from)
+  advance(to, 7)
+  const last = timerFrame(timerSweep(from, to, 1)!, 1)
+  expect(last.regs.TIM2_CNT).toBe(6)
+  expect(last.queue).toHaveLength(1)
+  expect(to.regs.TIM2_CNT).toBe(7)
+  expect(to.regs.TIM2_SR).toBe(0)
+  from.regs.TIM2_CR1 = 0
+  expect(timerSweep(from, to, 1)).toBeUndefined()
 })
 
 test('field descriptions distinguish both bits in GPIO mode, BSRR reset and timer control', () => {

@@ -10,6 +10,7 @@ import './timeline.css'
 import { BookmarkTrack } from './BookmarkTrack'
 
 interface Props {
+  sweepDuration?: number
   implicitExterns?: readonly number[]
   client?: import('../worker/WorkerClient').WorkerClient | null
   seekRef?: Ref<(step: number) => void>
@@ -21,13 +22,13 @@ interface Props {
   reset: () => void
 }
 
-export function ExecutionTimeline({ implicitExterns, client, seekRef, state, busy, send, reset, animate, timing }: Props) {
+export function ExecutionTimeline({ sweepDuration, implicitExterns, client, seekRef, state, busy, send, reset, animate, timing }: Props) {
   const about = useContext(AboutContext)
   const [playing, play] = useState(false)
   const [speed, setSpeed] = useSetting<number>('speed', 1, [0.5,1,2,4,16])
   const { step, lastStep } = state?.history ?? { step: 0, lastStep: 0 }
   const transferring = !!state && !!visualTransfer(state)
-  const { interval } = timingAt(timing, speed, animate, hasTransition(state), transferring)
+  const { interval } = timingAt(timing, speed, animate, hasTransition(state), transferring, sweepDuration)
   const rewound = step < lastStep
   const fast = speed === 16
   const stopped = about || !state || state.status === 'error' || state.status === 'completed' || ((state.status === 'waiting' || state.status === 'sleeping') && !rewound)

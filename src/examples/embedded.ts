@@ -338,7 +338,7 @@ export function embeddedCatalog(make: typeof lesson) {
       'In Timer, divide 1 MHz by PSC + 1 for a 1 kHz counter. EGR loads the prescaler and SR clears the update flag. From zero an ARR of 9 takes ten ticks. The CPU sleeps until the update.',
       1, 'Choose a prescaler and auto-reload value for 100 ms. Verify the interval in Timer.'),
     'Timer blink': lab('Intermediate', 'Blink at 1 Hz with a periodic timer.',
-      'Each TIM2 update takes 500 ms. The handler toggles the LED once per update. In Trace, two toggles form one full blink and four toggles form two cycles.',
+      'Open Timer and step through __WFI. While the CPU sleeps, TIM2 counts from 0 to 499. After 500 ms it resets to zero and requests an interrupt. The handler toggles the LED. In Trace, two toggles form one full blink.',
       4, 'Double the blink rate using only TIM2->ARR. Keep the period long enough for the handler to finish.'),
     'Poll or sleep': lab('Intermediate', 'Compare a polling loop with an interrupt-driven wait.',
       'The first 20-cycle interval costs several reads of TIM2->SR. The second uses a sleeping CPU and a timer handler. Inspect polls and the two updates in Trace.',

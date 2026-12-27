@@ -1,4 +1,5 @@
 import { BoardView } from '../embedded/BoardView'
+import { timerSweep, type TimerSweep } from '../embedded/BoardInspector'
 import { StandardHeaders } from './StandardHeaders'
 import type { RevealFunction } from './FunctionTarget'
 import { defaultLimits, validLimits } from '../execution/Limits'
@@ -79,6 +80,10 @@ function ExecutionSession({ guide, inputStop, source, files, editor, animate, se
   const worker = useRef<WorkerClient | null>(null)
 
   const [preview, setPreview] = useState(false)
+  const [sweep, setSweep] = useState<TimerSweep>()
+  useEffect(() => {
+    if (!animate) setSweep(undefined)
+  }, [animate])
   const [clock] = useState(() => new RevealTimer())
   const [reverse, setReverse] = useState<NonNullable<ReturnType<typeof reverseReduction>> & { duration: number; from: Extract<Response, { type: 'STATE' }> }>()
   const backSpeed = useRef(0)
@@ -87,6 +92,7 @@ function ExecutionSession({ guide, inputStop, source, files, editor, animate, se
   const send = useCallback((request: PlaybackRequest, speed = 1) => {
     clock.cancel()
     setPreview(false)
+    setSweep(undefined)
     setRecovered(false)
     setFast(request.type === 'FAST_FORWARD')
     if (reverse || request.type === 'RESET' || request.type === 'SEEK') editor.current?.dispatch({ effects: highlightOperation.of(null) })
@@ -127,6 +133,9 @@ function ExecutionSession({ guide, inputStop, source, files, editor, animate, se
   const showOperation = useEffectEvent(drawOperation)
 
   const beginPreview = useEffectEvent((data: Response) => {
+    if (animate && response?.type === 'STATE' && data.type === 'STATE' && data.event?.type === 'HardwareAdvanced') {
+      setSweep(timerSweep(response.board, data.board, rate.current))
+    }
     setTransferDuration(timingAt(timing, rate.current, animate).transfer)
     const duration = timingAt(timing, backSpeed.current, animate).reduction
     if (duration && response?.type === 'STATE' && data.type === 'STATE') {
@@ -272,7 +281,7 @@ function ExecutionSession({ guide, inputStop, source, files, editor, animate, se
       </button>}
       {state?.board && inputStop && event?.type === 'VariableAssigned' && event.name === inputStop &&
         <div className="location">Press the button now, then continue.</div>}
-      {state?.board && <BoardView board={state.board} animate={animate && !fast}
+      {state?.board && <BoardView board={state.board} sweep={sweep} animate={animate && !fast}
         disabled={busy || state.status === 'completed' || state.status === 'error'}
         send={command => send({ type:'HARDWARE', command })} seek={seek}/>}
       {state?.board && guide && <details className="lab-instructions">
@@ -305,7 +314,7 @@ function ExecutionSession({ guide, inputStop, source, files, editor, animate, se
         select={inspect} jump={id => inspect(id, true)} animate={animate && !fast}/>}
       {state && <MemoryView seek={busy ? undefined : seek} revealFunction={revealFunction} key={resetCount} view={state} frameId={frame?.id} animate={animate && !fast}/>}
     </div>
-    <ExecutionTimeline implicitExterns={implicitExterns} client={worker.current} seekRef={timelineSeek} key={resetCount} timing={timing} animate={animate} state={state} busy={busy} send={send} reset={() => {
+    <ExecutionTimeline sweepDuration={sweep?.duration} implicitExterns={implicitExterns} client={worker.current} seekRef={timelineSeek} key={resetCount} timing={timing} animate={animate} state={state} busy={busy} send={send} reset={() => {
       setResetCount(n => n + 1)
       if (state) send({ type: 'RESET' })
       else {

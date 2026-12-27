@@ -1,4 +1,4 @@
-import type { Board, IRQ, RegisterName, Signal } from './Hardware'
+import { advance, nextMatchCycles, type Board, type IRQ, type RegisterName, type Signal } from './Hardware'
 
 export function elapsed(cycles: number) {
   if (cycles < 1000) return cycles + ' µs'
@@ -9,6 +9,30 @@ export function elapsed(cycles: number) {
 export function timerPeriod(board: Board) {
   const arr = board.regs.TIM2_ARR
   if (arr) return (board.prescaler + 1) * (arr + 1)
+}
+
+export interface TimerSweep {
+  from: Board
+  cycles: number
+  duration: number
+}
+
+export function timerSweep(from: Board | undefined, to: Board | undefined, speed: number): TimerSweep | undefined {
+  if (!from?.sleeping || !to?.sleeping || speed <= 0 || speed === 16) return
+  // Include the statement boundary cycle before the sleep jump. A pin can
+  // end the wait early. Don't stretch multiple masked periods into one.
+  const cycles = to.cycles - from.cycles
+  const match = nextMatchCycles(from)
+  if (match === undefined || cycles <= 1 || cycles > match) return
+  return { from, cycles, duration: 1400 / speed }
+}
+
+// Only sample up to the last cycle before the event. The worker snapshot
+// supplies the actual reload, IRQ flags and any simultaneous pin changes.
+export function timerFrame(sweep: TimerSweep, progress: number): Board {
+  const board = structuredClone(sweep.from)
+  advance(board, Math.floor((sweep.cycles - 1) * progress))
+  return board
 }
 
 export const modes = ['Input', 'Output', 'Alternate', 'Analog']

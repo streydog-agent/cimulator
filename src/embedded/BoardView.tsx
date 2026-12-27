@@ -1,16 +1,18 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
+import { animate as tween } from 'motion/react'
 import { ChevronDown, Cpu, Radio, Timer, Activity, CircuitBoard, Binary } from 'lucide-react'
 import {
   buttonPressed, ledOn, clockEnabled, pinMode, type Port, nextMatchCycles, pendingIRQ, registers, masks,
   type Board, type HardwareCommand, type RegisterName,
 } from './Hardware'
-import { elapsed, interruptState, bitMeaning, modes, timerPeriod } from './BoardInspector'
+import { elapsed, interruptState, bitMeaning, modes, timerPeriod, timerFrame, type TimerSweep } from './BoardInspector'
 import { InputSchedule, LogicAnalyzer } from './BoardSignals'
 import { hex } from '../visualization/format'
 import './board.css'
 
 interface Props {
   board: Board
+  sweep?: TimerSweep
   send: (command: HardwareCommand) => void
   seek: (step: number) => void
   disabled: boolean
@@ -26,7 +28,24 @@ const pins = Array.from({ length: 8 }, (_, i) => 7 - i)
 const level = (n: number) => n ? 'High' : 'Low'
 const irqSources = ['EXTI13', 'TIM2'] as const
 
-export function BoardView({ board, send, seek, disabled, animate }: Props) {
+function useSleepFrame(snapshot: Board, sweep?: TimerSweep) {
+  const [frame, setFrame] = useState<Board>()
+  useLayoutEffect(() => {
+    if (!sweep) return
+    setFrame(sweep.from)
+    // Leave the final count visible briefly before revealing the reload.
+    const animation = tween(0, [0, 1, 1], {
+      duration: sweep.duration / 1000, times: [0, 6 / 7, 1], ease: 'linear',
+      onUpdate: progress => setFrame(timerFrame(sweep, progress)),
+      onComplete: () => setFrame(undefined),
+    })
+    return () => animation.stop()
+  }, [sweep])
+  return sweep && frame ? frame : snapshot
+}
+
+export function BoardView({ board: snapshot, sweep, send, seek, disabled, animate }: Props) {
+  const board = useSleepFrame(snapshot, sweep)
   const [tool, setTool] = useState<Tool>()
   const [port, setPort] = useState<Port>('C')
   const [pin, setPin] = useState(13)
@@ -46,6 +65,7 @@ export function BoardView({ board, send, seek, disabled, animate }: Props) {
   const pressed = buttonPressed(board)
   const on = ledOn(board)
   const live = active || pendingIRQ(board)
+  const showCounter = tool === 'Timer' || nextMatchCycles(board) !== undefined || live === 'TIM2'
   const pending = irqSources.some(source => interruptState(board, source) === 'Pending')
   const status = live ? live + (active ? ' ISR' : ' ready') : pending ? 'Pending' : enabled ? 'On' : 'Off'
   return <div className="cim-board" role="group" aria-label="STM32U5 hardware" data-motion={animate}>
@@ -56,6 +76,7 @@ export function BoardView({ board, send, seek, disabled, animate }: Props) {
         <span className={live ? 'cim-irq-prefix' : ''}>IRQ ·</span>{status}<ChevronDown aria-hidden="true"/>
       </button>
     </div>
+    {showCounter && <TimerCounter board={board}/>}
     <div className="cim-board-io">
       <button data-led={on} onClick={() => { select('A',5); setTool('Pins') }} title="Inspect PA5">
         <span className="cim-led" aria-hidden="true"/><span>LED {on ? 'on' : 'off'}<small>PA5 · {modes[pinMode(board,'A',5)]}</small></span>
@@ -218,16 +239,22 @@ function Interrupts({board, choose}: {board: Board} & Choose) {
   </>
 }
 
+function TimerCounter({board}: {board: Board}) {
+  const { TIM2_ARR: arr, TIM2_CNT: count } = board.regs
+  return <div className="cim-counter">
+    <div className="cim-row"><span>TIM2 · CNT / ARR</span><code>{count} / {arr}</code></div>
+    <progress aria-label="TIM2 count interval" max={Math.max(1, arr)} value={Math.min(count, arr)}/>
+  </div>
+}
+
 function TimerPanel({board, choose}: {board: Board} & Choose) {
-  const {TIM2_PSC: psc,TIM2_ARR: arr,TIM2_CNT: count,TIM2_CR1: ctrl} = board.regs
+  const {TIM2_PSC: psc,TIM2_ARR: arr,TIM2_CR1: ctrl} = board.regs
   const next = nextMatchCycles(board)
   const period = timerPeriod(board)
   return <>
     <div className="cim-row"><strong>TIM2 · {next === undefined ? 'Stopped' : 'Running'} · {ctrl & masks.TIM_CR1_OPM ? 'One pulse' : 'Periodic'}</strong><span>1 MHz</span></div>
     {!clockEnabled(board,'TIM2_CNT') && <button className="cim-action" onClick={() => choose('RCC_APB1ENR1')}>Clock off · Inspect RCC</button>}
     <div className="cim-row">Elapsed <code>{board.cycles} cycles</code></div>
-    <div className="cim-row">CNT / ARR <code>{count} / {arr}</code></div>
-    <progress aria-label="TIM2 count interval" max={arr + 1} value={Math.min(count, arr + 1)}/>
     <div className="cim-row">Active PSC <code>{board.prescaler}</code></div>
     {psc !== board.prescaler && <span className="cim-warn">PSC = {psc} takes effect at the next update. Write UG in TIM2_EGR to force an update.</span>}
     <div className="cim-row">Next update <strong>{next === undefined ? '—' : 'in ' + elapsed(next)}</strong></div>

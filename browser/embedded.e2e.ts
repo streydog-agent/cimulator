@@ -1,5 +1,46 @@
 import { test, expect } from '@playwright/test'
 
+test('Timer blink fills during a single sleeping step, then reloads before ISR entry', async ({ page }) => {
+  await page.setViewportSize({ width:390, height:844 })
+  await page.emulateMedia({ reducedMotion:'no-preference' })
+  await page.goto('./#embedded/Timer%20blink')
+  const button = (name:string) => page.getByRole('button',{name,exact:true})
+  const speed = page.getByLabel('Playback speed')
+  const operation = page.locator('.operation')
+  const progress = page.getByRole('progressbar',{name:'TIM2 count interval'})
+  await speed.selectOption('16')
+  await button('Play').click()
+  await expect(operation).toContainText('main returned 4')
+  await button('Trace').click()
+  await page.getByRole('button',{name:/Sleep/}).first().click()
+  await expect(operation).toContainText('Wait for an enabled interrupt')
+  await button('Trace').click()
+  await speed.selectOption('0.5')
+  await button('Step forward').click()
+  await page.waitForFunction(() => {
+    const bar = document.querySelector<HTMLProgressElement>('.cim-board progress')!
+    return bar.position > 0 && bar.position < 1
+  })
+  await expect(button('IRQ · On')).toBeVisible()
+  await expect(progress).toBeInViewport()
+  // Sample both readouts in the same frame, before the short hold ends.
+  await page.waitForFunction(() =>
+    document.querySelector<HTMLProgressElement>('.cim-counter progress')?.position === 1 &&
+    document.querySelector('.cim-counter code')?.textContent === '499 / 499',
+  )
+  await expect(button('IRQ · TIM2 ready')).toBeVisible()
+  await expect(progress).toHaveJSProperty('value', 0)
+  await button('Step forward').click()
+  await expect(operation).toContainText('TIM2_IRQHandler')
+  await button('Step backward').click()
+  await expect(button('IRQ · TIM2 ready')).toBeVisible()
+  await button('Step backward').click()
+  await expect(button('IRQ · On')).toBeVisible()
+  await page.getByLabel('Motion', { exact:true }).uncheck()
+  await button('Step forward').click()
+  await expect(button('IRQ · TIM2 ready')).toBeVisible({ timeout:1500 })
+})
+
 test('wake the board, inspect the ISR and seek back to the button edge on a phone', async ({ page }) => {
   await page.setViewportSize({ width:390, height:844 })
   await page.goto('./#embedded/First%20interrupt')
