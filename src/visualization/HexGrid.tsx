@@ -21,17 +21,20 @@ export interface Selection {
   field?: { name:string; size:number; type:string }
 }
 
-interface Props {
+export interface MemoryInspection {
   view: View
-  blocks: Allocation[]
   selection?: Selection
   touched?: number
   inspect: (address: number, byte?: number, field?: Selection['field'], allocation?: number) => void
   close: () => void
   animate: boolean
-  revealFunction?: RevealFunction
   history?: HistoryTarget
   showHistory: (value?: HistoryTarget) => void
+}
+
+interface Props extends MemoryInspection {
+  blocks: Allocation[]
+  revealFunction?: RevealFunction
 }
 
 function color(block: Allocation) {
@@ -91,7 +94,7 @@ function SelectionDetails({ options, block, selection }: { options: Props; block
       {specific && <Clock options={options} target={historyTarget}/>}
       <button aria-label="Close memory details" onClick={close}><X/></button>
     </div>
-    <small>{hex(block.address)} · {block.bytes.length} B · {block.peripheral ? 'memory-mapped I/O' : block.region}
+    <small>{hex(block.address)} · {block.bytes.length} B · {block.region}
       {block.parameter && ' parameter'}{block.file && ' · ' + block.file}{block.owner && ' · ' + block.owner + '()'}
       {block.frameId ? ' · frame #' + block.frameId + ' · scope ' + block.scopeId : ''}
       {block.readOnly && ' · read-only'}{released ? ' · released' : view.leaving.includes(block.address) ? ' · leaving scope next' : ' · valid'}
@@ -111,8 +114,8 @@ function SelectionDetails({ options, block, selection }: { options: Props; block
   </div>
 }
 
-function ByteCell({ options, block, address, selected }: {
-  options: Props; block: Allocation; address: number; selected: boolean
+export function ByteCell({ options, block, address, selected }: {
+  options: MemoryInspection; block: Allocation; address: number; selected: boolean
 }) {
   const { inspect, animate, view } = options
   const offset = address - block.address
@@ -236,7 +239,7 @@ export function HexGrid(options: Props) {
       const key = prefix + line.address
       if ('cells' in line) {
         const first = line.cells.find(Boolean)
-        const next = first?.peripheral ? 'Memory-mapped I/O' : first?.region ?? region
+        const next = first?.region ?? region
         const heading = next !== region
         region = next
         return <div key={key}>

@@ -2,6 +2,7 @@ import { identity } from '../runtime/Access'
 import { AccessHistory, type HistoryTarget } from './AccessHistory'
 import { Details, label, show, stringSummary } from './StorageInfo'
 import { HexGrid, type Selection } from './HexGrid'
+import { MMIOView } from './MMIOView'
 import { History, Eye, ChevronDown, ChevronRight } from 'lucide-react'
 import { indexLabel, offsetLabel } from './StorageDetails'
 import { displayType, isFunctionPointer, isRecord } from '../language/Types'
@@ -113,7 +114,7 @@ export function MemoryView({ revealFunction, seek, view, frameId, animate }: Pro
   }, [selection, tab, bytes])
   const blocks = Array.from(view.allocations.values())
   const variables = blocks.filter(b => !b.peripheral && b.region !== 'heap' && (!b.frameId || b.frameId === frameId))
-  const items = tab === 'Memory' ? [...blocks, ...view.released] : tab === 'Variables' ? variables : []
+  const items = tab === 'Memory' ? [...blocks.filter(b => !b.peripheral), ...view.released] : tab === 'Variables' ? variables : []
   const event = view.event
   const touched = event && 'address' in event ? event.address : undefined
   const previous = event?.type === 'VariableAssigned' && event.previous && event.previous.value !== event.value.value
@@ -133,6 +134,7 @@ export function MemoryView({ revealFunction, seek, view, frameId, animate }: Pro
     select({ address, byte, field, allocation: allocation ?? (owner && identity(owner)) })
     setTab('Memory')
   }
+  const inspection = { view, selection, inspect, close: () => select(undefined), animate, touched, history, showHistory }
   return <div className="storage"
     onTouchStart={e => {
       touch.current = e.touches.length === 1 && !(e.target as Element).closest('.hex-grid,.connection') ? e.touches[0] : undefined
@@ -183,10 +185,8 @@ export function MemoryView({ revealFunction, seek, view, frameId, animate }: Pro
         {heapSummary(view.heapReport)}<ChevronRight/>
       </button>}
       {tab === 'Pointers' && <PointerView revealFunction={revealFunction} view={view} animate={animate} inspect={inspect}/>}
-      {tab !== 'Pointers' && tab !== 'Heap' && !items.length && <p>No variables in scope.</p>}
-      {hexMode && items.length > 0 && <HexGrid view={view} blocks={items} selection={selection} inspect={inspect}
-        close={() => select(undefined)} animate={animate} revealFunction={revealFunction} touched={touched}
-        history={history} showHistory={showHistory}/>}
+      {(tab === 'Variables' || (tab === 'Memory' && !view.board)) && !items.length && <p>No variables in scope.</p>}
+      {hexMode && items.length > 0 && <HexGrid {...inspection} blocks={items} revealFunction={revealFunction}/>}
       {!hexMode && items.map(block => {
         const released = view.allocations.get(block.address) !== block
         const contains = (n?: number) => n !== undefined && n >= block.address && n < block.address + block.bytes.length
@@ -196,7 +196,7 @@ export function MemoryView({ revealFunction, seek, view, frameId, animate }: Pro
         const summary = stringSummary(block)
         const record = isRecord(block.type)
         const visible = !(block.array || record) || !collapsed.includes(block.address) || active
-        const role = block.peripheral ? 'memory-mapped I/O' : block.region === 'heap' ? 'heap #' + block.heapId : block.static ? (block.owner ? 'local static' : 'file static') :
+        const role = block.region === 'heap' ? 'heap #' + block.heapId : block.static ? (block.owner ? 'local static' : 'file static') :
           block.parameter ? 'parameter' : block.region === 'stack' ? 'local' : 'global'
         const offset = active && selected !== undefined ? selected - block.address : 0
         const width = sizeOf(block.type)
@@ -253,6 +253,7 @@ export function MemoryView({ revealFunction, seek, view, frameId, animate }: Pro
               previous={previous} animate={animate}/>}
         </motion.div>
       })}
+      {tab === 'Memory' && view.board && <MMIOView {...inspection} board={view.board} bytes={bytes}/>}
     </>}
   </div>
 }

@@ -126,6 +126,7 @@ function Embedded() {
     <p>The timer runs at 1 MHz. With PSC = 999 and ARR = 499, an update takes 1,000 × 500 cycles or half a second. Two toggles complete a blink. PSC takes effect on update. Generating one through EGR loads the prescaler and sets UIF. Write zero to clear UIF before enabling the interrupt. Setting ARR to zero blocks counting.</p>
     <p>In <a href="#embedded/Timer%20blink">Timer blink</a>, select the amber time compression indicator during sleep. It shows how many hardware cycles the simulator grouped into one step and how playback speed affects the animation.</p>
     <h2>Register map</h2>
+    <p>Open <em>Memory</em> and expand a peripheral under <em>Memory-mapped I/O</em>. Only mapped addresses appear. In Timer blink, look for PSC at TIM2 + <code>0x28</code>. Its four bytes <code>E7 03 00 00</code> represent 999, lowest byte first. Choose a register for its address and history or a byte for its bits. Write-only registers show commands in history.</p>
     <p>The board uses STM32U575 non-secure addresses. Enable the peripheral clock in RCC before reading or writing GPIO or TIM2. Each register occupies four bytes. WO means write-only, RO means read-only, RW permits both. W1C and W0C specify whether writing a one or zero clears a flag.</p>
     {registers.map(r => <details key={r.name}>
       <summary><code>{r.name}</code> · {hex(r.address)}</summary>

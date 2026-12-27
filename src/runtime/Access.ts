@@ -14,6 +14,8 @@ export interface Touch {
   frame: number
   before?: string
   after?: string
+  /** Bus operand for write-only ports, which have no stored value to display. */
+  command?: number
   convertedFrom?: Pick<RuntimeValue, 'type' | 'value'>
 }
 

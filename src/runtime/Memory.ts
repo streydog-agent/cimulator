@@ -232,6 +232,7 @@ export function write(block: Allocation, input: RuntimeValue, index = 0, observe
     writeRegister(board, register.name, Number(result.value))
     if (trace) {
       const item = touch(block, 'write', offset)
+      if (register.access === 'WO') item.command = Number(result.value)
       item.before = String(before)
       item.after = String(peek(board, register.name))
       if (input.type !== result.type) item.convertedFrom = { type: input.type, value: input.value }

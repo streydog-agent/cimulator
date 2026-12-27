@@ -1,4 +1,10 @@
-import { advance, nextMatchCycles, type Board, type IRQ, type RegisterName, type Signal } from './Hardware'
+import { advance, bases, nextMatchCycles, registers, type Board, type IRQ, type RegisterName, type Signal } from './Hardware'
+
+// Register offsets can skip whole ranges of addresses. Only mapped words
+// belong in these rows. The skipped addresses are not available for RAM.
+export const registerBanks = Object.entries(bases).sort((a,b) => a[1] - b[1]).map(([name, base]) => ({
+  name, base, words: registers.filter(r => r.name.startsWith(name + '_')).sort((a,b) => a.address - b.address),
+}))
 
 export function elapsed(cycles: number) {
   if (cycles < 1000) return cycles + ' µs'

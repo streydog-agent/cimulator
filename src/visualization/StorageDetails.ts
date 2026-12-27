@@ -3,6 +3,7 @@ import { read, type Allocation, type Memory } from '../runtime/Memory'
 import { locate } from '../runtime/Pointers'
 import type { RuntimeValue } from '../runtime/Values'
 import { display, hex } from './format'
+import { registers } from '../embedded/Hardware'
 
 export function indexLabel(block: Allocation, index: number) {
   let suffix = ''
@@ -49,6 +50,10 @@ export function pointerPath(state: Pick<Memory, 'allocations'>, owner: Allocatio
   while (true) {
     const address = block.address + index * sizeOf(block.type)
     const label = indexLabel(block, index)
+    if (block.peripheral && registers.some(r => r.address === address && r.access === 'WO')) {
+      path.push({ address, label: block.name + ' · write only', detail: hex(address) })
+      break
+    }
     const value = block.initialized[index] ? read(block, index) : undefined
     if (!isPointer(block.type)) {
       path.push({ address, label: label + ' = ' + (value ? display(value) : 'uninitialized'), detail: hex(address) })

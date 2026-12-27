@@ -55,7 +55,8 @@ export function AccessHistory({target, view, seek, close}: Props) {
     <div><h4 ref={heading} tabIndex={-1}>History · {target.name}</h4>
       <button aria-label="Close variable history" onClick={close}><X size={16}/></button>
     </div>
-    <small>{hex(target.address)} · {target.size} B · {target.allocation < 0 ? 'Heap #' + -target.allocation :
+    <small>{hex(target.address)} · {target.size} B · {view.allocations.get(target.allocation)?.peripheral ? 'Memory-mapped I/O' :
+      target.allocation < 0 ? 'Heap #' + -target.allocation :
       target.frame ? 'Frame #' + target.frame : 'Static storage'}</small>
     <div className="access-nav">
       <button disabled={!previous || !seek} onClick={() => jump(previous)}><ArrowLeftToLine size={14}/>Previous write</button>
@@ -72,7 +73,7 @@ export function AccessHistory({target, view, seek, close}: Props) {
         aria-current={a.step === step ? 'step' : undefined} disabled={!seek}
         onClick={() => jump(a)} data-future={a.step > step}>
         <b>Step {a.step}</b>
-        <code>{isWrite(a) && (a.before ?? '?') + ' → '}{a.after}</code>
+        <code>{a.command === undefined ? <>{isWrite(a) && (a.before ?? '?') + ' → '}{a.after}</> : 'Command ' + hex(a.command)}</code>
         <small>{description(a)}</small>
       </button>)}
       {!visible.length && <small>No matching accesses recorded.</small>}

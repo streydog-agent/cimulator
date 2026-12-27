@@ -1,0 +1,57 @@
+.mmio { container-type: inline-size; margin: 12px 0; font-size: 13px }
+.mmio-title, .mmio-info > div:first-child { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.mmio-title .hex-region { flex: 1; margin: 6px 0; white-space: nowrap }
+.mmio-title button { padding: 6px 0; gap: 4px; font-size: 11px }
+.mmio-title code, .mmio-info a { color: var(--blue) }
+.mmio-bank { --ink: var(--blue); border-top: 1px solid var(--line) }
+.mmio-bank[data-bank="TIM2"] { --ink: var(--accent) }
+.mmio-bank[data-bank="RCC"] { --ink: var(--orange) }
+.mmio-bank[data-bank="EXTI"] { --ink: var(--purple) }
+.mmio-toggle { width: 100%; padding: 10px 5px; gap: 8px }
+.mmio-toggle strong { color: var(--ink); font: bold 14px monospace }
+.mmio-toggle code { font-size: 12px }
+.mmio .mmio-toggle small { font-size: 11px; margin-left: auto }
+.mmio-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.mmio-toggle [data-clock]::before {
+  content: ''; display: inline-block; margin-right: 5px; width: 7px; height: 7px;
+  border-radius: 50%; border: 1px solid var(--muted); box-sizing: border-box;
+}
+.mmio-toggle [data-clock=true]::before { background: var(--accent); border-color: var(--accent) }
+.mmio-columns {
+  display: grid; grid-template-columns: 6.8em 5.3em repeat(4, minmax(0,1fr)) 7em;
+  font: 12px/1.4 ui-monospace,monospace; min-height: 34px; text-align: center; margin-bottom: 2px;
+}
+.mmio-columns button { position: relative; border-radius: 4px; padding: 0; justify-content: center; min-width: 0 }
+.mmio-columns > :first-child, .mmio-columns > :nth-child(2):is(span) { text-align: left }
+.mmio-columns > :last-child { justify-content: end; text-align: right; padding-right: 4px }
+.mmio-labels { align-items: center; min-height: 23px; color: var(--muted) }
+.mmio-labels span { font: 11px system-ui, sans-serif }
+.mmio-name { display: grid; grid-column: span 2; grid-template-columns: subgrid; gap: 0 }
+.mmio-name strong { color: var(--ink) }
+.mmio-relative { display: none }
+.mmio-row:last-child { margin-bottom: 8px }
+.mmio-row[data-last=true] .mmio-name strong { text-decoration: underline; text-underline-offset: 4px }
+.mmio-row[data-last=true] .mmio-columns, .mmio-row[data-selected=true] .mmio-columns {
+  background: color-mix(in srgb, var(--ink) 10%, transparent); border-radius: 4px;
+}
+.mmio-columns .mmio-command { grid-column: span 5; justify-content: center; font: 12px system-ui; background: var(--panel) }
+.mmio-columns .hex-cell, .mmio-word {
+  --ink: inherit; font-weight: 600; color: var(--text); border-radius: 0;
+  background: color-mix(in srgb, var(--ink) 12%, var(--panel));
+}
+.mmio-word { grid-column: span 4; align-content: center }
+.mmio-columns .hex-cell[data-start=true] { border-radius: 4px 0 0 4px }
+.mmio-columns .hex-cell[data-end=true] { border-radius: 0 4px 4px 0 }
+.mmio-columns .hex-cell[aria-pressed=true], .mmio-columns .hex-cell:hover { background: var(--ink); color: var(--bg) }
+.mmio-value { color: var(--text) }
+.mmio-info { border-left: 2px solid var(--ink); background: var(--panel); padding: 4px 10px 10px; margin-bottom: 6px }
+.mmio-info strong { font: bold 13px monospace; color: var(--ink) }
+.mmio-info button { padding: 6px }
+.mmio-info button[aria-pressed=true] { color: var(--accent); background: var(--active) }
+.mmio-info p { margin: 6px 0; line-height: 1.5 }
+.mmio-info summary { padding-top: 8px; cursor: pointer }
+@container (max-width: 328px) {
+  .mmio-absolute { display: none }
+  .mmio-relative { display: inline }
+  .mmio-columns { grid-template-columns: 3.6em 5.25em repeat(4,minmax(0,1fr)) 7em; font-size: 11px }
+}

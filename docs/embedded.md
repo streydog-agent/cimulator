@@ -36,9 +36,17 @@ All addresses below are hexadecimal. Add the register offset to the peripheral b
 | --- | --- |
 | RW | Read the current value or write a new one. Use a mask to preserve unrelated fields. |
 | RO | Read only. A write produces a diagnostic. |
-| WO | Write a command using `=`. Reading, even as part of `|=`, produces a diagnostic. The byte inspector shows zero and the access log shows the command. |
+| WO | Write a command using `=`. Reading, even as part of `|=`, produces a diagnostic. Memory shows **Write only**. Select the register to inspect its last recorded command. |
 | W1C | Read a flag. Write 1 to clear it or 0 to preserve it. |
 | W0C | Read a flag. Write 0 to clear it or 1 to preserve it. |
+
+### Finding a register in memory
+
+Open **Memory → Memory-mapped I/O**. Expand a peripheral to see its mapped registers in address order. The first view opens the most recently accessed peripheral, or RCC before the first access. Select **Last read** or **Last write** to jump to that register. The groups you open stay in place while you step.
+
+In **Timer blink**, find TIM2 at `0x40000000`. Its prescaler is at offset `0x28`, so `TIM2->PSC` lives at `0x40000028`. On narrow screens, rows show offsets beside the register names. Select a row to see the full address calculation, the field guide and access history. The map skips unmapped addresses. Gaps in register offsets are outside the simulated RAM allocator.
+
+After the program sets PSC to 999, bytes +0 through +3 read `E7 03 00 00`. The low byte comes first, so the value is `0x000003E7` or 999. Select a byte to inspect its bits. Inspecting a byte is a view of the saved state and makes no device access. C code still has to access all four bytes at once.
 
 ### Clock gates · RCC
 

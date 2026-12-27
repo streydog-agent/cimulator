@@ -1,6 +1,34 @@
 import { expect, test } from 'vitest'
-import { elapsed, bitMeaning, signalChanges, tracePaths, interruptState, timerPeriod, timerSweep, timerFrame, sleepRate } from '../../embedded/BoardInspector'
-import { advance, createBoard, pendingIRQ, type Signal } from '../../embedded/Hardware'
+import { elapsed, bitMeaning, signalChanges, tracePaths, interruptState, timerPeriod, timerSweep, timerFrame, sleepRate, registerBanks } from '../../embedded/BoardInspector'
+import { advance, createBoard, pendingIRQ, registers, type Signal } from '../../embedded/Hardware'
+import { ExecutionController } from '../../execution/ExecutionController'
+import { lastWrite } from '../../execution/VariableHistory'
+
+test('the MMIO banks contain only mapped words, once each in address order', () => {
+  const words = registerBanks.flatMap(bank => bank.words)
+  expect(words).toEqual([...registers].sort((a,b) => a.address - b.address))
+  expect(registerBanks.find(b => b.name === 'TIM2')?.words.map(r => r.address - 0x40000000))
+    .toEqual([0,12,16,20,36,40,44])
+})
+
+test('write-only commands follow the timeline without becoming readable storage', () => {
+  const cpu = new ExecutionController(`#include <cim32.h>
+    int main(void) {
+      RCC->AHB2ENR1 = 1;
+      GPIOA->BSRR = LED;
+      GPIOA->BSRR = LED << 16;
+      return 0;
+    }`)
+  while (cpu.stepForward()) { /* Record both commands. */ }
+  const writes = cpu.variableData.accesses.filter(a => a.name === 'GPIOA_BSRR')
+  expect(writes.map(w => w.command)).toEqual([32, 0x200000])
+  cpu.seek(writes[0].step)
+  const view = { ...cpu.currentView(), ...cpu.variableData }
+  const block = view.allocations.get(0x42020018)!
+  expect(lastWrite(view, block, 0)?.command).toBe(32)
+  expect(view.board?.regs.GPIOA_ODR).toBe(32)
+  expect(view.board?.regs.GPIOA_BSRR).toBe(0)
+})
 
 test('the timer readout keeps individual microseconds visible near a half-second match', () => {
   expect([0, 1, 999, 1_000, 499_999, 500_000, 1_000_001].map(elapsed)).toEqual([
