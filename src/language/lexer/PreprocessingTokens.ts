@@ -3,6 +3,7 @@ import { SyntaxDiagnostic, type SourceRange } from './Token'
 // Keep preprocessing numbers intact (1e+2, 0x...) until after token pasting.
 // Character and numeric validation belongs to the final C lexer.
 export interface PPToken {
+  libraryType?: boolean
   text: string
   spelling?: string
   gap: string

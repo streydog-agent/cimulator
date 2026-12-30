@@ -2,9 +2,10 @@ import { validLimits, defaultLimits } from '../execution/Limits'
 import { SyntaxDiagnostic } from '../language/lexer/Token'
 import { ProgramDiagnostic } from '../language/semantic/CheckProgram'
 import { ExecutionController } from '../execution/ExecutionController'
+import { validClock, type ClockProvider } from '../runtime/ClockState'
 import type { Request, Response } from './WorkerMessages'
 
-export function createSession() {
+export function createSession(provider: ClockProvider = Date.now) {
   let controller: ExecutionController | undefined
   function handle(request: Request): Response {
     try {
@@ -12,8 +13,10 @@ export function createSession() {
         controller = undefined
         const limits = request.limits ?? defaultLimits
         if (!validLimits(limits)) throw new RangeError('Invalid execution limits.')
-        controller = new ExecutionController(request.source, limits.steps, limits.historyMiB * 1024 * 1024, request.files, limits, request.linkerFollow)
-        if (request.input !== undefined) controller.supplyInput(request.input, true)
+        if (request.clock !== undefined && !validClock(request.clock)) throw new RangeError('Invalid clock settings.')
+        controller = new ExecutionController(request.source, limits.steps, limits.historyMiB * 1024 * 1024, request.files,
+          limits, request.linkerFollow, request.clock, provider, request.recovery)
+        if (request.input !== undefined && !request.recovery) controller.supplyInput(request.input, true)
       } else {
         switch (request.type) {
           case 'FAST_FORWARD': {
@@ -29,6 +32,7 @@ export function createSession() {
           case 'STEP_FORWARD': controller?.stepForward(); break
           case 'STEP_BACKWARD': controller?.stepBackward(); break
           case 'HARDWARE': controller?.hardware(request.command); break
+          case 'ADVANCE_TIME': controller?.advanceTime(request.ms); break
           case 'INPUT': controller?.supplyInput(request.text, request.eof); break
           case 'RESET': controller?.reset(); break
           case 'SEEK': controller?.seek(request.step); break
@@ -51,6 +55,10 @@ export function createSession() {
     }
   }
   return Object.assign(handle, {
+    recovery(from = 0) {
+      if (!controller) throw new Error('Load a program first.')
+      return controller.recovery(from)
+    },
     capture(runId: string) {
       if (!controller) throw new Error('Load a program first.')
       return controller.capture(runId)

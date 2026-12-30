@@ -20,13 +20,15 @@ test.each(rows)('$expression returns $expected and replays from a sparse checkpo
   const name = expression.slice(0, expression.indexOf('('))
   const fn = builtins.find(spec => spec.name === name)!
   const header = fn.header ? '#include <' + fn.header + '>\n' : ''
-  const outcome = expected === 'void' ? expression + ';return 1;' : 'return ' + expression + ' == ' + expected + ';'
+  const outcome = expected === 'void' || expected === 'abort' ? expression + ';return 1;' : 'return ' + expression + ' == ' + expected + ';'
   const comparator = name === 'qsort' || name === 'bsearch' ? 'int compare(const void *a,const void *b){return 0;}' : ''
   const wait = name === '__WFI'
   const vector = wait ? 'void TIM2_IRQHandler(void){TIM2->SR=0;}' : ''
-  const setup = wait ? 'RCC->APB1ENR1=RCC_APB1ENR1_TIM2EN; TIM2->ARR=100; TIM2->DIER=TIM_DIER_UIE; TIM2->CR1=TIM_CR1_CEN|TIM_CR1_OPM; NVIC_EnableIRQ(TIM2_IRQn);' : ''
+  const calendar = 'time_t t=0; struct timespec ts; struct tm date={0}; date.tm_mday=1; date.tm_year=70; '
+  const setup = fn.header === 'time.h' ? calendar : wait ? 'RCC->APB1ENR1=RCC_APB1ENR1_TIM2EN; TIM2->ARR=100; TIM2->DIER=TIM_DIER_UIE; TIM2->CR1=TIM_CR1_CEN|TIM_CR1_OPM; NVIC_EnableIRQ(TIM2_IRQn);' : ''
   const program = header + comparator + vector + 'int main(void){char buf[8]="A"; int n=0; ' + setup + outcome + '}'
-  const controller = new ExecutionController(program, 1000, 1)
+  const controller = new ExecutionController(program, 1000, 1, undefined, undefined, false,
+    {mode:'frozen',startMs:0,tickMs:10,zoneMinutes:0})
   controller.supplyInput('7', true)
   const initial = controller.getCurrentState()
   const calls = []
@@ -42,9 +44,14 @@ test.each(rows)('$expression returns $expected and replays from a sparse checkpo
   }
   const final = controller.getCurrentState()
   const setupCalls = wait ? [['FunctionEntered', 'NVIC_EnableIRQ'], ['FunctionReturned', 'NVIC_EnableIRQ']] : []
-  expect(calls).toEqual([...setupCalls, ['FunctionEntered', name], ['FunctionReturned', name]])
-  expect(final.event).toMatchObject({ type: 'ProgramReturned', value: { value: 1 } })
-  const outputs: Record<string, string> = { printf: '007', putchar: 'A', puts: 'Hi\n' }
+  if (expected === 'abort') {
+    expect(calls).toEqual([['FunctionEntered',name]])
+    expect(final.event).toMatchObject({type:'RuntimeError',message:expect.stringContaining('aborted')})
+  } else {
+    expect(calls).toEqual([...setupCalls, ['FunctionEntered', name], ['FunctionReturned', name]])
+    expect(final.event).toMatchObject({ type: 'ProgramReturned', value: { value: 1 } })
+  }
+  const outputs: Record<string, string> = { printf: '007', perror:'n: Success\n', putchar: 'A', puts: 'Hi\n' }
   expect(final.io.output).toBe(outputs[name] ?? '')
   controller.seek(0)
   expect(controller.getCurrentState()).toEqual(initial)

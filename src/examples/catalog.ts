@@ -1,3 +1,4 @@
+import { standardCatalog } from './standardLibrary'
 import { embeddedCatalog, embeddedTopic } from './embedded'
 import { labCatalog, labTopic } from './ubLab'
 import { inspectionCatalog } from './inspection'
@@ -7,7 +8,7 @@ import type { Project } from './projects'
 
 export const topics = ['Getting started', 'Operators', 'Conditionals', 'Loops', 'Functions', 'Recursion',
   'Scope', 'Arrays', 'Strings', 'Pointers', 'Algorithms', 'Common mistakes', 'Preprocessing and files',
-  'Dynamic memory', 'Function pointers', 'Structs and types', 'Lists and trees', 'Inspecting values', labTopic, embeddedTopic] as const
+  'Dynamic memory', 'Function pointers', 'Structs and types', 'Lists and trees', 'Inspecting values', 'Standard library', labTopic, embeddedTopic] as const
 export const levels = ['Beginner', 'Intermediate', 'Advanced'] as const
 
 type Result = number | { exit: number; output: string; input?: string } | { diagnostic: string; stage?: 'semantic' | 'runtime' }
@@ -21,6 +22,7 @@ export const alsoIn: Partial<Record<Project, typeof topics[number]>> = {
 }
 
 export const catalog = {
+  ...standardCatalog(lesson),
   ...heapCatalog(lesson), ...advancedCatalog(lesson), ...inspectionCatalog(lesson), ...labCatalog(lesson), ...embeddedCatalog(lesson),
   'Nested calls': lesson('Functions', 'Beginner', 'Follow a nested expression from text to a number.',
     'Step through max(stoi("8") + 2, 4). The inner call returns 8, the sum becomes 10, and max returns 10. Both functions are Cimulator teaching extensions.',

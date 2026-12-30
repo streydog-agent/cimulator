@@ -213,6 +213,10 @@ export class Macros {
       const invocation = this.tracing && (this.compact || !source && macro?.params) ? [name] : undefined
       const call = macro?.params ? argumentsOf(stack, macro, name, invocation) : undefined
       const range = { ...name.range, end: call?.close.range.end ?? name.range.end }
+      if (call && name.text==='assert') {
+        const location = this.headerLocation(name,call.close)
+        if (location) range.invocation = { ...location.range, file:location.filename }
+      }
       const root = this.compact && source !== undefined
       const firstStep = this.steps.length
       if (root) this.view = new ExpansionView(invocation!, { ...range }, source)

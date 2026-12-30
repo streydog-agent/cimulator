@@ -17,6 +17,7 @@ type Change = (
   | { type: 'InputSupplied'; text: string; eof: boolean }
   | { type: 'WaitingForInput' }
   | { type: 'HardwareInput'; command: HardwareCommand }
+  | { type: 'TimeAdvanced'; ms: number }
   | { type: 'HardwareIdle' | 'HardwareAdvanced'; cycles: number; focus: SourceRange }
   | { type: 'InterruptEntered'; name: string; frameId: number; focus: SourceRange }
   | { type: 'InterruptReturned'; resumeId: number; name: string; frameId: number; focus: SourceRange }
@@ -38,8 +39,10 @@ type Change = (
   | { type: 'VariableAssigned' | 'VariableRead'; previous?: RuntimeValue; result?: RuntimeValue; sourceRange?: SourceRange; address: number; name: string; value: RuntimeValue }
   | { type: 'ExpressionEvaluated' | 'ProgramReturned'; pointerBase?: RuntimeValue; value: RuntimeValue }
   | { type: 'RuntimeError' | 'UndefinedBehavior'; message: string }
-  | { type: 'ResourceLimit'; message: string; attemptedInput?: HardwareCommand }
+  | { type: 'ResourceLimit'; message: string; attemptedInput?: HardwareCommand; attemptedAdvance?: number }
 ) & {
+  sample?: import('../runtime/ClockState').ClockSample
+  spans?: { kind: 'read' | 'write' | 'result' | 'cursor'; address: number; size: number }[]
   registerWrite?: { access: Register['access']; after: number }
   skipped?: SourceRange
   bitOperation?: BitOperationDetail

@@ -56,7 +56,7 @@ export function hexLayout(blocks: Allocation[], columns: number, focus: number[]
 
 export function byteAt(block: Allocation, offset: number) {
   const index = isRecord(block.type) ? offset : Math.floor(offset / sizeOf(block.type))
-  return block.initialized[index] ? block.bytes[offset].toString(16).padStart(2, '0').toUpperCase() : '??'
+  return (block.byteMask?.[offset] ?? block.initialized[index]) ? block.bytes[offset].toString(16).padStart(2, '0').toUpperCase() : '??'
 }
 
 // Stable across rewind, scope exit and heap address reuse.

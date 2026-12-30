@@ -1,5 +1,5 @@
 import { fixedWidth } from '../language/FixedWidth'
-import { headerGuard, headerIncludes, headerMacros, headerTypes } from '../language/lexer/HeaderMacros'
+import { disabledAssertion, headerGuard, headerIncludes, headerMacros, headerTypes } from '../language/lexer/HeaderMacros'
 import type { PreprocessStep } from '../language/lexer/Macros'
 import { builtinSignature, builtins } from '../runtime/Builtins'
 
@@ -10,16 +10,26 @@ function makeHeader(name: string) {
   type Line = Pick<PreprocessStep, 'kind' | 'title' | 'detail' | 'header' | 'before'> & { macro?: string; dependency?: string }
   const lines: Line[] = []
   let source = '', line = 1
-  function add(text: string, kind?: 'define' | 'conditional' | 'include', title = '', detail = '', macro?: string, dependency?: string) {
+  function add(text: string, kind?: 'define' | 'conditional' | 'include' | 'undef', title = '', detail = '', macro?: string, dependency?: string) {
     const range = { start:source.length, end:source.length+text.length, line, column:1 }
     if (kind) lines.push({ kind, title, detail, macro, dependency, before:text, header:{filename:name,range} })
     source += text + '\n'
     line++
   }
   function define(key: string, value = '') {
-    add('#define ' + key + (value ? ' ' + value : ''), 'define', '#define ' + key,
+    add('#define ' + (key==='assert'?'assert(expr)':key) + (value ? ' ' + value : ''), 'define', '#define ' + key,
       key === guard ? 'Set the guard so later includes skip this header.' :
         'Store this macro for subsequent lines.', key)
+  }
+  // Unlike the guarded headers, assert.h must re-evaluate NDEBUG on each include.
+  if (name === 'assert.h') {
+    add('#undef assert', 'undef', '#undef assert', 'Remove the previous definition, if any.')
+    add('#ifdef NDEBUG', 'conditional', 'Check NDEBUG', 'NDEBUG disables assertion checks.')
+    define('assert', disabledAssertion)
+    add('#else', 'conditional', 'Otherwise', 'Enable assertions when NDEBUG is absent.')
+    define('assert', headerMacros[name].assert)
+    add('#endif', 'conditional', 'End assertion selection', 'Resume the including file.')
+    return { source:source.trimEnd(), lines, body:{start:0,end:source.trimEnd().length} }
   }
   add('#ifndef ' + guard, 'conditional', 'Check header guard', guard + ' is undefined. Process the header.')
   const bodyStart = source.length
@@ -27,14 +37,14 @@ function makeHeader(name: string) {
   add('')
   for (const dependency of headerIncludes[name] ?? []) {
     add('#include <' + dependency + '>', 'include', 'Include ' + dependency,
-      'Bring in the fixed-width integer types for the registers.', undefined, dependency)
+      'Bring in the fixed-width integer types for this header.', undefined, dependency)
     add('')
   }
   if (headerTypes[name]) {
     for (const line of headerTypes[name].split('\n')) add(line)
     add('')
   }
-  if (['stddef.h','stdlib.h','stdio.h','string.h'].includes(name)) {
+  if (['stddef.h','stdlib.h','stdio.h','string.h','time.h'].includes(name)) {
     add('typedef unsigned long size_t;')
     add('')
   }
@@ -77,8 +87,14 @@ export function walkLibraries(steps: PreprocessStep[]) {
       for (const {macro,dependency,...line} of lines) {
         if (skipped && line.kind !== 'conditional') continue
         const definition = macro && step.definitions?.find(d => d.name === macro)
+        if (definition && macro === 'assert' && line.before !== '#define assert(expr) ' + definition.value) {
+          expanded.push({ ...line, kind:'skip', range:step.range, depth:step.depth+1, library:name,
+            title:'Skip inactive definition', detail:'The other branch defines assert for this inclusion.',
+            after:line.before, header:{...line.header!, skipped:line.header!.range} })
+          continue
+        }
         expanded.push({
-          ...line, range:step.range, depth:step.depth+1, library:name,
+          ...line, undef:line.kind === 'undef' ? 'assert' : undefined, range:step.range, depth:step.depth+1, library:name,
           header: line.header && {...line.header, parent:step.header, skipped:skipped ? body : undefined},
           title: skipped && line.header?.range.line === 1 ? 'Skip ' + name : line.title,
           detail: skipped && line.header?.range.line === 1 ? step.detail : line.detail,

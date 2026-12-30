@@ -1,3 +1,4 @@
+import { standardLessons } from './standardLibrary'
 import { embeddedLessons } from './embedded'
 import { labSources } from './ubLab'
 import { inspectionLessons } from './inspection'
@@ -9,6 +10,7 @@ function main(body: string) {
 }
 
 export const lessons = {
+  ...standardLessons,
   ...inspectionLessons, ...labSources, ...embeddedLessons,
   ...heapLessons, ...advanced,
   'Nested calls': `#include <stdio.h>

@@ -1,9 +1,13 @@
+import type { ClockSample, ClockState } from '../runtime/ClockState'
+
 // A recorded step represents one visible stop. Its raw event ID may skip
 // literal evaluations. Step zero is the state before the first operation.
 export interface Operation {
   readonly eventId: number
   readonly type: string
   readonly nodeId?: number
+  readonly sample?: Readonly<ClockSample>
+  readonly advanceMs?: number
 }
 
 export interface RecordedInput {
@@ -13,6 +17,7 @@ export interface RecordedInput {
 }
 
 export interface Recording<T> {
+  readonly clock?: Readonly<ClockState>
   readonly runId: string
   readonly revision: number
   readonly view: 'execution' | 'preprocess'

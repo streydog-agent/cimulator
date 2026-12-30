@@ -58,6 +58,7 @@ function expression(state: ExecutionSnapshot, event: ExecutionEvent, plan: Expor
 function preview(event: ExecutionEvent, state: ExecutionSnapshot, plan: ExportPlan): string {
   switch (event.type) {
     case 'HardwareInput': return 'Apply the recorded external input.'
+    case 'TimeAdvanced': return 'Advance the system clock by ' + event.ms + ' ms.'
     case 'HardwareIdle': return 'Wait for an enabled interrupt.'
     case 'HardwareAdvanced': return 'Follow the hardware clock while the CPU sleeps.'
     case 'InterruptEntered': return 'Suspend the current function for ' + event.name + '.'

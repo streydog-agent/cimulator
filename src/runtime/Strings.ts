@@ -75,10 +75,10 @@ export function writeString(mem: Memory, pointer: RuntimeValue, text: string, te
 export function copyString(mem: Memory, dest: RuntimeValue, source: RuntimeValue, append: boolean, limit?: number) {
   const prefix = append ? readString(mem, dest) : ''
   const text = readString(mem, source, limit)
-  const count = limit ?? text.length + 1
+  const count = append ? text.length + 1 : limit ?? text.length + 1
   const start = Number(dest.value)
   const from = Number(source.value)
-  const readCount = Math.min(count, text.length + 1)
+  const readCount = Math.min(limit ?? count, text.length + 1)
   if (count && start < from + readCount && from < start + prefix.length + count) {
     throw new UndefinedBehavior('Source and destination strings overlap.')
   }
@@ -86,4 +86,60 @@ export function copyString(mem: Memory, dest: RuntimeValue, source: RuntimeValue
   const { block, index } = writable(mem, dest, prefix.length + count)
   store(block, index + prefix.length, text, count, mem.trace)
   return dest
+}
+
+function interior(p: RuntimeValue, offset: number): RuntimeValue {
+  return offset < 0 ? { type:'char*', value:0 } : { ...p, type:'char*', value:Number(p.value)+offset }
+}
+
+export function stringSearch(name: string, mem: Memory, [s,arg]: RuntimeValue[]) {
+  const text = readString(mem,s)
+  if (name === 'strchr' || name === 'strrchr') {
+    const c = String.fromCharCode(Number(arg.value) & 255)
+    return interior(s, name === 'strchr' ? (text+'\0').indexOf(c) : (text+'\0').lastIndexOf(c))
+  }
+  const pattern = readString(mem,arg)
+  if (name === 'strstr') return interior(s,text.indexOf(pattern))
+  const set = new Set(pattern)
+  let i = 0
+  while (i < text.length && set.has(text[i]) === (name === 'strspn')) i++
+  return name === 'strpbrk' ? interior(s,i === text.length ? -1 : i) : i
+}
+
+export function tokenize(mem: Memory, [input,delimiters]: RuntimeValue[]) {
+  const set = new Set(readString(mem,delimiters))
+  const s = input.value ? input : mem.tokenCursor
+  const nullString = { type:'char*', value:0 }
+  if (!s) return nullString
+  const text = readString(mem,s)
+  let i = 0
+  while (i < text.length && set.has(text[i])) i++
+  let end = i
+  while (end < text.length && !set.has(text[end])) end++
+  if (end < text.length) {
+    writeString(mem,interior(s,end),'')
+    mem.tokenCursor = interior(s,end+1)
+  } else delete mem.tokenCursor
+  return i < end ? interior(s,i) : nullString
+}
+
+// Stop on the first difference, even if neither array has a terminator.
+export function compareStrings(mem: Memory, [a,b,n]: RuntimeValue[]) {
+  const x = buffer(mem,a), y = buffer(mem,b)
+  const limit = n ? Number(n.value) : Infinity
+  let used = 0, diff = 0
+  function next({ block, index, available }: ReturnType<typeof buffer>) {
+    if (used >= available) throw new UndefinedBehavior('Missing NUL terminator in ' + block.name + '.')
+    if (!block.initialized[index+used]) throw new UndefinedBehavior('Uninitialized character in ' + block.name + '.')
+    return block.bytes[index+used]
+  }
+  while (used < limit) {
+    const left = next(x)
+    diff = left-next(y)
+    used++
+    if (diff || !left) break
+  }
+  if (used) for (const {block,index} of [x,y])
+    mem.trace?.push({ ...touch(block,'read',index,used), after:preview(block,index,used) })
+  return Math.sign(diff)
 }

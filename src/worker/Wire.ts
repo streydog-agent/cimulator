@@ -1,7 +1,9 @@
 import type { Request, Response, View } from './WorkerMessages'
+import type { ClockRecovery } from '../execution/ExecutionController'
 
 type State = Extract<Response, { type: 'STATE' }>
 export type Packet = Exclude<Response, State> | (Omit<State, 'io'> & {
+  recovery?: { from: number; log: ClockRecovery }
   allocationOrder?: number[]
   retainedAccesses?: number
   io?: View['io']
@@ -9,9 +11,18 @@ export type Packet = Exclude<Response, State> | (Omit<State, 'io'> & {
 
 // One ordered channel per worker. Revision counters identify allocation
 // writes only within the same deterministic history, never across branches.
-export function pack(request: Request, next: Response, previous?: Response): Packet {
+export function pack(request: Request, next: Response, previous?: Response, recover?: (from: number) => ClockRecovery): Packet {
+  const packet = delta(request, next, previous)
+  if (!recover || packet.type !== 'STATE' || !packet.clock) return packet
+  // A seek retains the whole future. A branch can reuse only the shared prefix.
+  const from = previous?.type !== 'STATE' || request.type === 'RESET' || request.type === 'LOAD_PROGRAM' ? 0
+    : previous.branch?.revision === packet.branch?.revision ? previous.history.lastStep : previous.history.step
+  return { ...packet, recovery: { from, log: recover(from) } }
+}
+
+function delta(request: Request, next: Response, previous?: Response): Packet {
   if (next.type !== 'STATE' || previous?.type !== 'STATE' ||
-    ['INPUT', 'HARDWARE', 'BRANCH', 'RESET', 'LOAD_PROGRAM'].includes(request.type)) return next
+    ['INPUT', 'HARDWARE', 'ADVANCE_TIME', 'BRANCH', 'RESET', 'LOAD_PROGRAM'].includes(request.type)) return next
   const allocations: View['allocations'] = new Map()
   for (const [address, block] of next.allocations) {
     const old = previous.allocations.get(address)
@@ -35,7 +46,7 @@ export function unpack(packet: Packet, previous?: Response): Response {
   const last = previous?.type === 'STATE' ? previous : undefined
   const io = packet.io ?? last?.io
   if (!io) throw new Error('Missing console state.')
-  const { allocationOrder, retainedAccesses, ...state } = packet
+  const { allocationOrder, retainedAccesses, recovery, ...state } = packet
   if (retainedAccesses) state.accesses = [...last!.accesses!.slice(-retainedAccesses), ...state.accesses!]
   if (!allocationOrder) return { ...state, io }
   const allocations: View['allocations'] = new Map()

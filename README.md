@@ -61,6 +61,7 @@ After stepping through a program or preprocessing a file, select **Export** to o
 - [Heap storage](docs/heap.md) and [leak inspection](docs/heap-inspector.md)
 - [Function pointers and callbacks](docs/callbacks.md)
 - [Built-in function signatures and examples](docs/library.md)
+- [System clock, calendar conversions and time-seeded dice](docs/time.md)
 - [Console input, output and format strings](docs/console.md)
 - [Preprocessor, multiple files and linkage](docs/preprocessor.md)
 - [Compiler and runtime diagnostics](docs/diagnostics.md)

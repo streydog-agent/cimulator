@@ -79,3 +79,14 @@ test('Header Guards loads stdint once per unit and skips only the guarded body o
   while (vm.stepForward()) { /* check expanded execution too */ }
   expect(vm.currentView().io.output).toBe('Reading: 1024\n')
 })
+
+test('assert.h rechecks NDEBUG and skips the inactive definition in each inclusion', () => {
+  const trace = tracePreprocess('#include <assert.h>\n#define NDEBUG\n#include <assert.h>')
+  const {steps, positions} = walkLibraries(trace.steps)
+  const active = (n:number) => definitionsAt(steps,n).find(d => d.name === 'assert')?.value
+  expect(active(positions[1])).toContain('__cim_assert')
+  expect(active(positions.at(-1)!)).toBe('((void)0)')
+  const skipped = steps.filter(s => s.header?.skipped)
+  expect(skipped.map(s => s.before)).toEqual(['#define assert(expr) ((void)0)',expect.stringContaining('__cim_assert')])
+  expect(steps.filter(s => s.undef === 'assert')).toHaveLength(2)
+})

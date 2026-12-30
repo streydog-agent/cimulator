@@ -12,11 +12,11 @@ export class WorkerClient {
   private timer?: number
   private previous?: Response
   private retried = false
-  private readonly load: Request
+  private readonly load: Extract<Request, { type: 'LOAD_PROGRAM' }>
 
   constructor(source: string, private receive: (data: Response, restarted?: boolean) => void,
-      files?: ProjectFiles, limits?: Limits, linkerFollow = false) {
-    this.load = { type: 'LOAD_PROGRAM', source, files, limits, linkerFollow }
+      files?: ProjectFiles, limits?: Limits, linkerFollow = false, clock?: import('../runtime/ClockState').ClockConfig) {
+    this.load = { type: 'LOAD_PROGRAM', source, files, limits, linkerFollow, clock }
     // Let bursts of edits settle before starting another parser and VM.
     this.timer = window.setTimeout(() => this.start(), 150)
   }
@@ -38,6 +38,13 @@ export class WorkerClient {
         // Consume deltas even when skipping a stale intermediate seek.
         try { this.previous = unpack(data, this.previous) }
         catch { this.fail('Could not restore execution state.'); return }
+        if (data.type === 'STATE' && data.recovery) {
+          const { from, log } = data.recovery
+          const inputs = this.load.recovery?.inputs ?? []
+          while (inputs.length && inputs.at(-1)!.step > from) inputs.pop()
+          inputs.push(...log.inputs)
+          this.load.recovery = { ...log, inputs, stdin: from ? this.load.recovery?.stdin : log.stdin }
+        }
         if (queued && this.previous.type === 'STATE' &&
           !(queued.type === 'SEEK' && queued.step === this.previous.history.step)) this.send(queued)
         else this.receive(this.previous, restarted)
@@ -55,7 +62,8 @@ export class WorkerClient {
 
   navigate(request: PlaybackRequest) {
     if (this.pending === 'RESET' || this.queued?.type === 'RESET') return
-    if ((this.pending === 'BRANCH' || this.pending === 'HARDWARE' || this.pending === 'INPUT') && request.type === 'SEEK') return
+    if ((this.pending === 'BRANCH' || this.pending === 'HARDWARE' || this.pending === 'INPUT' ||
+         this.pending === 'ADVANCE_TIME') && request.type === 'SEEK') return
     if (this.pending || !this.worker) this.queued = request
     else this.send(request)
   }

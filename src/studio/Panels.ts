@@ -14,7 +14,7 @@ export interface PanelRow {
   address?: number
   frame?: number
   target?: number
-  cells?: { text: string; changed: boolean; address: number }[]
+  cells?: { read?: boolean; text: string; changed: boolean; address: number }[]
   active?: boolean
   retired?: boolean
 }
@@ -50,7 +50,7 @@ function windowAt<T>(items:T[], index:number, limit:number) {
 }
 
 function memoryRows(blocks:Allocation[], address:number|undefined, previous:ExecutionSnapshot,
-  settled:boolean, binary:boolean, limit:number): PanelRow[] {
+  settled:boolean, binary:boolean, limit:number, spans:NonNullable<ExecutionSnapshot['event']>['spans']): PanelRow[] {
   const columns = binary ? 2 : 8
   const priorDevices = previous.memory.board ? registerAllocations(previous.memory.board) : []
   const rows:PanelRow[] = []
@@ -66,7 +66,10 @@ function memoryRows(blocks:Allocation[], address:number|undefined, previous:Exec
         const k = offset+j
         const text = byteAt(b,k)
         const changed = settled && (!prior || prior.heapId !== b.heapId || k >= prior.bytes.length || byteAt(prior,k) !== text)
-        return {address:b.address+k,changed,text:binary && text!=='??' ? bytePattern(b.bytes,k) : text}
+        const at = b.address+k
+        const marked = spans?.some(s=>at>=s.address && at<s.address+s.size &&
+          (settled ? s.kind==='write' || s.kind==='result' : s.kind==='read'))
+        return {address:at,changed:changed || !!(settled && marked), read:!settled && marked, text:binary && text!=='??' ? bytePattern(b.bytes,k) : text}
       })
       rows.push({label:hex(b.address+offset),address:b.address+offset,cells,active:active && i===focus})
     }
@@ -88,7 +91,8 @@ export function panels(sample:Sample, appearance:Appearance, settled:boolean, he
   if (!count) return []
   const limit = Math.max(1,Math.floor((height/count-48)/33))
   const event = sample.after.event
-  const address = event && 'address' in event ? event.address : undefined
+  const focus = event?.spans?.find(s=>s.kind === (settled ? 'write' : 'read')) ?? event?.spans?.find(s=>s.kind==='result')
+  const address = event && 'address' in event ? event.address : focus?.address
   const blocks = [...state.memory.allocations.values()]
   const result:Panel[] = []
   if (board && a.variables) {
@@ -129,7 +133,7 @@ export function panels(sample:Sample, appearance:Appearance, settled:boolean, he
   if (board && (a.memory || a.binary)) blocks.push(...registerAllocations(board))
   for (const binary of [false,true]) {
     if (binary ? a.binary : a.memory) result.push({title:binary?'Binary':'Memory',
-      rows:memoryRows(blocks,address,sample.before,settled,binary,limit)})
+      rows:memoryRows(blocks,address,sample.before,settled,binary,limit,event?.spans)})
   }
   return result
 }

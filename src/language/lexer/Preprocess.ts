@@ -1,4 +1,4 @@
-import { headerGuard, headerIncludes, headerMacros, headerTypes } from './HeaderMacros'
+import { disabledAssertion, headerGuard, headerIncludes, headerMacros, headerTypes } from './HeaderMacros'
 import { lex } from './Lexer'
 import { SyntaxDiagnostic, type SourceRange, type Token } from './Token'
 import { evaluateIf } from './IfExpression'
@@ -173,13 +173,15 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
           const definitions: MacroDefinition[] = []
           const library = Object.hasOwn(headerMacros, header) ? header : undefined
           const guard = headerGuard(header)
-          const skipped = library && macros.definitions.has(guard)
+          const skipped = library && header !== 'assert.h' && macros.definitions.has(guard)
           if (library && !skipped) {
             const add = (library: string, key: string, value: string) => {
-              macros.definitions.set(key, { body: scan(value, range).tokens, variadic: false })
-              if (tracing) definitions.push({ name: key, signature: key, value, library })
+              const signature = key === 'assert' ? 'assert(expr)' : key
+              if (key === 'assert' && macros.definitions.has('NDEBUG')) value = disabledAssertion
+              macros.definitions.set(key, define(scan(signature+' '+value,range).tokens,range))
+              if (tracing) definitions.push({ name: key, signature, value, library })
             }
-            add(header, guard, '')
+            if (header !== 'assert.h') add(header, guard, '')
             for (const dependency of headerIncludes[header] ?? []) {
               const key = headerGuard(dependency)
               if (macros.definitions.has(key)) continue
@@ -189,7 +191,7 @@ function process(source: string, options: PreprocessOptions, tracing: boolean, c
               // compiler needs an additional marker to resolve its typedefs.
               if (!tracing) emit([{ ...first, gap: '', text: '#include <' + dependency + '>', range, include: true }])
             }
-            if (!tracing && headerTypes[header]) emit(scan(headerTypes[header], range).tokens)
+            if (!tracing && headerTypes[header]) emit(scan(headerTypes[header], range).tokens.map(t=>({...t,libraryType:true})))
             for (const [key, value] of Object.entries(headerMacros[header])) add(header, key, value)
           }
           // The parser resolves this marker through the built-in registry.
@@ -252,12 +254,12 @@ export function preprocess(source: string, options: PreprocessOptions = {}): Tok
   const { tokens, eof } = process(source, options, false)
   // Never concatenate and re-lex: a macro boundary must not create a new
   // operator, number, comment or identifier without an explicit ##.
-  const result = tokens.map(({ text, range, include }): Token => {
+  const result = tokens.map(({ text, range, include, libraryType }): Token => {
     if (include) return { text, range, kind: 'include' }
     try {
       const parts = lex(text)
       if (parts.length !== 2) throw new SyntaxDiagnostic(range, 'Invalid token ' + text + '.')
-      return { ...parts[0], range }
+      return { ...parts[0], range, ...(libraryType && {libraryType}) }
     } catch (error) {
       if (error instanceof SyntaxDiagnostic) throw new SyntaxDiagnostic(range, error.message)
       throw error

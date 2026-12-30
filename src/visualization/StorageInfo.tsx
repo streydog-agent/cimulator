@@ -35,8 +35,8 @@ export function Details({ block, index, byte, view }: { view: View; block: Alloc
       <div>Decimal <code>{data.decimal}</code> · Hex <code>{data.hex}</code>
         {data.character && <> · ASCII <code>{data.character}</code></>}</div>
       <div>Binary <code>{data.binary}</code></div>
-      <IntegerInspector block={block} index={index} byte={byte}/>
-      <FloatInspector block={block} index={index} byte={byte} view={view}/>
+      {!!block.initialized[index] && <IntegerInspector block={block} index={index} byte={byte}/>}
+      {!!block.initialized[index] && <FloatInspector block={block} index={index} byte={byte} view={view}/>}
     </> : 'Uninitialized · no value to read'}
   </div>
 }

@@ -4,6 +4,7 @@ import { hex, display } from './format'
 
 export function describe(event: ExecutionEvent, source: string) {
   switch (event.type) {
+    case 'TimeAdvanced': return 'Advanced the calendar by ' + event.ms + ' ms · CPU ticks unchanged'
     case 'HardwareInput': {
       const cmd = event.command
       if (cmd.type === 'cancel') return 'Cleared scheduled pin changes'
@@ -38,8 +39,24 @@ export function describe(event: ExecutionEvent, source: string) {
     case 'LinkerFollow': return 'Linker follow · ' + event.name + '() declared here → defined in ' + event.definitionFile
     case 'FunctionEntered': return 'Called ' + event.name
     case 'ParameterBound': return 'Bound ' + event.name + ' = ' + display(event.value)
-    case 'FunctionReturned': return event.name === '__WFI' ? 'Wait for an enabled interrupt' :
-      event.name + ' returned ' + (event.value ? display(event.value) : 'without a value')
+    case 'FunctionReturned': {
+      if (event.name === '__WFI') return 'Wait for an enabled interrupt'
+      const result = event.name + ' returned ' + (event.value ? display(event.value) : 'without a value')
+      const spans = event.spans
+      if (!spans) return result
+      const src = spans.find(s=>s.kind==='read'), dest = spans.find(s=>s.kind==='write')
+      const cursor = spans.find(s=>s.kind==='cursor')
+      if (dest && src && (event.name==='memmove' || event.name==='memcpy'))
+        return event.name+' · '+dest.size+' bytes from '+hex(src.address)+' to '+hex(dest.address)+
+          (event.name==='memmove' ? ' · Original bytes preserved during the move' : '')
+      if (dest && event.name==='strtok')
+        return result+' · Wrote NUL at '+hex(dest.address)+(cursor ? ' · Resume at '+hex(cursor.address) : '')
+      if (dest && ['memset','snprintf','sprintf','strncat','time'].includes(event.name))
+        return result+' · Wrote '+dest.size+' bytes at '+hex(dest.address)
+      if (event.name==='sscanf' && spans.length>1)
+        return result+' · '+spans.filter(s=>s.kind==='write').length+' writes'
+      return result
+    }
     case 'ScopeEntered': return 'Entered a block'
     case 'ScopeExited': return 'Left the block'
     case 'VariableDeclared': return 'Declared ' + event.name

@@ -36,7 +36,7 @@ export function preview(block: Allocation, offset = 0, size = block.bytes.length
   const data = []
   const stride = isRecord(block.type) ? 1 : sizeOf(block.type)
   for (let i = offset; i < offset + Math.min(size, 8); i++) {
-    data.push(block.initialized[Math.floor(i / stride)] ? block.bytes[i].toString(16).padStart(2,'0').toUpperCase() : '??')
+    data.push((block.byteMask?.[i + (block.byteOffset ?? 0)] ?? block.initialized[Math.floor(i / stride)]) ? block.bytes[i].toString(16).padStart(2,'0').toUpperCase() : '??')
   }
   return data.join(' ') + (size > 8 ? ' …' : '')
 }

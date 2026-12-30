@@ -162,8 +162,8 @@ export function scene(sample:Sample, a:Appearance, caption:string, measure:Measu
       if (value) text(value,1222-vw,y,20,row.retired?'operator':'accent',vw)
       if (row.retired) rect({x:853,y,w:228,h:2},'operator')
       cells?.forEach(({cell,bounds}) => {
-        if (cell.changed) rect(bounds,'accent')
-        text(cell.text,bounds.x+4,y,18,cell.changed?'background':cell.text==='??'?'muted':'text',bounds.w-5)
+        if (cell.changed || cell.read) rect(bounds,cell.read?'function':'accent')
+        text(cell.text,bounds.x+4,y,18,cell.changed || cell.read?'background':cell.text==='??'?'muted':'text',bounds.w-5)
       })
     })
   })

@@ -96,7 +96,7 @@ export function locate(memory: Pick<Memory, 'allocations' | 'board'>, pointer: R
     block.member = member
     block.name = member.name
     block.readOnly ||= !!member.readonly
-  } else if (isRecord(allocation.type) && character(target)) {
+  } else if (character(target) && target !== unqualified(allocation.type) && !allocation.peripheral) {
     block = typedView(allocation, target)
   } else if (allocation.region === 'heap') {
     // An aligned subregion need not start on a whole-object multiple

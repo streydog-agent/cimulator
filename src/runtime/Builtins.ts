@@ -1,10 +1,15 @@
+import { registerTime } from './Clock'
 import { masks } from '../embedded/Hardware'
 import { allocateHeap, freeHeap, type HeapSite } from './Heap'
-import { bounds, functionPointer, signature, displayType } from '../language/Types'
-import { write, type Memory } from './Memory'
-import { locate } from './Pointers'
-import { copyString, readString } from './Strings'
-import { convert, numeric, type CType, type RuntimeValue, UndefinedBehavior } from './Values'
+import { errnoPointer, message } from './Errors'
+import { registerMath } from './MathLibrary'
+import { registerUtilities } from './Utilities'
+import { headerMacros } from '../language/lexer/HeaderMacros'
+import { functionPointer, signature, displayType } from '../language/Types'
+import type { Memory } from './Memory'
+import { byteOperation } from './Bytes'
+import { stringLiteral, compareStrings, copyString, readString, stringSearch, tokenize } from './Strings'
+import { convert, numeric, type CType, type RuntimeValue } from './Values'
 
 type Implementation = (mem: Memory, args: RuntimeValue[], site?: HeapSite) => number | bigint | RuntimeValue
 
@@ -18,14 +23,19 @@ export interface Builtin {
 }
 
 export function builtinSignature(fn: Builtin) {
+  // Header aliases describe the C API. The VM still sees LP64 numeric types.
+  const show = (type:string) => fn.header==='time.h'
+    ? displayType(type).replace(/\blong\b/g,fn.name==='clock'?'clock_t':'time_t')
+    : displayType(type)
   const args = fn.params.map(({ type, name }) => {
     const callback = signature(type)
-    return callback ? displayType(callback.result) + ' (*' + name + ')(' + callback.params.map(displayType).join(', ') + ')' : type + ' ' + name
+    return callback ? displayType(callback.result) + ' (*' + name + ')(' + callback.params.map(displayType).join(', ') + ')' : show(type) + ' ' + name
   })
   if (fn.variadic) args.push('...')
-  return fn.result + ' ' + fn.name + '(' + (args.join(', ') || 'void') + ')'
+  return show(fn.result) + ' ' + fn.name + '(' + (args.join(', ') || 'void') + ')'
 }
 
+export type Register = typeof register
 const registry = new Map<string, Builtin>()
 const implementations = new Map<string, Implementation>()
 
@@ -67,6 +77,9 @@ for (const name of ['NVIC_EnableIRQ', 'NVIC_DisableIRQ']) {
 const string = 'const char*'
 register('stdio.h', 'printf', 'int', { format: string }, undefined, true)
 register('stdio.h', 'scanf', 'int', { format: string }, undefined, true)
+register('stdio.h', 'sprintf', 'int', { dest:'char*', format:string }, undefined,true)
+register('stdio.h', 'snprintf', 'int', { dest:'char*', size:'size_t', format:string }, undefined,true)
+register('stdio.h', 'sscanf', 'int', { src:string, format:string }, undefined,true)
 register('stdio.h', 'puts', 'int', { s: string })
 register('stdio.h', 'putchar', 'int', { c: 'int' })
 register('stdio.h', 'getchar', 'int', {})
@@ -84,82 +97,46 @@ const compare = functionPointer('int', ['const void*', 'const void*'])
 register('stdlib.h', 'qsort', 'void', { base: 'void*', count: 'size_t', size: 'size_t', compare })
 register('stdlib.h', 'bsearch', 'void*', { key: 'const void*', base: 'const void*', count: 'size_t', size: 'size_t', compare })
 register('stdlib.h', 'abs', 'int', { n: 'int' }, (_, [n]) => Math.abs(Number(n.value)))
-register('math.h', 'pow', 'double', { x: 'double', y: 'double' }, (_, [x, y]) => Math.pow(Number(x.value), Number(y.value)))
-for (const name of ['sqrt', 'floor', 'ceil', 'round'] as const) {
-  register('math.h', name, 'double', { x: 'double' }, (_, [arg]) => {
-    const x = Number(arg.value)
-    // C rounds halfway cases away from zero.
-    return name === 'round' && x < 0 ? -Math.round(-x) : Math[name](x)
-  })
-}
+registerMath(register)
+registerTime(register)
+registerUtilities(register)
 
 register('string.h', 'strlen', 'size_t', { s: string }, (mem, [s]) => readString(mem, s).length)
-register('string.h', 'strcmp', 'int', { left: string, right: string }, (mem, [a, b]) => {
-  const x = readString(mem, a), y = readString(mem, b)
-  return x === y ? 0 : x < y ? -1 : 1
-})
+register('string.h', 'strcmp', 'int', { left:string, right:string }, compareStrings)
+register('string.h', 'strncmp', 'int', { left:string, right:string, n:'size_t' }, compareStrings)
+for (const name of ['memcpy','memmove'])
+  register('string.h',name,'void*',{ dest:'void*', src:'const void*', n:'size_t' },(m,a)=>byteOperation(name,m,a))
+register('string.h','memset','void*',{ dest:'void*', c:'int', n:'size_t' },(m,a)=>byteOperation('memset',m,a))
+register('string.h','memcmp','int',{ left:'const void*', right:'const void*', n:'size_t' },(m,a)=>byteOperation('memcmp',m,a))
+register('string.h','memchr','void*',{ s:'const void*', c:'int', n:'size_t' },(m,a)=>byteOperation('memchr',m,a))
+for (const name of ['strchr','strrchr'])
+  register('string.h',name,'char*',{ s:string, c:'int' },(m,a)=>stringSearch(name,m,a))
+for (const name of ['strstr','strpbrk','strspn','strcspn'])
+  register('string.h',name,name.endsWith('spn')?'size_t':'char*',{ s:string, pattern:string },(m,a)=>stringSearch(name,m,a))
+register('string.h','strtok','char*',{ s:'char*', delimiters:string },tokenize)
 const copyParams = { dest: 'char*', src: string }
 register('string.h', 'strcpy', 'char*', copyParams, (mem, [d, s]) => copyString(mem, d, s, false))
 register('string.h', 'strcat', 'char*', copyParams, (mem, [d, s]) => copyString(mem, d, s, true))
+register('string.h','strncat','char*',{ ...copyParams, n:'size_t' },
+  (mem,[d,s,n])=>copyString(mem,d,s,true,Number(n.value)))
 register('string.h', 'strncpy', 'char*', { ...copyParams, n: 'size_t' },
   (mem, [d, s, n]) => copyString(mem, d, s, false, Number(n.value)))
 
-function parseInteger(text: string, base: number) {
-  if (base !== 0 && (base < 2 || base > 36)) throw new Error('strtol base must be zero or 2–36.')
-  const prefix = /^[ \t-\r]*[+-]?/.exec(text)![0]
-  let index = prefix.length
-  if ((base === 0 || base === 16) && /^0x[\da-f]/i.test(text.slice(index))) {
-    index += 2
-    base = 16
-  }
-  if (base === 0) base = text[index] === '0' ? 8 : 10
-  const start = index
-  let value = 0n
-  while (index < text.length) {
-    const digit = parseInt(text[index], base)
-    if (Number.isNaN(digit)) break
-    value = value * BigInt(base) + BigInt(digit)
-    index++
-  }
-  return { value: prefix.endsWith('-') ? -value : value, consumed: index === start ? 0 : index }
-}
-
-register('stdlib.h', 'strtol', 'long', { s: string, endptr: 'char**', base: 'int' }, (mem, [s, end, base]) => {
-  const { value, consumed } = parseInteger(readString(mem, s), Number(base.value))
-  if (end.value) {
-    const { block, index } = locate(mem, end)
-    write(block, { ...s, type: 'char*', value: Number(s.value) + consumed }, index, undefined, mem.trace)
-  }
-  const [min, max] = bounds('long')
-  return value < min ? min : value > max ? max : value
+register('errno.h','__cim_errno','int*',{},errnoPointer)
+register('assert.h','__cim_assert','void',{condition:'int',expression:string,file:string,line:'int'},(mem,[ok,expr,file,line],site)=>{
+  if (!ok.value) throw new Error('Assertion failed: '+readString(mem,expr)+' at '+readString(mem,file)+':'+line.value+' in '+(site?.caller ?? 'main')+'(). Program aborted.')
+  return 0
 })
-const atoi: Implementation = (mem, [s]) => parseInteger(readString(mem, s), 10).value
-register('stdlib.h', 'atoi', 'int', { s: string }, atoi)
-register('stdlib.h', 'atof', 'double', { s: string }, (mem, [s]) => {
-  const value = parseFloat(readString(mem, s))
-  return Number.isNaN(value) ? 0 : value
-})
-
-for (const name of ['isdigit', 'isalpha', 'toupper', 'tolower']) {
-  register('ctype.h', name, 'int', { c: 'int' }, (_, [arg]) => {
-    const c = Number(arg.value)
-    if (c < -1 || c > 255) throw new UndefinedBehavior(name + ' expects an unsigned byte or EOF.')
-    const upper = c >= 65 && c <= 90, lower = c >= 97 && c <= 122
-    if (name === 'isdigit') return Number(c >= 48 && c <= 57)
-    if (name === 'isalpha') return Number(upper || lower)
-    if (name === 'toupper') return lower ? c - 32 : c
-    return upper ? c + 32 : c
-  })
-}
-
-register(null, 'stoi', 'int', { s: string }, atoi)
+register('stdlib.h','abort','void',{},()=>{ throw new Error('Program aborted by abort().') })
+register('string.h','strerror','char*',{errnum:'int'},(mem,[n])=>stringLiteral(mem,JSON.stringify(message(Number(n.value)))))
+register('stdio.h','perror','void',{s:string})
 for (const name of ['min', 'max'] as const) {
   register(null, name, 'int', { a: 'int', b: 'int' }, (_, [a, b]) => Math[name](Number(a.value), Number(b.value)))
 }
 
-export const builtins = [...registry.values()]
-export const headers = new Set(['stdbool.h', 'stddef.h', 'stdint.h', 'limits.h'])
-for (const item of builtins) if (item.header) headers.add(item.header)
+// The compiler helpers behind assert and errno are private to their macros.
+export const builtins = [...registry.values()].filter(fn => !fn.name.startsWith('__cim_'))
+export const headers = new Set(Object.keys(headerMacros))
 export function builtin(name: string) { return registry.get(name) }
 
 export function runBuiltin(mem: Memory, name: string, args: RuntimeValue[], site?: HeapSite): RuntimeValue {

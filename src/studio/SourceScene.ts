@@ -215,7 +215,9 @@ function buildRows(sample:Sample, settled:boolean, reduce:boolean, columns:numbe
       const value = char === '\t' ? ' '.repeat(4-col%4) : char
       const width = /[\u2e80-\u9fff\uac00-\ud7af\u{1f300}-\u{1faff}]/u.test(char) ? 2 : value.length
       if (col + width > columns) next(true)
-      if (active && activeRow < 0) activeRow = rows.length-1
+      // Keep a skipped include anchored at the guard as its body fades out.
+      // Panning to the final #endif would hide the declarations being skipped.
+      if ((active || (outgoing && skipped)) && activeRow < 0) activeRow = rows.length-1
       const pieces = rows.at(-1)!.pieces
       const last = pieces.at(-1)
       if (last && last.ink === ink && last.active === active && last.skipped === skipped && last.outgoing === outgoing) last.text += value

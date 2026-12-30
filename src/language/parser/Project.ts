@@ -38,9 +38,13 @@ export function projectTokens(source: string, files: ProjectFiles) {
     // Headers are displayed in the original view but only compiled at include sites.
     if (!name.endsWith('.c')) continue
     // Offsets address the combined editor. Lines and columns belong to the file.
-    const shift = (range: SourceRange) => ({
-      file: name, start: offset + range.start, end: offset + range.end, line: range.line, column: range.column,
-    })
+    const shift = (range: SourceRange): SourceRange => {
+      const result: SourceRange = { ...range, file:name, start:offset+range.start, end:offset+range.end }
+      const site = range.invocation
+      const header = site && project.units.find(u=>u.name===site.file)
+      if (site && header) result.invocation = { ...site, start:header.offset+site.start, end:header.offset+site.end }
+      return result
+    }
     try {
       for (const token of preprocess(files[name], { filename: name, headers: files })) {
         if (token.kind === 'eof') {

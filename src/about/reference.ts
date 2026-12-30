@@ -30,6 +30,11 @@ function readTables(): Entry[] {
 
 // Allow pasted messages with the student's own names, indices and source locations.
 const messages: [RegExp, string][] = [
+  [/memcpy ranges overlap|byte range outside/i, 'memcpy'],
+  [/aligned_alloc/i, 'aligned_alloc'],
+  [/assertion failed/i, 'assertion failed'],
+  [/domain error|range error/i, 'domain error'],
+  [/invalid tm_|unsupported strftime/i, 'strftime'],
   [/expected ';'/i, 'missing semicolon'],
   [/has not been declared/i, 'undeclared variable'],
   [/is already declared in this block/i, 'duplicate declaration'],

@@ -31,6 +31,7 @@ export interface Allocation {
   byteOffset?: number
   member?: RuntimeValue['member']
   bytes: Uint8Array
+  byteMask?: Uint8Array
   initialized: Uint8Array
   count: number
   array: boolean
@@ -42,6 +43,10 @@ export interface Allocation {
 
 export interface Memory {
   board?: Board
+  clock?: import('./ClockState').ClockState
+  random?: { seed:number; state:number; draws:number }
+  errno?: number
+  tokenCursor?: RuntimeValue
   strings?: Map<string,number>
   trace?: Touch[]
   heap?: HeapState
@@ -129,7 +134,7 @@ export function typedView(block: Allocation, type: CType, offset = 0, dimensions
   }
   const address = block.address + offset
   if (address % alignOf(type)) throw new UndefinedBehavior('Misaligned pointer into ' + block.name + '.')
-  const flags = root.initialized.subarray(byteOffset, byteOffset + size)
+  const flags = byteMask(root).subarray(byteOffset, byteOffset + size)
   let initialized = flags
   if (width > 1 && !isRecord(type)) {
     initialized = new Uint8Array(count)
@@ -144,6 +149,21 @@ export function typedView(block: Allocation, type: CType, offset = 0, dimensions
     array: shape.length > 0, bytes: block.bytes.subarray(offset, offset + size), readOnly: block.readOnly || isConst(type) }
 }
 
+// Scalar arrays normally need one flag per element. Materialize byte flags
+// only when an alias or a library call accesses the object representation.
+export function byteMask(root: Allocation) {
+  if (root.initialized.length === root.bytes.length) return root.initialized
+  const width = sizeOf(root.type)
+  return root.byteMask ??= Uint8Array.from(root.bytes, (_, i) => root.initialized[Math.floor(i / width)])
+}
+
+export function syncMask(root: Allocation, start: number, length: number) {
+  if (!root.byteMask || !length) return
+  const width = sizeOf(root.type)
+  for (let i = Math.floor(start / width); i * width < start + length; i++)
+    root.initialized[i] = Number(!root.byteMask.subarray(i * width, (i+1)*width).includes(0))
+}
+
 // A byte write through another type invalidates any overlapping pointer metadata.
 export function markWritten(block: Allocation, offset: number, length: number) {
   const root = block.root ?? block
@@ -154,6 +174,10 @@ export function markWritten(block: Allocation, offset: number, length: number) {
     }
   }
   if (root.region === 'heap' || isRecord(root.type)) root.initialized.fill(1, start, start + length)
+  if (root.byteMask) {
+    root.byteMask.fill(1, start, start + length)
+    syncMask(root, start, length)
+  }
   markUnions(root, block.member?.unions)
   root.revision++
   block.revision = root.revision
@@ -193,7 +217,7 @@ export function peekPrevious(block: Allocation, index: number): RuntimeValue | u
 function initializedAt(block: Allocation, index: number, offset: number) {
   if (!block.root) return !!block.initialized[index]
   const start = (block.byteOffset ?? 0) + offset
-  return !block.root.initialized.subarray(start, start + sizeOf(block.type)).includes(0)
+  return !byteMask(block.root).subarray(start, start + sizeOf(block.type)).includes(0)
 }
 
 function load(block: Allocation, index: number): RuntimeValue {

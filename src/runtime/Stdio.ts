@@ -1,9 +1,10 @@
-import { bounds, isPointer, promote, unsigned } from '../language/Types'
+import { message, getError } from './Errors'
+import { bounds, isPointer, promote, sizeOf, unsigned } from '../language/Types'
 import { type Memory, write } from './Memory'
 import { locate } from './Pointers'
-import { int, numeric, ResourceLimit, UndefinedBehavior, type RuntimeValue } from './Values'
+import { convert, int, numeric, ResourceLimit, UndefinedBehavior, type RuntimeValue } from './Values'
 import { readString, writeString } from './Strings'
-import { output, streamLimit, WaitingForInput, type ConsoleState } from './Console'
+import { consoleState, output, streamLimit, WaitingForInput, type ConsoleState } from './Console'
 
 function argument(args: RuntimeValue[], index: number, spec: string, ...types: string[]) {
   const arg = args[index]
@@ -37,7 +38,27 @@ function floating(value: number, code: string, precision: number, alternate: boo
   return code === kind ? result : result.toUpperCase()
 }
 
-function printf(format: string, args: RuntimeValue[], memory: Memory) {
+// Each call owns its read ranges, independent of the optional inspector trace.
+// Validate every destination before committing any pending stores.
+function formatBuffers(memory: Memory) {
+  const ranges: { start: number; end: number }[] = []
+  function read(pointer: RuntimeValue, limit = Infinity) {
+    const text = readString(memory, pointer, limit)
+    const start = Number(pointer.value)
+    if (limit) ranges.push({ start, end: start + Math.min(limit, text.length + 1) })
+    return text
+  }
+  function check(pointer: RuntimeValue, size: number) {
+    const at = Number(pointer.value)
+    if (ranges.some(r => at < r.end && at + size > r.start))
+      throw new UndefinedBehavior('Formatted input and destination buffers overlap.')
+  }
+  return { read, check }
+}
+
+type FormatBuffers = ReturnType<typeof formatBuffers>
+
+function printf(format: string, args: RuntimeValue[], buffers: FormatBuffers) {
   let text = '', index = 1
   for (let i = 0; i < format.length;) {
     if (format[i++] !== '%') { text += format[i - 1]; continue }
@@ -58,7 +79,7 @@ function printf(format: string, args: RuntimeValue[], memory: Memory) {
     if ('csp'.includes(code)) {
       if (length || (code !== 's' && p >= 0)) throw new Error('Invalid format ' + spec)
       zero = false
-      if (code === 's') body = readString(memory, argument(args, index++, spec, 'char*', 'const char*'), p < 0 ? undefined : p)
+      if (code === 's') body = buffers.read(argument(args, index++, spec, 'char*', 'const char*'), p < 0 ? undefined : p)
       else if (code === 'c') body = String.fromCharCode(Number(argument(args, index++, spec, 'int').value) & 255)
       else {
         const ptr = args[index++]
@@ -104,7 +125,7 @@ function parseInteger(token: string, type: string, code: string) {
 }
 
 const space = /[ \t\n\v\f\r]/
-function scanf(format: string, args: RuntimeValue[], memory: Memory, io: ConsoleState) {
+function scanf(format: string, args: RuntimeValue[], memory: Memory, io: ConsoleState, buffers: FormatBuffers) {
   // A suspended call is retried from the same VM frame. Keep pending writes
   // and the read cursor local until the complete call can commit.
   const stores: (() => void)[] = []
@@ -136,6 +157,7 @@ function scanf(format: string, args: RuntimeValue[], memory: Memory, io: Console
     i += token.length
     const spec = '%' + token
     const width = Number(field ?? (code === 'c' ? 1 : Infinity))
+    if (field && width > streamLimit) throw new ResourceLimit('scanf field exceeds 64 KiB.')
     const string = 'cs'.includes(code), float = 'fFeEgG'.includes(code)
     if (length && (string || (float && length !== 'l'))) throw new Error('Invalid format ' + spec)
     const type = string ? 'char' : float ? (length ? 'double' : 'float') : integralType(length, code)
@@ -162,6 +184,7 @@ function scanf(format: string, args: RuntimeValue[], memory: Memory, io: Console
     converted = true
     cursor += raw.length
     if (ptr && target) {
+      buffers.check(ptr, string ? raw.length + Number(code === 's') : sizeOf(type))
       if (string) {
         if (raw.length > capacity) throw new UndefinedBehavior('scanf string exceeds destination capacity.')
         stores.push(() => writeString(memory, ptr, raw, code === 's'))
@@ -176,6 +199,11 @@ function scanf(format: string, args: RuntimeValue[], memory: Memory, io: Console
 }
 
 export function stdio(name: string, args: RuntimeValue[], memory: Memory, io: ConsoleState) {
+  if (name === 'perror') {
+    const prefix = args[0].value ? readString(memory,args[0]) : ''
+    output(io,(prefix ? prefix+': ' : '')+message(getError(memory))+'\n')
+    return numeric('void',0)
+  }
   if (name === 'getchar') {
     if (io.cursor < io.input.length) return int(io.input.charCodeAt(io.cursor++))
     if (io.eof) return int(-1)
@@ -186,9 +214,37 @@ export function stdio(name: string, args: RuntimeValue[], memory: Memory, io: Co
     output(io, String.fromCharCode(byte))
     return int(byte)
   }
-  const format = readString(memory, args[0])
-  if (name === 'scanf') return scanf(format, args, memory, io)
-  const text = name === 'puts' ? format + '\n' : printf(format, args, memory)
+  const buffers = formatBuffers(memory)
+  if (name === 'sprintf' || name === 'snprintf') {
+    const bounded = name === 'snprintf'
+    const size = bounded ? Number(convert('size_t',args[1]).value) : Infinity
+    const rest = args.slice(bounded ? 2 : 1)
+    const text = printf(buffers.read(rest[0]), rest, buffers)
+    if (size) {
+      const stored = text.slice(0, size - 1)
+      buffers.check(args[0], stored.length + 1)
+      writeString(memory, convert('char*', args[0]), stored)
+    }
+    return int(text.length)
+  }
+  if (name === 'sscanf') {
+    const format = buffers.read(args[1])
+    const index = memory.trace?.length ?? 0
+    const source = consoleState(buffers.read(args[0]), true)
+    const result = scanf(format, args.slice(1), memory, source, buffers)
+    // The source snapshot is private. Report only the consumed prefix.
+    const read = memory.trace?.[index]
+    if (read) {
+      if (source.cursor) {
+        read.size = source.cursor
+        if (source.cursor <= 8) read.after = read.after?.slice(0, 3 * source.cursor - 1)
+      } else memory.trace!.splice(index,1)
+    }
+    return result
+  }
+  const format = buffers.read(args[0])
+  if (name === 'scanf') return scanf(format, args, memory, io, buffers)
+  const text = name === 'puts' ? format + '\n' : printf(format, args, buffers)
   output(io, text)
   return int(text.length)
 }

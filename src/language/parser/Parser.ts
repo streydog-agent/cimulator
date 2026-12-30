@@ -212,11 +212,11 @@ class Parser {
   }
 
   private taggedType(typedef: boolean): TypeRef {
-    const { text: kind, range } = this.take()
+    const { text: kind, range, libraryType } = this.take()
     const name = this.current.kind === 'identifier' ? this.take().text : ''
     const defining = this.match('{')
     if (!name && !defining) this.fail('Expected a tag or a definition.')
-    const tag = this.tags.tag(kind, name || (typedef ? this.anonymousAlias() : ''), defining, this.current.text === ';', range)
+    const tag = this.tags.tag(kind, name || (typedef ? this.anonymousAlias() : ''), defining, this.current.text === ';', range, libraryType)
     if (defining) {
       this.descend()
       if (kind === 'enum') {

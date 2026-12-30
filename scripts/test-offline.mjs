@@ -41,6 +41,23 @@ try {
   expect(Buffer.from(parts[image]).readUInt32BE(16)).toBe(1280)
   await page.keyboard.press('Escape')
   await page.getByTitle('Close execution').click()
+  for (const [lesson,expected] of [['Tokenize a buffer',6],['Time-seeded dice',1]]) {
+    await button('Browse examples').click()
+    await button(lesson).click()
+    await button('Open example').click()
+    await page.getByTitle('Simulate', {exact:true}).click()
+    if (lesson === 'Time-seeded dice') {
+      await page.locator('.system-clock summary').click()
+      await button('Advance time').click()
+      await expect(page.locator('.operation')).toContainText('1000 ms')
+    }
+    await button('Play').click()
+    await expect(page.locator('.operation')).toContainText('main returned '+expected)
+    await button('Step backward').click()
+    await button('Step forward').click()
+    await expect(page.locator('.operation')).toContainText('main returned '+expected)
+    await page.getByTitle('Close execution').click()
+  }
   // Exercise the separate preprocessor worker and pass multiple units to the interpreter.
   await page.locator('nav').getByText('Statics', { exact: true }).click()
   await button('Preprocess').click()

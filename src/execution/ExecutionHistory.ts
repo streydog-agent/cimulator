@@ -7,6 +7,7 @@ import type { ExecutionEvent } from './ExecutionEvent'
 function weight(state: ExecutionSnapshot) {
   const board = state.memory.board
   let bytes = 1024 + state.source.length * 2 + state.scopes.length * 256
+  if (state.memory.clock) bytes += 512
   if (board) bytes += 1536 + board.trace.length * 160 + board.queue.length * 64
   if (state.heapReport) bytes += 192 * state.heapReport.blocks.length + 256 * state.heapReport.links.length
   if (state.files) for (const text of Object.values(state.files)) bytes += 2 * text.length
@@ -20,7 +21,7 @@ function weight(state: ExecutionSnapshot) {
   for (const call of state.calls) bytes += 512 + call.args.length * 96 + (call.suspended?.frontier.length ?? 0) * 256
   bytes += ((state.expression?.frontier.length ?? 0) + (state.expression?.transition?.operands.length ?? 0)) * 256
   for (const block of [...state.memory.allocations.values(), ...state.memory.released]) {
-    bytes += 768 + 2 * block.name.length + (block.pointerInfo?.size ?? 0) * 128 + block.bytes.byteLength + block.initialized.byteLength
+    bytes += 768 + 2 * block.name.length + (block.pointerInfo?.size ?? 0) * 128 + block.bytes.byteLength + block.initialized.byteLength + (block.byteMask?.length ?? 0)
   }
   bytes += 2 * (state.io.input.length + state.io.output.length) + 96 * state.io.echoes.length
   return bytes
@@ -28,7 +29,13 @@ function weight(state: ExecutionSnapshot) {
 
 // Each deterministic transition can be reconstructed from a checkpoint.
 // Only external input needs its payload retained between checkpoints.
-type ReplayEntry = Pick<ExecutionEvent, 'type' | 'nodeId'> & { hardware?: import('../embedded/Hardware').HardwareCommand; input?: { text: string; eof: boolean } }
+export interface ExternalInput {
+  hardware?: import('../embedded/Hardware').HardwareCommand
+  input?: { text: string; eof: boolean }
+  sample?: import('../runtime/ClockState').ClockSample
+  advanceMs?: number
+}
+type ReplayEntry = Pick<ExecutionEvent, 'type' | 'nodeId'> & ExternalInput
 
 export class ExecutionHistory {
   // Snapshots are private, detached on capture and cloned on restore. Never
@@ -62,6 +69,9 @@ export class ExecutionHistory {
   record(machine: ExecutionMachine, event: ExecutionEvent) {
     if (event.step !== this.length + 1) throw new Error('Expected the next step in this branch.')
     this.#events.push({ type: event.type, nodeId: event.nodeId,
+      ...(event.sample && { sample: { ...event.sample } }),
+      ...(event.type === 'TimeAdvanced' && { advanceMs: event.ms }),
+      ...(event.type === 'ResourceLimit' && event.attemptedAdvance && { advanceMs: event.attemptedAdvance }),
       hardware: event.type === 'HardwareInput' ? structuredClone(event.command) :
         event.type === 'ResourceLimit' ? structuredClone(event.attemptedInput) : undefined,
       input: event.type === 'InputSupplied' ? { text: event.text, eof: event.eof } : undefined })
@@ -89,6 +99,20 @@ export class ExecutionHistory {
     return structuredClone(replay(machine, this.#events, base, step, checkpoint.event))
   }
 
+  // A worker restart only needs the resolved start and non-deterministic
+  // payloads. Keep this incremental even while fast-forwarding long runs.
+  recovery(stops: readonly number[], from: number) {
+    const { memory, io } = this.#checkpoints.get(0)!
+    if (!memory.clock) throw new Error('No clock to restore.')
+    const inputs: (ExternalInput & { step: number })[] = []
+    for (let step = from + 1; step < stops.length; step++) {
+      const { sample, advanceMs, hardware, input } = this.#events[stops[step] - 1]
+      if (sample || advanceMs || hardware || input) inputs.push({ step, sample, advanceMs, hardware, input })
+    }
+    return { resolvedStartMs: memory.clock.resolvedStartMs, inputs: structuredClone(inputs),
+      stdin: !from && (io.input || io.eof) ? { text: io.input, eof: io.eof } : undefined }
+  }
+
   capture(runId: string, revision: number, stops: readonly number[]): Recording<ExecutionSnapshot> {
     if (!runId.trim()) throw new RangeError('A recording needs a run ID.')
     // The private snapshots and log entries are never modified after insertion.
@@ -101,9 +125,10 @@ export class ExecutionHistory {
     const inputs: RecordedInput[] = []
     if (io.input || io.eof) inputs.push(Object.freeze({ step: 0, text: io.input, eof: io.eof }))
     const operations = stops.slice(1).map((eventId, index) => {
-      const { type, nodeId, input } = events[eventId - 1]
+      const { type, nodeId, input, sample, advanceMs } = events[eventId - 1]
       if (input) inputs.push(Object.freeze({ step: index + 1, ...input }))
-      return Object.freeze({ eventId, type, nodeId })
+      return Object.freeze({ eventId, type, nodeId, ...(sample && { sample: Object.freeze({ ...sample }) }),
+        ...(advanceMs && { advanceMs }) })
     })
 
     // At most one extra VM is retained. Forward samples can advance from its
@@ -112,6 +137,7 @@ export class ExecutionHistory {
     let cursor = -1
     return Object.freeze({
       runId, revision, view: 'execution' as const, source,
+      ...(initial.memory.clock && { clock: Object.freeze({ ...initial.memory.clock }) }),
       files: Object.freeze(files ? { ...files } : { 'main.c': source }),
       inputs: Object.freeze(inputs), operations: Object.freeze(operations),
       read(step: number, signal?: AbortSignal) {
@@ -157,9 +183,10 @@ function replay(machine: ExecutionMachine, events: readonly ReplayEntry[], base:
   for (let i = base; i < step; i++) {
     signal?.throwIfAborted()
     const recorded = events[i]
-    event = recorded.hardware ? machine.hardware(recorded.hardware) : recorded.input
+    event = recorded.advanceMs ? machine.advanceTime(recorded.advanceMs)
+      : recorded.hardware ? machine.hardware(recorded.hardware) : recorded.input
       ? machine.supplyInput(recorded.input.text, recorded.input.eof)
-      : machine.stepForward()
+      : machine.stepForward(undefined, recorded)
     if (event?.type !== recorded.type || event.nodeId !== recorded.nodeId || event.step !== i + 1) {
       throw new Error('Replay diverged at step ' + (i + 1))
     }

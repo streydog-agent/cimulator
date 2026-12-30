@@ -2,7 +2,7 @@ import { createSession } from './session'
 import { pack } from './Wire'
 import type { Request, Response } from './WorkerMessages'
 
-const handle = createSession()
+const handle = createSession(() => Date.now())
 let previous: Response | undefined
 self.onmessage = ({ data, ports }: MessageEvent<Request | {type: 'CAPTURE'; runId: string}>) => {
   // Keep replay traffic separate from the delta-encoded live cursor.
@@ -25,6 +25,6 @@ self.onmessage = ({ data, ports }: MessageEvent<Request | {type: 'CAPTURE'; runI
     return
   }
   const response = handle(data)
-  self.postMessage(pack(data, response, previous))
+  self.postMessage(pack(data, response, previous, handle.recovery))
   previous = response
 }

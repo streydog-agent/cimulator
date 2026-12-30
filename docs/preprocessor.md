@@ -8,7 +8,7 @@ Open **Macros → Preprocess** and expand `<stdio.h>` to inspect its read-only s
 
 Open **Defines** and expand a header name to see its active definitions. For example, `stdio.h` supplies `NULL`, `EOF` and a guard named `_CIMULATOR_STDIO_H`. Include it twice to see the second guard skip the contents. In execution, expand the read-only header to inspect a prototype without stepping into a built-in implementation.
 
-Cimulator generates these teaching headers from its supported macros and function signatures. They cover `ctype.h`, `limits.h`, `math.h`, `stdbool.h`, `stddef.h`, `stdint.h`, `stdio.h`, `stdlib.h` and `string.h`. Student files with matching names retain priority. The expanded program keeps a compact include marker. The simulator supplies built-in function declarations even when their headers are omitted. Include `<stdint.h>` to bring the fixed-width type names into scope.
+Cimulator generates these teaching headers from its supported macros and function signatures. They cover `assert.h`, `ctype.h`, `errno.h`, `float.h`, `inttypes.h`, `limits.h`, `math.h`, `stdbool.h`, `stddef.h`, `stdint.h`, `stdio.h`, `stdlib.h`, `string.h`, `time.h` and the teaching device header `cim32.h`. `assert.h` rechecks `NDEBUG` on each inclusion. Step into the header to see which definition of `assert` takes effect and which one is skipped. The preprocessor uses its fixed translation instant for `__DATE__` and `__TIME__`. Execution uses the separate [system clock](time.md). Student files with matching names retain priority. The expanded program keeps a compact include marker. The simulator supplies built-in function declarations even when their headers are omitted. Include `<stdint.h>` to bring the fixed-width type names into scope.
 
 ## Header Guards example
 

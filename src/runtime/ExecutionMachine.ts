@@ -9,6 +9,8 @@ import { defaultLimits, type Limits } from '../execution/Limits'
 import { appendInput, consoleState, WaitingForInput, type ConsoleState } from './Console'
 import { stdio } from './Stdio'
 import { builtin, runBuiltin } from './Builtins'
+import { advanceClock, ClockReplayError, createClock, defaultClock, tickClock,
+  type ClockConfig, type ClockInput, type ClockProvider } from './ClockState'
 import { initializeString, stringLiteral } from './Strings'
 import { isInteger, isPointer, typeName } from '../language/Types'
 import { beginStatement, reduceNode, type ExpressionState } from './ExpressionState'
@@ -91,7 +93,10 @@ export class ExecutionMachine {
   private readonly program: ReturnType<typeof parseProgram>
   private readonly code: ReturnType<typeof codeTable>
 
-  constructor(source: string, maxSteps = 10000, files?: ProjectFiles, limits: Pick<Limits, 'depth' | 'memoryKiB' | 'consoleKiB'> = defaultLimits, linkerFollow = false) {
+  constructor(source: string, maxSteps = 10000, files?: ProjectFiles,
+    limits: Pick<Limits, 'depth' | 'memoryKiB' | 'consoleKiB'> = defaultLimits, linkerFollow = false,
+    clockConfig: ClockConfig = defaultClock, private readonly provider: ClockProvider = Date.now,
+    resolvedStartMs?: number) {
     if (source.length > 50000) throw new RangeError('Source exceeds 50,000 characters.')
     if (!Number.isSafeInteger(maxSteps) || maxSteps < 1) throw new RangeError('Invalid step limit.')
     this.program = parseProgram(source, files)
@@ -116,6 +121,11 @@ export class ExecutionMachine {
     // Source order keeps addresses independent of control flow.
     const storage = memory(limits.memoryKiB)
     if (this.libraries.includes('cim32.h')) storage.board = createBoard()
+    const usesTime = this.libraries.includes('time.h') ||
+      [...this.nodes.values()].some(node => node.kind === 'Call' && node.callee.kind === 'Identifier' &&
+        !this.checked.targets.has(node.id) && !this.checked.indirectCalls.has(node.id) && builtin(node.callee.name)?.header === 'time.h') ||
+      [...this.checked.designators.values()].some(fn => 'header' in fn && fn.header === 'time.h')
+    if (usesTime) storage.clock = createClock(clockConfig, resolvedStartMs === undefined ? this.provider : () => resolvedStartMs)
     const strings = [...this.nodes.values()].filter((node): node is Extract<ASTNode,{kind:'Literal'}> =>
       node.kind === 'Literal' && node.type === 'string')
     for (const node of strings.sort((a,b) => a.range.start-b.range.start || a.id-b.id)) {
@@ -127,10 +137,10 @@ export class ExecutionMachine {
   }
 
   // Stable node IDs allow the immutable program to be rebuilt from source.
-  static resume(snapshot: ExecutionSnapshot) {
+  static resume(snapshot: ExecutionSnapshot, provider?: ClockProvider) {
     const machine = new ExecutionMachine(snapshot.source, snapshot.maxSteps, snapshot.files, {
       depth: snapshot.maxDepth, memoryKiB: snapshot.memory.limitKiB, consoleKiB: snapshot.io.limitKiB,
-    }, snapshot.linkerFollow)
+    }, snapshot.linkerFollow, snapshot.memory.clock, provider, snapshot.memory.clock?.resolvedStartMs)
     machine.restore(snapshot)
     return machine
   }
@@ -198,6 +208,7 @@ export class ExecutionMachine {
         ? frontier : [])
     return structuredClone({
       board: this.state.memory.board, heapReport: this.state.heapReport,
+      clock: this.state.memory.clock, random: this.state.memory.random,
       libraries: this.libraries, records: this.program.records, enums: this.program.enums,
       functions: this.code.symbols.size ? this.code.symbols : undefined,
       leaving: this.leavingStorage(), status, event, scopes, expression, calls, allocations, released, loops, retained, io: this.state.io })
@@ -249,10 +260,34 @@ export class ExecutionMachine {
     return structuredClone(state.event)
   }
 
-  stepForward(trace?: import('./Access').Touch[]): ExecutionEvent | null {
-    if (!trace) return this.nextEvent()
-    this.state.memory.trace = trace
-    try { return this.nextEvent() }
+  resetClock() {
+    const memory = this.state.memory
+    if (memory.clock) memory.clock = createClock(memory.clock, this.provider)
+  }
+
+  advanceTime(ms: number): ExecutionEvent {
+    const state = this.state
+    const clock = state.memory.clock
+    if (!clock || state.status === 'completed' || state.status === 'error') throw new Error('No active clock.')
+    const step = (state.event?.step ?? 0) + 1
+    const nodeId = state.event?.nodeId ?? this.checked.main.id
+    const range = state.event?.range ?? { ...this.checked.main.range, end: this.checked.main.body.range.start }
+    if (step > state.maxSteps) {
+      state.status = 'error'
+      state.event = { type:'ResourceLimit', message:'Execution step limit reached.', attemptedAdvance:ms, step, eventId:step, nodeId, range }
+    } else {
+      advanceClock(clock, ms)
+      if (state.status === 'ready') state.status = 'running'
+      state.memory.released = []
+      if (state.expression) state.expression.transition = undefined
+      state.event = { type:'TimeAdvanced', ms, step, eventId:step, nodeId, range }
+    }
+    return structuredClone(state.event)
+  }
+
+  stepForward(trace?: import('./Access').Touch[], input: ClockInput = this.provider): ExecutionEvent | null {
+    this.state.memory.trace = trace ?? []
+    try { return this.nextEvent(input) }
     finally { delete this.state.memory.trace }
   }
 
@@ -271,7 +306,7 @@ export class ExecutionMachine {
     return false
   }
 
-  private nextEvent(): ExecutionEvent | null {
+  private nextEvent(input: ClockInput): ExecutionEvent | null {
     const state = this.state
     if (state.status === 'sleeping' || state.status === 'waiting' || state.status === 'completed' || state.status === 'error') return null
     state.status = 'running'
@@ -288,8 +323,9 @@ export class ExecutionMachine {
       try {
         change = step > state.maxSteps
           ? { type: 'ResourceLimit', message: 'Execution step limit reached.' }
-          : (state.memory.board && this.boundary(state.memory.board, top, node)) ?? this.advance(top, node, conversions)
+          : (state.memory.board && this.boundary(state.memory.board, top, node)) ?? this.advance(top, node, conversions, input)
       } catch (error) {
+        if (error instanceof ClockReplayError) throw error
         if (error instanceof WaitingForInput) {
           state.status = 'waiting'
           change = { type: 'WaitingForInput' }
@@ -326,6 +362,11 @@ export class ExecutionMachine {
         this.reduce(state.expression, this.nodes.get(change.callId)!, change.value)
       }
       if ('message' in change) state.status = 'error'
+      const clock = state.memory.clock
+      if (clock) {
+        if (clock.mode === 'real-time' && clock.lastSample?.step === step) change.sample = clock.lastSample
+        tickClock(clock, change.type)
+      }
       state.event = { ...change,
         ...(deviceBase && { deviceBase }),
         ...(node.kind === 'Literal' && change.type === 'ExpressionEvaluated' && {literalType:node.type}),
@@ -337,7 +378,8 @@ export class ExecutionMachine {
           change.type === 'InterruptEntered' ? state.calls.at(-1)!.targetId! :
           change.type === 'HardwareIdle' || change.type === 'HardwareAdvanced' ? state.sleepSite?.id ?? node.id :
           change.type === 'InterruptReturned' ? change.resumeId : node.id,
-        range: 'focus' in change && change.focus ? change.focus : node.range }
+        range: 'focus' in change && change.focus ? change.focus :
+          'message' in change && node.range.invocation ? node.range.invocation : node.range }
       if (state.memory.board) logSignals(state.memory.board, step)
       trackHeap(state)
       return structuredClone(state.event)
@@ -457,7 +499,7 @@ export class ExecutionMachine {
     return addressOf(block)
   }
 
-  private advance(top: EvaluationFrame, node: ASTNode, conversions: ConversionDetail[]): Change | undefined {
+  private advance(top: EvaluationFrame, node: ASTNode, conversions: ConversionDetail[], clockInput: ClockInput): Change | undefined {
     const record = ({ id, range }: NodeInfo, context: ConversionDetail['context']): ObserveConversion =>
       conversion => conversions.push({ id, range, context, ...conversion })
     const { stack, scopes, memory } = this.state
@@ -739,6 +781,8 @@ export class ExecutionMachine {
           const offset = io.output.length
           const result = lib!.io ? stdio(name, values, memory, io) : runBuiltin(memory, name, values, {
             step: (this.state.event?.step ?? 0) + 1, nodeId: node.id, range: node.range,
+            caller: this.state.calls.at(-2)?.name,
+            ...(lib!.header === 'time.h' && { clockInput }),
           })
           if (name === '__WFI' && memory.board?.sleeping) this.state.sleepSite = { id:node.id, range:node.range }
           if (memory.heap?.change) {
@@ -751,7 +795,26 @@ export class ExecutionMachine {
             top.temporaries = [...values, result]
             return { type: 'OutputWritten', text: io.output.slice(offset) }
           }
-          return this.complete(lib!.result === 'void' ? undefined : result)
+          const change = this.complete(lib!.result === 'void' ? undefined : result)
+          const spans: NonNullable<Change['spans']> = []
+          for (const { kind, address, size } of memory.trace ?? []) {
+            if ((kind === 'read' || kind === 'write') && size) spans.push({ kind, address, size })
+          }
+          if (result.allocationBase && result.value) {
+            const address = Number(result.value)
+            const owner = memory.allocations.get(result.allocationBase)
+            let size = 1
+            // The result slice ends at the delimiter that strtok replaced.
+            if (owner && (name === 'strtok' || name === 'strstr')) {
+              const offset = address-owner.address
+              const end = owner.bytes.indexOf(0,offset)
+              if (end>offset) size = end-offset
+            }
+            spans.push({ kind:'result', address, size })
+          }
+          if (name === 'strtok' && memory.tokenCursor) spans.push({ kind: 'cursor', address: Number(memory.tokenCursor.value), size: 1 })
+          if (spans.length) change.spans = spans
+          return change
         }
         if (top.cursor < fn.parameters.length) {
           const argIndex = top.cursor

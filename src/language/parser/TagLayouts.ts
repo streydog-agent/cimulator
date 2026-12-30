@@ -49,7 +49,7 @@ export class TagLayouts {
   enter() { this.scopes.push(new Map()) }
   leave() { this.scopes.pop() }
 
-  tag(kind: string, name: string, define: boolean, forward: boolean, range: SourceRange): string {
+  tag(kind: string, name: string, define: boolean, forward: boolean, range: SourceRange, libraryType = false): string {
     const scope = this.scopes.at(-1)!
     const key = name || '<anonymous ' + (this.nextId + 1) + '>'
     let type = scope.get(key)
@@ -59,7 +59,7 @@ export class TagLayouts {
     if (!type) {
       const label = kind + ' ' + key
       const global = name && this.scopes.length === 1
-      type = (global && this.fileTags.get(label)) || label + '@' + ++this.nextId
+      type = (global && this.fileTags.get(label)) || label + '@' + (libraryType ? 0 : ++this.nextId)
       if (global) this.fileTags.set(label, type)
       scope.set(key, type)
     }

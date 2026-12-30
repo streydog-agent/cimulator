@@ -3,7 +3,7 @@ import type { SourceRange } from '../language/lexer/Token'
 import { release, type Allocation, type Memory } from './Memory'
 import { UndefinedBehavior, type RuntimeValue } from './Values'
 
-export type HeapSite = { step: number; range: SourceRange; nodeId: number }
+export type HeapSite = { step: number; range: SourceRange; nodeId: number; caller?: string }
 export type HeapChange = {
   type: 'HeapAllocated' | 'HeapResized' | 'HeapFreed'
   address: number
@@ -24,7 +24,7 @@ const nullPointer = (): RuntimeValue => ({ type: 'void*', value: 0 })
 
 // First fit with eight-byte alignment. Adjacent blocks can share a boundary.
 // Prefer the current address on resize, but assign a fresh lifetime even there.
-function reserve(memory: Memory, size: number, old?: Allocation) {
+function reserve(memory: Memory, size: number, old?: Allocation, alignment = 8) {
   const end = base + 1024 * memory.limitKiB
   const live = [...memory.allocations.values()]
     .filter(a => a.region === 'heap' && a !== old).sort((a, b) => a.address - b.address)
@@ -33,7 +33,7 @@ function reserve(memory: Memory, size: number, old?: Allocation) {
   let address = base
   for (const a of live) {
     if (address + size <= a.address) return address
-    address = Math.ceil((a.address + a.bytes.length) / 8) * 8
+    address = Math.ceil((a.address + a.bytes.length) / alignment) * alignment
   }
   return address + size <= end ? address : 0
 }
@@ -65,13 +65,13 @@ export function freeHeap(mem: Memory, ptr: RuntimeValue, site?: HeapSite): Runti
   return { type: 'void', value: 0 }
 }
 
-export function allocateHeap(mem: Memory, bytes: bigint, zero: boolean, site?: HeapSite, ptr?: RuntimeValue): RuntimeValue {
+export function allocateHeap(mem: Memory, bytes: bigint, zero: boolean, site?: HeapSite, ptr?: RuntimeValue, alignment = 8): RuntimeValue {
   const old = ptr && resolve(mem, ptr, 'realloc')
   // Reject oversized products before narrowing to Number or touching live storage.
   if (bytes === 0n && old) freeHeap(mem, ptr!, site)
   if (bytes <= 0n || bytes > BigInt(mem.limitKiB * 1024)) return nullPointer()
   const size = Number(bytes)
-  const address = reserve(mem, size, old)
+  const address = reserve(mem, size, old, alignment)
   if (!address) return nullPointer()
   const heap = mem.heap ??= { nextId: 1, allocated: 0, freed: 0 }
   const heapId = heap.nextId++

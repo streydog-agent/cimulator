@@ -125,7 +125,8 @@ export function ByteCell({ options, block, address, selected }: {
   const text = byteAt(block,offset)
   const value = block.bytes[offset]
   const ascii = text === '??' ? 'uninitialized' : !value ? 'NUL' : value >= 32 && value <= 126 ? String.fromCharCode(value) : ''
-  const title = indexLabel(block,index) + ' byte ' + byte + ' · ' + text + ' · ' + hex(address) + ' ' + ascii
+  const spans = view.event?.spans?.filter(s=>address>=s.address && address<s.address+s.size).map(s=>s.kind)
+  const title = (spans?.length ? spans.join(' + ')+' · ' : '') + indexLabel(block,index) + ' byte ' + byte + ' · ' + text + ' · ' + hex(address) + ' ' + ascii
   const button = useRef<HTMLButtonElement>(null)
   const last = useRef(text)
   useEffect(() => {
@@ -138,7 +139,7 @@ export function ByteCell({ options, block, address, selected }: {
   }, [text, animate])
   const released = view.allocations.get(block.address) !== block
   return <button className="hex-cell" style={color(block)} ref={button}
-    data-start={offset === 0} data-end={offset === block.bytes.length-1} data-divider={offset > 0 && byte === 0 && width > 1}
+    data-span={released ? undefined : spans?.join(' ')} data-start={offset === 0} data-end={offset === block.bytes.length-1} data-divider={offset > 0 && byte === 0 && width > 1}
     data-address={released ? undefined : address} data-released={released} data-unset={text === '??'}
     aria-pressed={selected} aria-label={title} title={title}
     onClick={() => isRecord(block.type) ? inspect(address,0,undefined,identity(block)) :
@@ -223,6 +224,7 @@ export function HexGrid(options: Props) {
     }
   }, [selection,columns])
   const focus = [touched, selection && selection.address + (selection.byte ?? 0)].filter((n): n is number => n !== undefined)
+  for (const span of view.event?.spans ?? []) focus.push(span.address,span.address+span.size-1)
   const names = new Set<string>()
   const duplicate = new Set<string>()
   const reused = new Set<Allocation>()
@@ -259,6 +261,14 @@ export function HexGrid(options: Props) {
   return <div className="hex-grid" ref={container} style={{'--columns':columns} as CSSProperties}>
     <div className="hex-key"><small>?? Uninitialized or unallocated</small>
       {expanded.size > 0 && <button onClick={() => expand(new Set())}>Collapse rows</button>}</div>
+    {!!view.event?.spans?.length && <div className="byte-legend">
+      {(['read','write','result','cursor'] as const).map(kind=> {
+        const ranges = view.event!.spans!.filter(s=>s.kind===kind)
+        if (!ranges.length) return null
+        return <span key={kind} data-kind={kind}>{({read:'Read',write:'Written',result:'Returned',cursor:'Next token scan'})[kind]}
+          {' · '}{kind==='read'||kind==='write' ? ranges.reduce((sum,s)=>sum+s.size,0)+' B' : hex(ranges[0].address)}</span>
+      })}
+    </div>}
     {section(blocks.filter(b => !reused.has(b)), 'live')}
     {!!reused.size && <><div className="hex-region">Previous lifetime</div>{section([...reused],'old')}</>}
   </div>

@@ -16,9 +16,9 @@ export function indexLabel(block: Allocation, index: number) {
 }
 
 export function representations(block: Allocation, index: number, byte?: number) {
-  if (!block.initialized[index]) return
   const width = sizeOf(block.type)
   const start = index * width
+  if (!(byte !== undefined && block.byteMask ? block.byteMask[start+byte] : block.initialized[index])) return
   const bytes = byte === undefined ? Array.from(block.bytes.subarray(start, start + width)).reverse() : [block.bytes[start + byte]]
   const value = byte === undefined ? read(block, index).value : bytes[0]
   const binary = bytes.map(n => n.toString(2).padStart(8, '0'))

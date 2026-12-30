@@ -127,12 +127,18 @@ Forming a pointer one past an array is allowed. Reading through it stops executi
 
 | Problem | What can I try? |
 | --- | --- |
+| Overlapping memcpy ranges, byte range outside an object or uninitialized byte in a comparison or search | Yes |
+| Invalid aligned_alloc alignment or size not a multiple of alignment | Yes |
+| Assertion failed, with expression, file, line and function | Yes |
+| Program aborted by an explicit abort call | No |
+| Math domain error or non-finite range error | Yes |
+| Invalid tm field or unsupported strftime directive | Yes |
 | Missing NUL terminator, uninitialized character, overlapping string buffers or buffer overflow | Yes |
 | String destination is read-only, or input exceeds destination capacity | Yes |
 | Wrong buffer type, non-character array for string initialization or excessively long initializer caught at execution | No |
 | Character classification or conversion argument outside unsigned-byte range and EOF | Yes |
-| Invalid `strtol` base, unsupported library call or argument count caught inside a built-in | No |
-| Unsupported or malformed printf or scanf format, missing or extra format argument, wrong type or non-pointer for `%p` | No |
+| Invalid base for `strtol`, `strtoul`, `strtoll` or `strtoull`, unsupported library call or argument count caught inside a built-in | No |
+| Unsupported or malformed printf, scanf, sprintf, snprintf or sscanf format, missing or extra format argument, wrong type or non-pointer for `%p` | No |
 | Scanned value outside its type’s range | Yes |
 | Floating precision, field width, input or output size limit | No |
 | Non-byte input, input after EOF, empty submission without EOF or input in the wrong execution state | No |
@@ -182,6 +188,11 @@ In a fresh program, try each body inside `int main(void) { … }`.
 | `int *p = malloc(4); return *p;` | Runtime | Yes |
 | `int n; free(&n);` | Runtime | Yes |
 | `printf("%d"); return 0;` | Runtime | No |
+| `char x[3]; memcpy(x, x+1, 2);` | Runtime | Yes |
+| `aligned_alloc(16, 3);` | Runtime | Yes |
+| `log(-1);` | Runtime | Yes |
+| `abort();` | Runtime | No |
+| `snprintf(NULL, 0, "%n");` | Runtime | No |
 | `int (*op)(int) = NULL; return op(1);` | Runtime | Yes |
 
 ## Maintaining the reference

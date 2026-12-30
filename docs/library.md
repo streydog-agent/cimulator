@@ -33,6 +33,10 @@ Headers are optional for standard library calls in Cimulator. Board controls req
 | `int puts(const char* s)` | `puts("Hi")` | `3` | Writes `Hi` and a newline. Cimulator returns the byte count. Portable code should check for a nonnegative result. |
 | `int putchar(int c)` | `putchar('A')` | `65` | Writes and returns the low byte. |
 | `int getchar(void)` | `getchar()` | `55` | Reads a byte. The digit `'7'` has ASCII value 55. EOF returns −1. |
+| `int sprintf(char* dest, const char* format, ...)` | `sprintf(buf, "%d", 42)` | `2` | Stores 42 and a terminator. A short destination stops execution. |
+| `int snprintf(char* dest, size_t size, const char* format, ...)` | `snprintf(buf, 4, "hello")` | `5` | Stores hel and a zero. With size zero even NULL is valid for measuring a result. |
+| `int sscanf(const char* src, const char* format, ...)` | `sscanf("3 7x", "%*d%d", &n)` | `1` | Skips 3 and stores 7 without consuming stdin. |
+| `void perror(const char* s)` | `perror("n")` | `void` | Writes the prefix, current error message and newline to the shared console. |
 
 See [console formats and reversible input](console.md) for supported flags, field widths, precision, length modifiers and replay.
 
@@ -50,6 +54,18 @@ See [console formats and reversible input](console.md) for supported flags, fiel
 | `int atoi(const char* s)` | `atoi(" -12x")` | `-12` | Reads a signed decimal prefix. No digits gives zero. Out-of-range results stop execution. |
 | `double atof(const char* s)` | `atof("2.5e1")` | `25` | Reads a decimal prefix with optional exponent. No number gives zero. |
 | `long strtol(const char* s, char** endptr, int base)` | `strtol("0x2A!", NULL, 0)` | `42` | Base 0 detects decimal, octal or hex. Otherwise use 2–36. A non-null `endptr` receives the first unconsumed position. Overflow clamps to the signed 64-bit limits. |
+| `long long strtoll(const char* s, char** endptr, int base)` | `strtoll("42xyz", NULL, 10)` | `42` | Uses the same base and end pointer rules as strtol. Overflow sets ERANGE. |
+| `unsigned long strtoul(const char* s, char** endptr, int base)` | `strtoul("42xyz", NULL, 10)` | `42` | Uses the same base and end pointer rules as strtol. Overflow sets ERANGE. |
+| `unsigned long long strtoull(const char* s, char** endptr, int base)` | `strtoull("42xyz", NULL, 10)` | `42` | Uses the same base and end pointer rules as strtol. Overflow sets ERANGE. |
+| `double strtod(const char* s, char** endptr)` | `strtod(".5!", NULL)` | `0.5` | Converts a decimal prefix and optionally stores the address of the next byte. |
+| `float strtof(const char* s, char** endptr)` | `strtof(".5!", NULL)` | `0.5` | Converts a decimal prefix and optionally stores the address of the next byte. |
+| `void srand(unsigned int seed)` | `srand(1)` | `void` | Starts a new sequence using an unsigned seed. |
+| `int rand(void)` | `rand()` | `1103527590` | First draw from the default seed 1. RAND_MAX is 2147483647. |
+| `void* aligned_alloc(size_t alignment, size_t size)` | `aligned_alloc(64, 0)` | `NULL` | Requires a power of two up to 65536 and a multiple of the alignment. Zero size returns NULL. Release with free. |
+| `div_t div(int numer, int denom)` | `div(-7, 3).quot` | `-2` | Returns a struct with quot and rem. Here rem is −1. |
+| `ldiv_t ldiv(long numer, long denom)` | `ldiv(-7, 3).quot` | `-2` | Returns a struct with quot and rem. Here rem is −1. |
+| `lldiv_t lldiv(long long numer, long long denom)` | `lldiv(-7, 3).quot` | `-2` | Returns a struct with quot and rem. Here rem is −1. |
+| `void abort(void)` | `abort()` | `abort` | Stops execution immediately. Step backward to inspect the cause. |
 
 ### `<string.h>`
 
@@ -60,6 +76,21 @@ See [console formats and reversible input](console.md) for supported flags, fiel
 | `char* strcpy(char* dest, const char* src)` | `strcpy(buf, "Hi")` | `buf` | Copies both letters and the terminator. |
 | `char* strcat(char* dest, const char* src)` | `strcat(buf, "B")` | `buf` | Appends to the existing string, producing `"AB"`. |
 | `char* strncpy(char* dest, const char* src, size_t n)` | `strncpy(buf, "B", 3)` | `buf` | Writes exactly three bytes, `42 00 00`. A source at least `n` bytes long leaves no new terminator. |
+| `int strncmp(const char* left, const char* right, size_t n)` | `strncmp(buf, "AB", 1)` | `0` | Compares at most one byte, stopping at a difference or NUL. |
+| `void* memcpy(void* dest, const void* src, size_t n)` | `memcpy(buf, "hi", 3)` | `buf` | Copies three bytes. Overlap is diagnosed before writing. |
+| `void* memmove(void* dest, const void* src, size_t n)` | `memmove(buf + 1, buf, 2)` | `buf + 1` | Moves A and its terminator safely across overlapping ranges. |
+| `void* memset(void* dest, int c, size_t n)` | `memset(buf, 65, 2)` | `buf` | Fills two bytes with the low eight bits of 65. |
+| `int memcmp(const void* left, const void* right, size_t n)` | `memcmp(buf, "A", 2)` | `0` | Compares unsigned bytes, including embedded zeros. Use the sign of the result. |
+| `void* memchr(const void* s, int c, size_t n)` | `memchr(buf, 0, 2)` | `buf + 1` | Returns the first matching address or NULL. |
+| `char* strchr(const char* s, int c)` | `strchr(buf, 65)` | `buf` | Searches for the first matching byte including the terminator. |
+| `char* strrchr(const char* s, int c)` | `strrchr(buf, 0)` | `buf + 1` | Searches for the last matching byte including the terminator. |
+| `char* strstr(const char* s, const char* pattern)` | `strstr(buf, "")` | `buf` | An empty needle matches the start. A missing substring returns NULL. |
+| `char* strpbrk(const char* s, const char* pattern)` | `strpbrk(buf, "BA")` | `buf` | Returns a pointer to the first byte in the set or NULL. |
+| `size_t strspn(const char* s, const char* pattern)` | `strspn(buf, "AB")` | `1` | Counts leading bytes in the set. |
+| `size_t strcspn(const char* s, const char* pattern)` | `strcspn(buf, "B")` | `1` | Counts leading bytes outside the set. |
+| `char* strtok(char* s, const char* delimiters)` | `strtok(buf, ",")` | `buf` | Replaces one delimiter with NUL. Pass NULL on later calls. The cursor retains the original allocation lifetime. |
+| `char* strncat(char* dest, const char* src, size_t n)` | `strncat(buf, "BC", 1)` | `buf` | Appends at most one byte and a terminator. |
+| `char* strerror(int errnum)` | `strerror(34)[0]` | `78` | The first byte of the read-only message for ERANGE is N. |
 
 - `char *p = "Hello";` points into read-only static storage. The simulator pools identical literal spellings. Use `char p[] = "Hello";` for writable storage.
 - `char a[] = "a\0b";` occupies four bytes, including an embedded zero and a final terminator. Longer destination arrays are zero-filled at initialization.
@@ -74,8 +105,56 @@ See [console formats and reversible input](console.md) for supported flags, fiel
 | `double floor(double x)` | `floor(-2.3)` | `-3` | Rounds down. |
 | `double ceil(double x)` | `ceil(-2.3)` | `-2` | Rounds up. |
 | `double round(double x)` | `round(-2.5)` | `-3` | Rounds to the nearest integer, with ties away from zero. |
+| `float sqrtf(float x)` | `sqrtf(4)` | `2` | Square root in binary32. |
+| `float floorf(float x)` | `floorf(-1.7)` | `-2` | Rounds down in binary32. |
+| `float ceilf(float x)` | `ceilf(1.2)` | `2` | Rounds up in binary32. |
+| `float roundf(float x)` | `roundf(-1.5)` | `-2` | Rounds ties away from zero in binary32. |
+| `double sin(double x)` | `sin(0)` | `0` | Sine in radians. |
+| `float sinf(float x)` | `sinf(0)` | `0` | Sine in radians in binary32. |
+| `double cos(double x)` | `cos(0)` | `1` | Cosine in radians. |
+| `float cosf(float x)` | `cosf(0)` | `1` | Cosine in radians in binary32. |
+| `double tan(double x)` | `tan(0)` | `0` | Tangent in radians. |
+| `float tanf(float x)` | `tanf(0)` | `0` | Tangent in radians in binary32. |
+| `double asin(double x)` | `asin(0)` | `0` | Inverse sine. |
+| `float asinf(float x)` | `asinf(0)` | `0` | Inverse sine in binary32. |
+| `double acos(double x)` | `acos(1)` | `0` | Inverse cosine. |
+| `float acosf(float x)` | `acosf(1)` | `0` | Inverse cosine in binary32. |
+| `double atan(double x)` | `atan(0)` | `0` | Inverse tangent. |
+| `float atanf(float x)` | `atanf(0)` | `0` | Inverse tangent in binary32. |
+| `double log(double x)` | `log(1)` | `0` | Natural logarithm. |
+| `float logf(float x)` | `logf(1)` | `0` | Natural logarithm in binary32. |
+| `double log2(double x)` | `log2(8)` | `3` | Base-two logarithm. |
+| `float log2f(float x)` | `log2f(8)` | `3` | Base-two logarithm in binary32. |
+| `double log10(double x)` | `log10(100)` | `2` | Base-ten logarithm. |
+| `float log10f(float x)` | `log10f(100)` | `2` | Base-ten logarithm in binary32. |
+| `double exp(double x)` | `exp(0)` | `1` | Natural exponential. |
+| `float expf(float x)` | `expf(0)` | `1` | Natural exponential in binary32. |
+| `double exp2(double x)` | `exp2(3)` | `8` | Two raised to the argument. |
+| `float exp2f(float x)` | `exp2f(3)` | `8` | Two raised to the argument in binary32. |
+| `double fabs(double x)` | `fabs(-5)` | `5` | Absolute value. |
+| `float fabsf(float x)` | `fabsf(-5)` | `5` | Absolute value in binary32. |
+| `double trunc(double x)` | `trunc(-1.7)` | `-1` | Rounds toward zero. |
+| `float truncf(float x)` | `truncf(-1.7)` | `-1` | Rounds toward zero in binary32. |
+| `double cbrt(double x)` | `cbrt(8)` | `2` | Cube root. |
+| `float cbrtf(float x)` | `cbrtf(8)` | `2` | Cube root in binary32. |
+| `float powf(float x, float y)` | `powf(2, 3)` | `8` | Raises the first argument to the second in binary32. |
+| `double atan2(double y, double x)` | `atan2(0, 1)` | `0` | Angle of the point using arguments y, x. |
+| `float atan2f(float y, float x)` | `atan2f(0, 1)` | `0` | Angle of the point using arguments y, x in binary32. |
+| `double fmod(double x, double y)` | `fmod(7, 4)` | `3` | Remainder using a quotient truncated toward zero. |
+| `float fmodf(float x, float y)` | `fmodf(7, 4)` | `3` | Remainder using a quotient truncated toward zero in binary32. |
+| `double remainder(double x, double y)` | `remainder(7, 4)` | `-1` | Remainder using the nearest integer quotient with ties to even. |
+| `float remainderf(float x, float y)` | `remainderf(7, 4)` | `-1` | Remainder using the nearest integer quotient with ties to even in binary32. |
+| `double hypot(double x, double y)` | `hypot(3, 4)` | `5` | Length of the hypotenuse. |
+| `float hypotf(float x, float y)` | `hypotf(3, 4)` | `5` | Length of the hypotenuse in binary32. |
+| `double fmin(double x, double y)` | `fmin(1, 2)` | `1` | Smaller argument. |
+| `float fminf(float x, float y)` | `fminf(1, 2)` | `1` | Smaller argument in binary32. |
+| `double fmax(double x, double y)` | `fmax(1, 2)` | `2` | Larger argument. |
+| `float fmaxf(float x, float y)` | `fmaxf(1, 2)` | `2` | Larger argument in binary32. |
+| `int isfinite(double x)` | `isfinite(1.0)` | `1` | Classifies the value. Only finite operands can reach a call. |
+| `int isinf(double x)` | `isinf(1.0)` | `0` | Classifies the value. Only finite operands can reach a call. |
+| `int isnan(double x)` | `isnan(1.0)` | `0` | Classifies the value. Only finite operands can reach a call. |
 
-Only finite results are supported. For example, `sqrt(-1)` stops with a diagnostic. Cimulator does not simulate locales, floating-point exceptions or `errno`.
+Only finite results are supported. For example, `sqrt(-1)` stops with a diagnostic. Angles use radians. Trigonometric and exponential functions use the host math library with explicit binary32 rounding for float results. Domain errors set EDOM and non-finite range results set ERANGE before stopping. A logarithm of zero is a range error. Cimulator does not simulate other locales or floating-point exceptions.
 
 ### `<ctype.h>`
 
@@ -87,6 +166,33 @@ Use an unsigned byte (0–255) or EOF (−1). For a potentially negative `char c
 | `int isalpha(int c)` | `isalpha('1')` | `0` | Tests for an upper- or lowercase letter. |
 | `int toupper(int c)` | `toupper('a')` | `65` | Converts lowercase to uppercase, preserving other inputs. |
 | `int tolower(int c)` | `tolower('A')` | `97` | Converts uppercase to lowercase, preserving other inputs. |
+| `int isalnum(int c)` | `isalnum(49)` | `1` | Tests for a letter or digit. |
+| `int isblank(int c)` | `isblank(9)` | `1` | Tests for a space or tab. |
+| `int iscntrl(int c)` | `iscntrl(127)` | `1` | Tests for a control character. |
+| `int isgraph(int c)` | `isgraph(33)` | `1` | Tests for a printable character other than space. |
+| `int islower(int c)` | `islower(97)` | `1` | Tests for a lowercase letter. |
+| `int isprint(int c)` | `isprint(32)` | `1` | Tests for a printable byte including space. |
+| `int ispunct(int c)` | `ispunct(33)` | `1` | Tests for a printable symbol other than space, letters and digits. |
+| `int isspace(int c)` | `isspace(10)` | `1` | Tests for a whitespace byte. |
+| `int isupper(int c)` | `isupper(65)` | `1` | Tests for a uppercase letter. |
+| `int isxdigit(int c)` | `isxdigit(70)` | `1` | Tests for a hexadecimal digit. |
+
+### `<time.h>`
+
+For these independent rows choose Frozen at 1970-01-01 00:00:00 UTC with offset 0. Add `time_t t=0; struct timespec ts; struct tm date={0}; date.tm_mday=1; date.tm_year=70;` before the call. See [System clock](time.md) for the tick model, calendar limits and formatting codes.
+
+| Signature | Example | Returns | What happens |
+| --- | --- | --- | --- |
+| `time_t time(time_t* timer)` | `time(&t)` | `0` | Stores and returns the same whole Unix second. |
+| `clock_t clock(void)` | `clock() >= 0` | `1` | Tests for a nonnegative count of simulated CPU ticks. |
+| `double difftime(time_t end, time_t start)` | `difftime(7, 4)` | `3` | Subtracts the second timestamp from the first in seconds. |
+| `int timespec_get(struct timespec* ts, int base)` | `timespec_get(&ts, TIME_UTC)` | `1` | Stores seconds and normalized nanoseconds at millisecond precision. |
+| `struct tm* gmtime(const time_t* timer)` | `gmtime(&t)->tm_year` | `70` | Uses UTC. tm_year counts from 1900. |
+| `struct tm* localtime(const time_t* timer)` | `localtime(&t)->tm_hour` | `0` | Applies the chosen fixed offset to shared calendar storage. |
+| `time_t mktime(struct tm* timeptr)` | `mktime(&date)` | `0` | Normalizes fields as local time and updates the struct. |
+| `char* asctime(const struct tm* timeptr)` | `asctime(&date)[0]` | `83` | The initial weekday field is zero for Sunday. This call shares text storage with ctime. |
+| `char* ctime(const time_t* timer)` | `ctime(&t)[0]` | `84` | The first character of Thu is T. Result text includes a newline. |
+| `size_t strftime(char* dest, size_t max, const char* format, const struct tm* timeptr)` | `strftime(buf, 8, "%Y", &date)` | `4` | Returns bytes excluding NUL or zero on insufficient space. |
 
 ### `<cim32.h>` · Embedded C
 
@@ -120,3 +226,25 @@ These names have no standard C header. They make nested reductions easier to exp
 | `int stoi(const char* s)` | `stoi("8")` | `8` | Uses the same conversion as `atoi`. |
 
 Try `return max(stoi("8") + 2, 4);`. Watch the inner call return 8, the addition produce 10, and the outer call return 10.
+
+## What to look for in Memory
+
+Open **Browse examples → Standard library → Tokenize a buffer** and switch the inspector to **Memory → Hex**. A blue top edge marks bytes read. An orange bottom edge marks writes. Green marks a returned address or slice and a dotted underline shows where the next token scan starts. Step backward to compare bytes. The same evidence drives the Memory preset and captions in Animation Studio.
+
+- `memmove` behaves as though the original range was saved first. No particular order of native reads and writes is implied. `memcpy` requires disjoint ranges. Zero counts require valid pointers in this simulator.
+- A copy transports unknown bytes, including padding. A complete pointer representation carries its allocation identity. A partial overwrite loses that identity, even if an address happens to match. A typed read needs all its bytes initialized. Byte comparisons and searches stop at the first difference or match.
+- String searches return pointers into the original storage. A literal remains read-only through a returned pointer. `strtok` skips delimiter runs, writes NUL at the next delimiter and remembers one position per VM. A later call may change the delimiters. A new non-null string replaces the cursor. An expired cursor is diagnosed.
+- `strncpy` pads short sources but can leave a full destination unterminated. `strncat` always adds a terminator, so allow one extra byte after the appended characters.
+
+## Seeds and numeric conversions
+
+This implementation uses a 31-bit linear congruential sequence. Each draw computes `(1103515245 × state + 12345) mod 2147483648`. The initial unsigned seed is 1. The seed, current state and draw count rewind independently of the [system clock](time.md). This teaching sequence is predictable. Other implementations can use different sequences. The dice example uses a simple remainder, which can slightly bias the probabilities.
+
+Integer conversions accept an optional sign, C-locale leading whitespace, base 0 or bases 2–36. Base 0 selects decimal, octal or hexadecimal. Unsigned negation wraps within range. Overflow saturates and sets ERANGE. `strtof` and `strtod` support decimal input with a decimal exponent. Hexadecimal floats, locale-specific separators, infinities and NaNs are outside this subset. Range overflow returns the largest finite magnitude with its sign. A tiny nonzero input that becomes subnormal or zero also sets ERANGE. The simulator uses binary64 parsing followed by rounding for binary32. If nothing converts, the result is zero and the end pointer stays at the original start. A successful conversion leaves the first unused byte at the end pointer.
+
+## Assertions, diagnostics and teaching headers
+
+- Include `<assert.h>` to use `assert(condition)`. An enabled assertion evaluates the condition once. Failure reports the source spelling, file, line and function, then stops execution as an abnormal termination. Defining `NDEBUG` before including the header removes the evaluation entirely. Re-including the header rechecks that setting.
+- With `<errno.h>`, write `errno = 0` before an operation and save its value immediately afterward. It lives in a simulated global int. Successful operations need not clear it. Numeric range errors set `ERANGE` (34). Math domain errors set `EDOM` (33). `EILSEQ` (84) is available for illegal byte sequences, although the single-byte library has no multibyte conversion functions. Macro helpers beginning with `__cim_` are internal.
+- `strerror` returns deterministic English text in read-only storage. `perror` prints an optional prefix, the current message and a newline. The simulator combines normal and diagnostic output in one console. See the [diagnostic and hint inventory](diagnostics.md).
+- `<limits.h>` describes signed and unsigned widths. `<float.h>` covers binary32 and binary64 precision, radix, exponent limits, subnormals and epsilon. `<stdint.h>` supplies the eight exact-width types, their limits and SIZE_MAX. `<inttypes.h>` includes it and defines matching PRI and SCN macros. For example, `printf("%" PRIu64, value)` joins two strings into the correct format for a uint64_t.

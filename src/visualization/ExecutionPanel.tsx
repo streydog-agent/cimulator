@@ -1,3 +1,5 @@
+import { SystemClock } from './SystemClock'
+import { defaultClock, validClock } from '../runtime/ClockState'
 import { BoardView } from '../embedded/BoardView'
 import { timerSweep, type TimerSweep } from '../embedded/BoardInspector'
 import { StandardHeaders } from './StandardHeaders'
@@ -66,6 +68,7 @@ export function ExecutionPanel(props: Props) {
 
 function ExecutionSession({ guide, inputStop, source, files, editor, animate, setAnimate, timing, setTiming, close, linkerFollow, toggle, implicitExterns }:
   Props & { linkerFollow: boolean; toggle?: (enabled: boolean) => void }) {
+  const [clockConfig, setClockConfig] = useState(() => load('system-clock',validClock) ?? defaultClock)
   const [limits, setLimits] = useState(() => load('limits', validLimits) ?? defaultLimits)
   const [recovered, setRecovered] = useState(false)
   const [fast, setFast] = useState(false)
@@ -180,14 +183,14 @@ function ExecutionSession({ guide, inputStop, source, files, editor, animate, se
       setResponse(data)
       setBusy(false)
       beginPreview(data)
-    }, files, limits, linkerFollow)
+    }, files, limits, linkerFollow, clockConfig)
     worker.current = client
     return () => {
       worker.current = null
       client.dispose()
       if (view && editor.current === view) view.dispatch({ effects: highlightOperation.of(null) })
     }
-  }, [source, files, editor, generation, limits, linkerFollow])
+  }, [source, files, editor, generation, limits, linkerFollow, clockConfig])
 
   const state = response?.type === 'STATE' ? response : undefined
   const event = state?.event
@@ -261,7 +264,7 @@ function ExecutionSession({ guide, inputStop, source, files, editor, animate, se
         <input type="checkbox" aria-label="Linker follow" checked={linkerFollow} onChange={e => toggle(e.target.checked)}/>
         Linker follow <span>· {state?.history.lastStep ? 'Changing restarts playback' : 'Show cross-file declarations'}</span>
       </label>}
-      {recovered && <p role="status">Execution stopped responding. A new worker restarted this program at step zero.</p>}
+      {recovered && <p role="status">Execution stopped responding. {state?.clock ? 'The worker restored the recorded clock session.' : 'A new worker restarted this program at step zero.'}</p>}
       {issues.length ? <ProblemView issues={issues} source={source}
         jump={(range, tone) => { expand(false); reveal(editor.current, range, tone) }}
         edit={files ? close : undefined}
@@ -276,6 +279,20 @@ function ExecutionSession({ guide, inputStop, source, files, editor, animate, se
       {range && <div className="location">{range.file && range.file + ' · '}Line {range.line} · Column {range.column}</div>}
       </>}
       {event?.type === 'LinkerFollow' && !paused && <div className="location">Teaching step · The linker connects the call to its definition before execution.</div>}
+      {state?.clock && <SystemClock clock={state.clock} view={state} busy={busy} pause={pause}
+        advance={ms => send({type:'ADVANCE_TIME',ms})} apply={config => {
+          pause()
+          clock.cancel()
+          save('system-clock',config)
+          setClockConfig(config)
+          select(undefined)
+          setResponse(undefined)
+          setRecovered(false)
+          setBusy(true)
+          setPreview(false)
+          setReverse(undefined)
+          setResetCount(n=>n+1)
+        }}/>}
       {state?.board && inputStop && state.history.step === 0 && <button className="lab-run"
         disabled={busy} onClick={() => send({type:'FAST_FORWARD', untilWrite:inputStop})}>
         Run to button press

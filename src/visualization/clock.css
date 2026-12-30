@@ -1,0 +1,29 @@
+.system-clock {
+  border: 1px solid var(--line); background: var(--panel); border-radius: 9px;
+  padding: 0 10px; margin-block: 10px; font: 13px/1.45 system-ui,sans-serif; overflow-wrap: anywhere;
+}
+.system-clock summary, .clock-row, .clock-dialog form > div {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px; justify-content: space-between;
+}
+.system-clock summary { cursor: pointer; min-height: 40px; justify-content: flex-start; font-weight: 600 }
+.system-clock summary::before { content: '▸'; color: var(--muted) }
+.system-clock[open] summary::before { content: '▾' }
+.system-clock summary span { font-size: 12px; color: var(--muted); font-weight: 400 }
+.system-clock summary code { margin-left: auto; color: var(--accent); font-size: 14px }
+.system-clock dl { display: grid; grid-template-columns: auto 1fr; gap: 3px; margin: 4px 0 }
+.system-clock dt, .system-clock p { color: var(--muted) }
+.system-clock p { margin: 6px 0 }
+.system-clock dd { margin: 0; text-align: right; font-family: monospace }
+.system-clock .clock-read { border-left: 2px solid var(--blue); padding: 4px 7px; background: var(--surface); color: var(--text) }
+.system-clock .clock-read[data-active=true] { background: var(--active); color: var(--accent); border-color: currentColor }
+.clock-row { padding: 4px 0 8px }
+.clock-row button { color: var(--accent); background: var(--active); padding: 8px; gap: 5px }
+.system-clock input, .system-clock select {
+  padding: 7px; min-width: 0; background: var(--surface); color: var(--text); font: inherit;
+  border: 1px solid var(--line); border-radius: 6px;
+}
+.clock-row input { width: 8em }
+.clock-dialog { width: min(370px,95vw); max-height: 90dvh; overflow: auto; padding: 18px; font-size: 14px }
+.clock-dialog h3 { margin: 0 0 12px }
+.clock-dialog label { display: grid; gap: 5px; margin: 10px 0; grid-template-columns: minmax(0,1fr) }
+.clock-dialog form > div { margin-top: 16px }

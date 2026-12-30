@@ -6,6 +6,12 @@ const titles = {
 }
 
 function suggestion(message: string) {
+  if (/memcpy ranges overlap/i.test(message)) return 'Use memmove when the destination shares bytes with the source. Rewind and compare both addresses.'
+  if (/byte range outside/i.test(message)) return 'Count the bytes from this pointer to the end of its object. Remember to multiply element counts by sizeof.'
+  if (/aligned_alloc/i.test(message)) return 'Use a power of two for alignment and request a whole multiple of that many bytes.'
+  if (/assertion failed/i.test(message)) return 'Rewind to the condition. Inspect each operand and find the first step where the required condition stopped holding.'
+  if (/domain error|range error/i.test(message)) return 'Check the input and result range. For example, log requires a positive argument and sqrt accepts zero or a positive number.'
+  if (/strftime|calendar field|calendar year|Invalid tm_/i.test(message)) return 'Check the supported format codes and struct tm fields. Use mktime to normalize the month and day before formatting.'
   if (/clock disabled/i.test(message)) return 'Open Registers and select RCC. Enable the port in AHB2ENR1 or TIM2 in APB1ENR1 before accessing the device.'
   if (/interrupt pending/i.test(message)) return 'Check the vector name and void signature. Clear EXTI flags by writing one and TIM2 UIF by writing zero.'
   if (/__WFI|interrupts cannot nest|unsupported IRQ number/i.test(message)) return 'Use EXTI13_IRQn or TIM2_IRQn. Enable the source and NVIC line, then wait in main with global interrupts enabled.'

@@ -176,6 +176,16 @@ function Functions() {
     <h1>Built-in functions</h1>
     <p>Each signature starts with the return type. The dots in printf and scanf stand for additional arguments determined by the format string.</p>
     <a href={docs + 'library.md'}>Usage and simulator-specific behavior ↗</a>
+    <h2>Bytes and strings</h2>
+    <p>Try Moving bytes and Tokenize a buffer. In Memory → Hex, blue above a byte marks a read and orange below marks a write. Both edges appear on an overlapping move. Green marks the returned address or slice. A dotted underline marks the next strtok scan.</p>
+    <p>snprintf reports the length it wanted to write, excluding the terminator. sscanf reports successful assignments. Neither uses the console. Select a byte to see its history.</p>
+    <h2>The system clock</h2>
+    <p>Try Elapsed time and Time-seeded dice. Expand System clock during execution. Simulated mode starts at 10 ms per VM operation. Frozen mode waits for manual advances. Real-time mode records new readings for later replay. A manual advance in the past starts a new branch.</p>
+    <p>time returns Unix seconds. Each program operation costs one CPU tick, even in Frozen mode. There are 1,000 ticks per simulated CPU second. Playback speed has no effect. Local time uses a fixed offset from UTC.</p>
+    <a href={docs + 'time.md'}>Clock settings, calendar formats and replay ↗</a>
+    <h2>Library errors and limits</h2>
+    <p>Include &lt;assert.h&gt; to check a condition once. A false assertion stops execution. Defining NDEBUG before including the header skips even side effects. With &lt;errno.h&gt;, clear errno before a conversion and save it immediately afterward. ERANGE signals a range error. perror writes to the shared console.</p>
+    <p>Math results must be finite. Character classification uses ASCII. &lt;float.h&gt; and &lt;limits.h&gt; describe the simulator’s numeric limits. &lt;stdint.h&gt; supplies exact widths and &lt;inttypes.h&gt; adds matching printf and scanf macros.</p>
     {Array.from(new Set(builtins.map(b => b.header)), header =>
       <div key={header ?? 'extensions'}>
         <h2>{header ?? 'Teaching extensions'}</h2>

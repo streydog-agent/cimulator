@@ -1,4 +1,6 @@
 export interface SourceRange {
+  /** A macro in an included file can diagnose the original invocation. */
+  invocation?: SourceRange
   file?: string
   start: number
   end: number
@@ -12,6 +14,7 @@ export type TokenKind =
 
 export interface Token {
   kind: TokenKind
+  libraryType?: boolean
   text: string
   range: SourceRange
 }
